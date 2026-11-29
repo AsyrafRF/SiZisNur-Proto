@@ -59,6 +59,12 @@ OTP root pada prototype hanya berupa kode demo yang ditampilkan di browser. Tida
 
 **Batas prototype:** data tiket dan percakapan masih berada pada `localStorage` browser. Root dan pengguna Lembaga hanya dapat melihat pembaruan pada database browser yang sama. Pengiriman lintas perangkat, notifikasi, lampiran, SLA, penugasan petugas, dan eskalasi keamanan memerlukan backend/ticket API, otorisasi server-side, kebijakan retensi, dan kanal pemberitahuan produksi.
 
+### Tiket dari formulir Contact situs publik
+
+Formulir Kontak di halaman awal SiZisNur juga membuat tiket pada `supportTickets`, dengan `source: public_site`, tanpa `tenantId` atau `userId`. Tiket diberi label **Situs publik SiZisNur**, menampilkan email/nomor kontak pengirim, dan menyediakan tautan **Balas via email**. Balasan di konsol tetap tercatat sebagai pesan root dan aktivitas `SUPPORT_REPLY` pada Audit Platform. Status khusus tiket publik adalah `diproses`, `menunggu_pelapor`, dan `selesai`; status tiket tenant tetap mengikuti alur sebelumnya.
+
+**Batas penting:** tiket form publik hanya tersimpan dalam `localStorage` browser. Admin root hanya melihatnya pada database/browser yang sama; tidak ada pengiriman email atau notifikasi otomatis. Rincian isi form, kontak, batas prototipe, dan langkah produksi ada di `docs/IDENTITAS_KOLABORASI_DAN_KONTAK.md`.
+
 ## 5. Aturan akses prototype
 
 - Akun root disimpan di `platformAdmins`, sedangkan semua akun lembaga tetap berada di `users` dengan `tenantId`.

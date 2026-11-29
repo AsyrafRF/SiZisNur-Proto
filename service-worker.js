@@ -1,8 +1,8 @@
 /* Local-first shell cache only. Transaction sync still requires an authenticated API. */
-const CACHE_NAME = 'sizisnur-shell-v5-20261128-account-otp-password-recovery'
+const CACHE_NAME = 'sizisnur-shell-v5-20261129-about-contact-public-root-inbox'
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './css/style.css',
-  './js/app.js', './js/revision-v5.js', './js/platform-admin.js', './js/public-portal.js', './js/prototype-settings.js', './js/authentication.js', './js/public-intake.js', './js/qrcode.js',
+  './js/app.js', './js/revision-v5.js', './js/platform-admin.js', './js/site-contact.js', './js/public-portal.js', './js/prototype-settings.js', './js/authentication.js', './js/public-intake.js', './js/qrcode.js',
   './assets/favicon.png', './assets/sizisnur-logo-mark.png'
 ]
 self.addEventListener('install', (event) => {
@@ -15,7 +15,7 @@ self.addEventListener('fetch', (event) => {
   const request = event.request
   if (request.method !== 'GET' || new URL(request.url).origin !== self.location.origin) return
   const requestUrl = new URL(request.url)
-  // Public portal tokens are kept out of the application-shell cache. The form requires online data/service.
+  // Public portal tokens are kept out of the application-shell cache and fetched from the network only.
   if (requestUrl.searchParams.has('portal')) {
     event.respondWith(fetch(request).catch(() => Response.error()))
     return

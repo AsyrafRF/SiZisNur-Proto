@@ -225,6 +225,10 @@ node tests/public-intake.test.cjs
 
 Pengujian otomatis memeriksa aturan workbook 1447H, komposisi dataset Mustahik sintetis, preset Dataset Masjid An-Nur dan Multi-Lembaga, hapus semua data yang hanya menyisakan Root, larangan pembuatan ulang akun tenant yatim, alert Muzakki saat belum ada lembaga, master Daerah/RW/RT untuk tenant baru, matriks menu seluruh role, autentikasi simulasi, hash audit, alokasi, validasi relasi lintas lembaga, pemisahan domisili administratif dari kolom H penilaian, serta kontras warna alert/toast dan komponen UI global pada light dan dark mode. Tes tersebut bukan pengganti pengujian browser multi-perangkat, penetration test, uji aksesibilitas, uji beban, maupun UAT resmi bersama stakeholder.
 
+## Tentang, kontak, dan tiket situs publik
+
+Identitas mitra, daftar kanal kontak, alur form publik ke inbox root, batas prototype, serta persiapan go-live dijelaskan dalam [`docs/IDENTITAS_KOLABORASI_DAN_KONTAK.md`](docs/IDENTITAS_KOLABORASI_DAN_KONTAK.md). Alur konsol root tetap didokumentasikan di [`docs/ADMIN_SIZISNUR_ROOT.md`](docs/ADMIN_SIZISNUR_ROOT.md).
+
 ## 15. Struktur folder
 
 ```text
@@ -233,12 +237,14 @@ css/style.css
 js/app.js
 js/revision-v5.js
 js/platform-admin.js
+js/site-contact.js
 js/public-portal.js
 js/public-intake.js
 js/qrcode.js
 assets/
 docs/
   ADMIN_SIZISNUR_ROOT.md
+  IDENTITAS_KOLABORASI_DAN_KONTAK.md
   CAKUPAN_FITUR.md
   DEPLOY_NETLIFY_VERCEL.md
   IMPLEMENTASI_WORKBOOK_1447H.md

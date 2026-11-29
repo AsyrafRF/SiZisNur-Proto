@@ -1,5 +1,14 @@
 # Changelog SiZisNur Prototype
 
+## Halaman Tentang/Kolaborasi, Kontak, dan tiket publik ke Admin SiZisNur — 29 November 2026
+
+- Menambahkan bagian **Tentang/Kolaborasi** yang menjelaskan SiZisNur sebagai platform/prototype dalam pengembangan, SroftStudio sebagai Technology Partner, dan Yayasan Masjid An-Nur Villa Pesona Asri & Marbella 2 Batam sebagai stakeholder/mitra domain. Narasi tidak menyatakan badan hukum baru, kepemilikan hak cipta bersama, atau status Founder/Co-Founder yang belum disepakati.
+- Menambahkan bagian **Contact & About Us** dengan jalur kontak terpisah untuk Yayasan Masjid An-Nur (operasional/kelembagaan), SroftStudio (pengembangan/teknis), dan kanal resmi SiZisNur. Nomor telepon yayasan dan kanal sosial SiZisNur yang belum diberikan/ditetapkan ditampilkan sebagai belum tersedia, bukan dibuatkan tautan atau akun rekaan.
+- Menambahkan formulir kontak publik dengan validasi, persetujuan penggunaan data kontak, honeypot sederhana, dan peringatan agar pengunjung tidak mengirim OTP, password, NIK, data Muzakki/Mustahik, atau rekening. Pesan dibuat sebagai tiket `source: public_site` pada koleksi `supportTickets` yang sudah digunakan oleh konsol root.
+- Memperbarui **Konsol Platform → Tiket Bantuan** agar root dapat membedakan tiket situs publik dari tiket tenant, melihat kontak pengirim, membuka tautan email, membalas dan mengatur status tiket publik tanpa mengubah alur tiket tenant.
+- Menambahkan tes regresi formulir publik → inbox root → balasan root dan pemeriksaan bahwa transaksi keuangan tidak berubah. Cache service worker dinaikkan dan modul form ditambahkan ke shell PWA.
+- **Batas prototype:** data form dan percakapan hanya tersimpan di `localStorage` browser yang sama. Form belum mengirim email/notifikasi, belum mengirim tiket lintas perangkat, serta belum memiliki API, proteksi spam/rate limit server, retensi terkelola, dan otorisasi root server-side. Backend dan integrasi email wajib disiapkan sebelum form dipakai sebagai kanal operasional publik.
+
 ## OTP akun, lupa password, dan halaman Akun & Keamanan — 28 November 2026
 
 - Menambahkan satu alur simulasi OTP untuk registrasi Muzakki, pengajuan lembaga, login normal saat kontak belum diverifikasi, verifikasi/perubahan kontak, ubah password, dan pemulihan password. OTP harus berhasil pada kanal yang diwajibkan sebelum aksi dilanjutkan.

@@ -999,3 +999,40 @@ body.dark .decision-no {
 .support-ticket-submit{margin-bottom:18px}
 @media(max-width:1100px){.root-ticket-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:680px){.ticket-detail-meta{grid-template-columns:1fr}.ticket-summary{display:grid}.root-ticket-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.ticket-message-head{display:grid;gap:3px}}
+
+/* About, partner and public contact sections */
+.lp-about{background:#fff}
+.lp-partner-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:17px}
+.lp-partner-card,.lp-contact-card,.lp-contact-form-card{min-width:0;background:#fff;border:1px solid #deebe2;border-radius:17px;padding:24px;box-shadow:0 8px 24px #12452807}
+.lp-partner-type,.lp-contact-kicker{display:inline-flex;align-items:center;min-height:27px;padding:5px 10px;border-radius:20px;background:#e9f7ee;color:#16764d;font-size:10px;font-weight:850;letter-spacing:.4px}
+.lp-partner-card h3,.lp-contact-card h3,.lp-contact-form-card h3{font-size:18px;line-height:1.35;color:#163a2c;margin:15px 0 10px}
+.lp-partner-card p,.lp-contact-card p,.lp-contact-form-card>p{font-size:12px;line-height:1.8;color:#6d8175}
+.lp-partner-card>a,.lp-contact-card a{font-size:12px;font-weight:750;color:#08794b;text-decoration:none;overflow-wrap:anywhere}
+.lp-partner-card>a:hover,.lp-contact-card a:hover{text-decoration:underline}
+.lp-partner-status{display:inline-block;margin-top:8px;padding:7px 10px;border:1px solid #e5d9b7;border-radius:8px;background:#fff9e9;color:#85651c;font-size:10px;font-weight:800}
+.lp-collab-note{margin-top:20px;border:1px solid #e5eadd;border-left:4px solid #ba9a43;border-radius:12px;padding:18px 20px;background:#fbfcf8}
+.lp-collab-note strong{font-size:13px;color:#314c3c}
+.lp-collab-note p{font-size:11px;line-height:1.8;color:#68796d;margin:7px 0 0}
+.lp-contact{background:#f4faf6}
+.lp-contact-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:start}
+.lp-contact-card dl{display:grid;grid-template-columns:126px minmax(0,1fr);gap:9px 12px;margin:18px 0 14px;font-size:11px;line-height:1.65}
+.lp-contact-card dt{font-weight:800;color:#587164}
+.lp-contact-card dd{margin:0;color:#3b5848;overflow-wrap:anywhere}
+.lp-contact-muted{color:#7d8d83;font-size:10px}
+.lp-social-links{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.lp-social-links a{padding:7px 10px;border:1px solid #d7e9dc;border-radius:8px;background:#f7fcf8;font-size:10px}
+.lp-contact-official{background:#fafffb}
+.lp-contact-form-card{grid-column:1/-1;padding:28px}
+.lp-contact-form-card>p{margin:6px 0 18px}
+.lp-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+.lp-contact-form-card .field input,.lp-contact-form-card .field select,.lp-contact-form-card .field textarea{background:#fff;border:1px solid #cfdfd4;border-radius:9px;padding:11px 12px;font-size:12px;min-height:42px;color:#1a3040;width:100%}
+.lp-contact-form-card .field textarea{resize:vertical;min-height:125px}
+.lp-contact-consent{margin-top:15px;color:#536c5d;font-size:11px}
+.lp-contact-privacy{margin-top:10px;border-radius:9px;padding:11px 12px;background:#fff8e9;color:#7d641f;font-size:10px;line-height:1.65}
+.lp-contact-form-card .form-actions{justify-content:flex-start;margin-top:15px}
+.lp-contact-form-card .lp-btn{border:1px solid #0b7a4b;background:#0b7a4b;color:#fff}
+.lp-contact-feedback{margin-top:12px;font-size:11px}
+.lp-contact-footnote{margin:14px 0 0!important;font-size:10px!important;color:#77877d!important}
+.lp-honeypot{position:absolute!important;left:-10000px!important;width:1px!important;height:1px!important;overflow:hidden!important}
+@media(max-width:780px){.lp-partner-grid{grid-template-columns:1fr 1fr}.lp-contact-grid{grid-template-columns:1fr}.lp-contact-form-card{grid-column:auto}}
+@media(max-width:520px){.lp-partner-grid{grid-template-columns:1fr}.lp-contact-card,.lp-contact-form-card,.lp-partner-card{padding:19px}.lp-contact-card dl{grid-template-columns:1fr;gap:3px}.lp-contact-card dd{margin-bottom:8px}.lp-form-grid{grid-template-columns:1fr}.lp-contact-form-card .field.full{grid-column:auto}}

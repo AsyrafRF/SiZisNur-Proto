@@ -214,6 +214,7 @@
     baru: 'Baru',
     diproses: 'Sedang ditangani',
     menunggu_tenant: 'Menunggu jawaban Lembaga',
+    menunggu_pelapor: 'Menunggu balasan pelapor',
     menunggu_admin: 'Menunggu Admin SiZisNur',
     selesai: 'Selesai',
   }
@@ -246,7 +247,7 @@
       new: tickets.filter((ticket) => (ticket.status || 'baru') === 'baru').length,
       awaitingRoot: tickets.filter((ticket) => ['baru', 'menunggu_admin'].includes(ticket.status || 'baru')).length,
       inProgress: tickets.filter((ticket) => ticket.status === 'diproses').length,
-      waitingTenant: tickets.filter((ticket) => ticket.status === 'menunggu_tenant').length,
+      waitingTenant: tickets.filter((ticket) => ['menunggu_tenant', 'menunggu_pelapor'].includes(ticket.status)).length,
       resolved: tickets.filter((ticket) => ticket.status === 'selesai').length,
     }
   }
@@ -257,12 +258,13 @@
     const filter = state.platformTicketFilter || 'all'
     const filters = [
       ['all', 'Semua'], ['awaiting_root', 'Perlu ditangani'], ['diproses', 'Sedang ditangani'],
-      ['menunggu_tenant', 'Menunggu Lembaga'], ['selesai', 'Selesai'],
+      ['menunggu_tenant', 'Menunggu respons'], ['selesai', 'Selesai'],
     ]
     const matches = (ticket) => {
       const status = ticket.status || 'baru'
       if (filter === 'awaiting_root') return ['baru', 'menunggu_admin'].includes(status)
       if (filter === 'all') return true
+      if (filter === 'menunggu_tenant') return ['menunggu_tenant', 'menunggu_pelapor'].includes(status)
       return status === filter
     }
     const rows = tickets.filter(matches).map((ticket) => {
@@ -271,9 +273,12 @@
       const lastMessage = supportTicketMessages(ticket).slice(-1)[0]
       const status = ticket.status || 'baru'
       const priority = ticket.priority === 'urgent' ? 'Mendesak' : ticket.priority === 'high' ? 'Tinggi' : 'Normal'
+      const publicSource = ticket.source === 'public_site'
+      const originName = publicSource ? 'Situs publik SiZisNur' : (tenant?.name || 'Lembaga tidak ditemukan')
+      const originDetail = publicSource ? (ticket.organization || 'Kontak umum') : (ticket.tenantId || '—')
       return [
         `<b>${esc(ticket.subject || 'Tiket bantuan')}</b><div class="tiny mono">${esc(ticket.id)}</div><div class="tiny">${esc(SUPPORT_KIND_LABELS[ticket.kind] || ticket.kind || 'Bantuan')}</div>`,
-        `<b>${esc(tenant?.name || 'Lembaga tidak ditemukan')}</b><div class="tiny mono">${esc(ticket.tenantId || '—')}</div>`,
+        `<b>${esc(originName)}</b><div class="tiny">${esc(originDetail)}</div>`,
         `${esc(ticket.createdByName || requester?.name || 'Pelapor')}<div class="tiny">${esc(ticket.role || requester?.role || 'Pengguna')}</div>`,
         badge(priority),
         `<span class="ticket-status-text ${status === 'selesai' ? 'is-done' : ['baru','menunggu_admin'].includes(status) ? 'is-pending' : ''}">${esc(supportTicketStatus(status))}</span>`,
@@ -282,18 +287,18 @@
       ]
     })
     return `${A.boxhead('Tiket Bantuan & Feedback', 'Kotak masuk lintas Lembaga untuk laporan bantuan, bug, saran, dan dugaan masalah keamanan. Balasan disimpan dalam satu percakapan dan ditujukan ke Lembaga asal tiket.')}
-      <div class="alert light"><b>Alur tiket:</b> Laporan dari pengguna Lembaga masuk ke sini dengan identitas Lembaga dan pelapor. Setelah Admin SiZisNur membalas, tiket dapat menunggu jawaban Lembaga atau ditandai selesai. Balasan lanjutan dari Lembaga akan membuka kembali tiket untuk ditangani root.</div>
+      <div class="alert light"><b>Alur tiket:</b> Kotak masuk ini menerima laporan pengguna Lembaga dan formulir Kontak situs publik. Tiket publik menampilkan email/nomor kontak pengirim; tiket Lembaga tetap terikat pada tenant asalnya. Semua percakapan disimpan pada koleksi supportTickets yang sama.</div>
       <div class="cards root-ticket-metrics">
         ${A.stat('Total tiket', fmt(counts.total), 'Semua Lembaga')}
         ${A.stat('Perlu ditangani', fmt(counts.awaitingRoot), 'Baru / menunggu Admin')}
         ${A.stat('Sedang ditangani', fmt(counts.inProgress), 'Dalam proses root')}
-        ${A.stat('Menunggu Lembaga', fmt(counts.waitingTenant), 'Perlu informasi lanjutan')}
+        ${A.stat('Menunggu respons', fmt(counts.waitingTenant), 'Lembaga atau pelapor publik')}
         ${A.stat('Selesai', fmt(counts.resolved), 'Tiket ditutup')}
       </div>
       <section class="card">
         <div class="card-top"><div><h3>Daftar tiket</h3><p class="caption">Terbaru ditampilkan di urutan teratas. Pilih tiket untuk membaca percakapan dan mengirim jawaban.</p></div><span class="tag info">${fmt(tickets.length)} tiket</span></div>
         <div class="root-ticket-filters">${filters.map(([key,label]) => `<button type="button" class="btn sm ${filter === key ? 'primary' : ''}" data-root-ticket-filter="${key}">${label}${key === 'awaiting_root' ? ` (${fmt(counts.awaitingRoot)})` : ''}</button>`).join('')}</div>
-        ${A.table(['Tiket','Lembaga','Pelapor','Prioritas','Status','Aktivitas terakhir','Aksi'], rows, 'Belum ada tiket pada filter ini.')}
+        ${A.table(['Tiket','Asal / Lembaga','Pelapor','Prioritas','Status','Aktivitas terakhir','Aksi'], rows, 'Belum ada tiket pada filter ini.')}
       </section>
       <div class="alert light">Catatan prototype: kotak masuk ini membaca database browser lokal yang sama. Agar Admin SiZisNur dapat menerima tiket dan membalasnya dari perangkat berbeda, tahap produksi memerlukan API tiket, otorisasi root/tenant di server, notifikasi, dan penyimpanan percakapan di backend.</div>`
   }
@@ -303,23 +308,38 @@
     const tenant = db.tenants.find((item) => item.id === ticket.tenantId)
     const requester = db.users.find((item) => item.id === ticket.userId && item.tenantId === ticket.tenantId)
     const messages = supportTicketMessages(ticket)
+    const publicSource = ticket.source === 'public_site'
+    const originName = publicSource ? 'Situs publik SiZisNur' : (tenant?.name || ticket.tenantId || '—')
+    const originId = publicSource ? (ticket.organization || 'Form kontak umum') : (ticket.tenantId || '—')
+    const contactEmail = String(ticket.contactEmail || '')
+    const contactPhone = String(ticket.contactPhone || '')
+    const emailAction = contactEmail ? `<a class="btn sm" href="mailto:${encodeURIComponent(contactEmail)}?subject=${encodeURIComponent('Tindak lanjut ' + (ticket.id || 'kontak SiZisNur'))}">Balas via email</a>` : ''
     const thread = messages.map((message) => `<article class="ticket-message ${message.senderScope === 'platform' ? 'is-platform' : 'is-tenant'}">
       <div class="ticket-message-head"><b>${esc(message.senderName || 'Pengguna')}</b><span>${esc(message.senderRole || 'Pengguna')} · ${date(message.createdAt)}</span></div>
       <p>${esc(message.body || '').replace(/\n/g, '<br>')}</p>
     </article>`).join('')
-    const defaultStatus = ticket.status === 'selesai' ? 'menunggu_tenant' : ticket.status === 'menunggu_tenant' ? 'menunggu_tenant' : 'diproses'
+    const defaultStatus = publicSource
+      ? (ticket.status === 'selesai' ? 'diproses' : ticket.status === 'menunggu_pelapor' ? 'menunggu_pelapor' : 'diproses')
+      : (ticket.status === 'selesai' ? 'menunggu_tenant' : ticket.status === 'menunggu_tenant' ? 'menunggu_tenant' : 'diproses')
+    const statusOptions = publicSource
+      ? [['diproses', 'Sedang ditangani'], ['menunggu_pelapor', 'Menunggu balasan pelapor'], ['selesai', 'Tandai selesai']]
+      : [['diproses', 'Sedang ditangani'], ['menunggu_tenant', 'Menunggu jawaban Lembaga'], ['selesai', 'Tandai selesai']]
+    const contactSummary = publicSource
+      ? `<div class="alert light"><b>Kontak pelapor:</b> ${contactEmail ? `<a href="mailto:${encodeURIComponent(contactEmail)}">${esc(contactEmail)}</a>` : 'Email tidak tersedia'}${contactPhone ? ` · ${esc(contactPhone)}` : ''}${ticket.organization ? `<br><b>Organisasi:</b> ${esc(ticket.organization)}` : ''}<div class="actions" style="margin-top:10px">${emailAction}</div><small>Balasan dalam prototype tersimpan lokal; tautan email membuka aplikasi email perangkat untuk pengiriman eksternal.</small></div>`
+      : ''
     A.modal(`Tiket ${ticket.id} · ${ticket.subject || 'Bantuan'}`, `
       <div class="ticket-detail-meta">
-        <div><span>Lembaga</span><b>${esc(tenant?.name || ticket.tenantId || '—')}</b><small>${esc(ticket.tenantId || '—')}</small></div>
+        <div><span>${publicSource ? 'Asal' : 'Lembaga'}</span><b>${esc(originName)}</b><small>${esc(originId)}</small></div>
         <div><span>Pelapor</span><b>${esc(ticket.createdByName || requester?.name || 'Pelapor')}</b><small>${esc(ticket.role || requester?.role || 'Pengguna lembaga')}</small></div>
-        <div><span>Jenis / prioritas</span><b>${esc(SUPPORT_KIND_LABELS[ticket.kind] || ticket.kind || 'Bantuan')} · ${esc(ticket.priority || 'normal')}</b><small>Kontak: ${esc(ticket.contact || 'Tidak dicantumkan')}</small></div>
+        <div><span>Jenis / prioritas</span><b>${esc(SUPPORT_KIND_LABELS[ticket.kind] || ticket.kind || 'Bantuan')} · ${esc(ticket.priority || 'normal')}</b><small>${publicSource ? 'Kontak pengirim tercantum di bawah' : `Kontak: ${esc(ticket.contact || 'Tidak dicantumkan')}`}</small></div>
         <div><span>Status sekarang</span><b>${esc(supportTicketStatus(ticket.status || 'baru'))}</b><small>Dibuat ${esc(date(ticket.createdAt))}</small></div>
       </div>
+      ${contactSummary}
       <section class="ticket-thread">${thread}</section>
       <form data-root-form="ticket-reply" data-id="${esc(ticket.id)}">
-        <div class="grid-form">${A.sel('Status setelah jawaban', 'status', [['diproses','Sedang ditangani'],['menunggu_tenant','Menunggu jawaban Lembaga'],['selesai','Tandai selesai']], defaultStatus)}${A.sel('Prioritas tiket', 'priority', [['normal','Normal'],['high','Tinggi'],['urgent','Mendesak']], ticket.priority || 'normal')}</div>
-        ${A.textarea('Jawaban Admin SiZisNur kepada Lembaga', 'message', '')}
-        <div class="alert light">Jawaban ini akan tercatat pada riwayat tiket dan terlihat oleh pengguna yang mengajukan tiket serta Admin Lembaga terkait.</div>
+        <div class="grid-form">${A.sel('Status setelah jawaban', 'status', statusOptions, defaultStatus)}${A.sel('Prioritas tiket', 'priority', [['normal','Normal'],['high','Tinggi'],['urgent','Mendesak']], ticket.priority || 'normal')}</div>
+        ${A.textarea(publicSource ? 'Catatan balasan Admin SiZisNur' : 'Jawaban Admin SiZisNur kepada Lembaga', 'message', '')}
+        <div class="alert light">${publicSource ? 'Catatan balasan disimpan pada riwayat lokal prototype. Untuk menghubungi pengirim, gunakan alamat email di atas.' : 'Jawaban ini akan tercatat pada riwayat tiket dan terlihat oleh pengguna yang mengajukan tiket serta Admin Lembaga terkait.'}</div>
         <div class="form-actions"><button type="submit" class="btn primary">Kirim jawaban & perbarui tiket</button></div>
       </form>`, true)
   }
@@ -541,7 +561,10 @@
         case 'ticket-reply': {
           const ticket = db.supportTickets.find((item) => item.id === id)
           const message = String(data.message || '').trim()
-          const status = ['diproses', 'menunggu_tenant', 'selesai'].includes(data.status) ? data.status : 'diproses'
+          const allowedStatuses = ticket?.source === 'public_site'
+            ? ['diproses', 'menunggu_pelapor', 'selesai']
+            : ['diproses', 'menunggu_tenant', 'selesai']
+          const status = allowedStatuses.includes(data.status) ? data.status : 'diproses'
           const priority = ['normal', 'high', 'urgent'].includes(data.priority) ? data.priority : 'normal'
           if (!ticket) throw new Error('Tiket bantuan tidak ditemukan.')
           if (!message) throw new Error('Jawaban Admin SiZisNur wajib diisi.')
@@ -564,7 +587,8 @@
             delete ticket.resolvedAt
             delete ticket.resolvedBy
           }
-          writeRootAudit('SUPPORT_REPLY', `Admin SiZisNur membalas tiket ${ticket.id} dari ${tenantName(ticket.tenantId)}; status ${supportTicketStatus(status)}.`)
+          const ticketOrigin = ticket.source === 'public_site' ? 'situs publik SiZisNur' : tenantName(ticket.tenantId)
+          writeRootAudit('SUPPORT_REPLY', `Admin SiZisNur membalas tiket ${ticket.id} dari ${ticketOrigin}; status ${supportTicketStatus(status)}.`)
           state.modal = null
           state.platformTicketFilter = 'all'
           A.toast(`Jawaban untuk tiket ${ticket.id} tersimpan.`)
