@@ -1,4 +1,6 @@
-# OTP akun, lupa password, dan halaman Akun & Keamanan — 28 November 2026
+# Changelog SiZisNur Prototype
+
+## OTP akun, lupa password, dan halaman Akun & Keamanan — 28 November 2026
 
 - Menambahkan satu alur simulasi OTP untuk registrasi Muzakki, pengajuan lembaga, login normal saat kontak belum diverifikasi, verifikasi/perubahan kontak, ubah password, dan pemulihan password. OTP harus berhasil pada kanal yang diwajibkan sebelum aksi dilanjutkan.
 - Menerapkan kode enam digit melalui Web Crypto, masa berlaku 5 menit, maksimal 5 percobaan, maksimal 3 kirim ulang, dan cooldown 30 detik. Challenge mencatat tujuan, kanal, status, percobaan, serta waktu; kode dihapus setelah verifikasi, lockout, atau kedaluwarsa.
@@ -9,9 +11,7 @@
 - Memperbarui tes otomatis, skenario UAT, panduan login, QA, deployment dan matriks implementasi. Seluruh 22 suite test serta seluruh pemeriksaan sintaks JavaScript lulus pada 28 November 2026. Cache service worker dinaikkan.
 - **Batas produksi:** kode OTP ditampilkan di browser dan data tersimpan di `localStorage`; tidak ada pengiriman provider, backend, rate limit server, anti-enumeration, atau batas sesi tepercaya. Ini simulasi alur, bukan mekanisme autentikasi produksi.
 
----
-
-# Perubahan stakeholder — hapus insentif Amil dan lacak shift otomatis — 27 November 2026
+## Perubahan stakeholder — hapus insentif Amil dan lacak shift otomatis — 27 November 2026
 
 - Menghapus menu/route, konfigurasi, aturan, dan panduan operasional insentif Amil dari aplikasi aktif. Properti aturan lama `monthlyIncentive` dan `method` juga dibersihkan dari penyimpanan V5 saat bootstrap dan dari cadangan saat impor. Data `schedule` lama dipertahankan hanya untuk kompatibilitas arsip; pembuatan jadwal manual tidak disediakan.
 - Menggunakan kembali `shiftSessions` dan `shiftId` yang sudah terhubung pada pengesahan transaksi Amil serta serah-terima Bendahara. Tombol **Mulai Shift** tetap menjadi satu-satunya cara membuka shift.
@@ -19,8 +19,6 @@
 - Menutup semua shift Amil yang terbuka pada logout, pergantian akun, navigasi keluar area akun, serta mencoba penutupan pada `pagehide`. Penutupan tab tetap best-effort karena project menggunakan `localStorage` tanpa backend.
 - Menambahkan `tests/amil-shifts.test.cjs`; pengujian ekspor memeriksa struktur arsip XLSX/Office Open XML dan filter tanggal lokal lintas tengah malam WIB. Seluruh 22 suite dan seluruh pemeriksaan sintaks JavaScript aktif lulus. Cache service worker dinaikkan ke `sizisnur-shell-v5-20261127-amil-shift-tracking-no-incentive`.
 - Catatan produksi: otorisasi server-side, transaksi lintas perangkat, serta penutupan shift yang dijamin tetap memerlukan backend.
-
-# Changelog SiZisNur Prototype
 
 ## Penghapusan aman periode draf dan penyelarasan konfirmasi transaksi — 26 November 2026
 
