@@ -11,7 +11,7 @@ source = source.replace(
   'render();\n})();',
   'window.__SiZisNurTest={html:()=>elements.app.innerHTML,modalHtml:()=>elements["modal-root"].innerHTML};\nrender();\n})();',
 )
-for (const file of ['js/revision-v5.js', 'js/platform-admin.js', 'js/site-contact.js']) {
+for (const file of ['js/revision-v5.js', 'js/platform-admin.js', 'js/site-contact.js', 'js/site-pages.js']) {
   source += `\n;\n${fs.readFileSync(path.join(root, file), 'utf8')}`
 }
 
@@ -81,13 +81,36 @@ function firePublicSubmit() {
 A.state.page = 'landing'
 A.render()
 let html = window.__SiZisNurTest.html()
-assert.ok(html.includes('id="tentang"'), 'landing should include an about/collaboration section')
-assert.ok(html.includes('id="kontak"'), 'landing should include a contact section')
+assert.ok(html.includes('class="lp-cta-card"'), 'landing should end its main content with the existing green CTA card')
+assert.ok(!html.includes('id="tentang"'), 'About/Collaboration should not remain on the landing page')
+assert.ok(!html.includes('id="kontak"'), 'Contact should not remain on the landing page')
+assert.ok(!html.includes('data-site-contact-form'), 'contact form should be moved to its dedicated page')
+assert.ok(html.includes('data-site-page="site-contact"'), 'landing footer should link to the About/Contact page')
+assert.ok(html.includes('data-site-page="privacy-policy"'), 'landing footer should link to the privacy page')
+assert.ok(html.includes('lp-menu-toggle'), 'landing navbar should provide a mobile menu toggle')
+assert.ok(html.includes('Tentang platform'))
+assert.ok(!html.includes('>Kolaborasi</a>') && !html.includes('>Kontak</a>'), 'About/Contact links should not appear in the top navigation')
+
+A.state.page = 'site-contact'
+A.render()
+html = window.__SiZisNurTest.html()
+assert.ok(html.includes('id="tentang"'), 'dedicated About/Contact page should contain the collaboration section')
+assert.ok(html.includes('id="kontak"'), 'dedicated About/Contact page should contain the contact section')
 assert.ok(html.includes('SroftStudio'))
 assert.ok(html.includes('Yayasan Masjid An-Nur'))
 assert.ok(html.includes('sizisnur.official@gmail.com'))
 assert.ok(html.includes('data-site-contact-form'))
 
+A.state.page = 'privacy-policy'
+A.render()
+html = window.__SiZisNurTest.html()
+assert.ok(html.includes('Kebijakan Privasi SiZisNur'))
+assert.ok(html.includes('localStorage'))
+assert.ok(html.includes('pengendali/prosesor'))
+assert.ok(html.includes('data-site-page="site-contact"'))
+
+A.state.page = 'site-contact'
+A.render()
 firePublicSubmit()
 const ticket = db.supportTickets.find((item) => item.source === 'public_site' && item.subject === 'Penjajakan kerja sama')
 assert.ok(ticket, 'public contact should create an existing supportTickets record')

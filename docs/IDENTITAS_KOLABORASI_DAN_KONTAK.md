@@ -70,24 +70,32 @@ Jangan menyebut form ini sebagai pengiriman server atau notifikasi email aktif. 
 - Penetapan peran pengendali dan prosesor data, tujuan pemrosesan, dasar pemrosesan, jangka retensi, hak subjek data, dan tata cara insiden harus diselesaikan sebelum formulir menerima data publik dalam skala operasional.
 - Lakukan review hukum dan syariah dengan pihak berwenang sebelum mengiklankan layanan penghimpunan atau penyaluran ZIS.
 
-## 5. File implementasi
+## 5. Penempatan halaman informasi
+
+- Konten Tentang SiZisNur, kolaborasi, alamat kontak dan formulir tetap dipertahankan pada halaman khusus **Tentang & Hubungi Kami** (`state.page = site-contact`).
+- Landing page berakhir pada CTA hijau yang sudah ada. Navigasi ke halaman informasi ditempatkan di footer, bukan navbar utama.
+- Navbar landing hanya memuat Fitur, Cara kerja, Aktor layanan, dan Tentang platform serta Portal publik dan Masuk/Coba Demo. Pada layar kecil, menu utama berubah menjadi menu dropdown yang dapat dibuka/tutup.
+- Halaman **Kebijakan Privasi** (`state.page = privacy-policy`) menjelaskan batas penyimpanan lokal dan status prototype berdasarkan implementasi saat ini.
+
+## 6. File implementasi
 
 | File | Perubahan |
 |---|---|
-| `js/revision-v5.js` | Bagian Tentang/Kolaborasi, Contact, form publik, dan footer. |
+| `js/revision-v5.js` | Renderer landing page, CTA, navbar utama, dan footer. |
 | `js/site-contact.js` | Validasi form dan penyimpanan tiket publik ke koleksi yang ada. |
+| `js/site-pages.js` | Halaman Tentang & Hubungi Kami, Kebijakan Privasi, routing halaman publik, active nav state, dan menu mobile. |
 | `js/platform-admin.js` | Tampilan tiket publik dan penanganan/balasan oleh root. |
-| `css/style.css` | Gaya responsif untuk bagian kolaborasi dan kontak. |
-| `service-worker.js` | Cache shell versi baru dan modul kontak. |
+| `css/style.css` | Gaya responsif navbar, halaman kolaborasi/kontak, dan kebijakan privasi. |
+| `service-worker.js` | Cache shell versi baru, modul kontak, dan halaman informasi publik. |
 | `tests/site-contact.test.cjs` | Regresi alur form publik, inbox root, balasan, dan isolasi transaksi. |
 
-## 6. Pengujian UAT yang disarankan
+## 7. Pengujian UAT yang disarankan
 
-1. Buka halaman awal dan klik navigasi **Kolaborasi** serta **Kontak**. Pastikan setiap alamat email dan tautan menuju tujuan yang diberikan.
+1. Buka halaman awal. Pastikan CTA hijau menjadi akhir konten landing page dan footer menyediakan tautan **Tentang & Hubungi Kami** serta **Kebijakan Privasi**. Pastikan navbar utama tidak memuat tautan tersebut.
 2. Periksa nomor telepon yayasan dan kanal sosial SiZisNur tetap ditandai belum tersedia, bukan tertaut ke nomor/akun yang belum disahkan.
-3. Kirim form dengan data sintetis dan persetujuan tercentang. Pastikan nomor tiket muncul.
+3. Buka halaman **Tentang & Hubungi Kami** melalui footer, lalu kirim form dengan data sintetis dan persetujuan tercentang. Pastikan nomor tiket muncul.
 4. Masuk melalui tile **Admin SiZisNur** dan buka **Tiket Bantuan**. Pastikan tiket situs publik terlihat, tanpa ID tenant.
-5. Buka detail dan pastikan tombol email mengarah ke alamat pengirim. Tambahkan balasan dan pilih status tindak lanjut.
+5. Buka halaman **Kebijakan Privasi** dari footer dan pastikan penjelasan localStorage, keterbatasan sinkronisasi, serta penggunaan data sesuai batas prototype. Buka detail tiket dan pastikan tombol email mengarah ke alamat pengirim. Tambahkan balasan dan pilih status tindak lanjut.
 6. Pastikan tiket tenant lama tetap tampil serta dapat dibalas seperti sebelumnya.
 7. Bandingkan jumlah dan isi transaksi sebelum/sesudah pengiriman form; data keuangan tidak boleh berubah.
 8. Uji form tanpa persetujuan dan dengan input tidak valid; tiket tidak boleh dibuat.

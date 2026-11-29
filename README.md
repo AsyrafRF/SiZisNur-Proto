@@ -36,7 +36,7 @@ Pembaruan ini mempertahankan modul dan angka workbook yang sudah ada, lalu menam
 
 ## 2. Catatan pembaruan landing page
 
-Landing page V5 mempertahankan kembali komposisi visual dari landing page V3, termasuk ilustrasi dashboard di area hero, strip ringkasan, kartu layanan, kartu fitur, diagram langkah, visual tujuh peran, ilustrasi multi-lembaga, CTA, dan footer. Pembaruan pada bagian ini berfokus pada copywriting agar menjelaskan fitur dan alur terbaru. Tidak ada perubahan pada stylesheet landing page atau sistem desain visualnya.
+Landing page V5 mempertahankan komposisi utama dari landing page V3: ilustrasi dashboard di area hero, strip ringkasan, kartu layanan, kartu fitur, diagram langkah, visual tujuh peran, ilustrasi multi-lembaga, CTA, dan footer. Pembaruan 29 November 2026 memisahkan konten Tentang/Kolaborasi dan Kontak menjadi halaman khusus, menempatkan tautan halaman informasi serta Kebijakan Privasi di footer, dan merapikan navbar utama agar responsif dengan active state dan menu mobile. Alur transaksi, autentikasi, dukungan, serta business logic modul operasional tidak diubah oleh pembaruan tampilan ini.
 
 ## 3. Tema dan keterbacaan alert
 
@@ -226,6 +226,8 @@ node tests/public-intake.test.cjs
 Pengujian otomatis memeriksa aturan workbook 1447H, komposisi dataset Mustahik sintetis, preset Dataset Masjid An-Nur dan Multi-Lembaga, hapus semua data yang hanya menyisakan Root, larangan pembuatan ulang akun tenant yatim, alert Muzakki saat belum ada lembaga, master Daerah/RW/RT untuk tenant baru, matriks menu seluruh role, autentikasi simulasi, hash audit, alokasi, validasi relasi lintas lembaga, pemisahan domisili administratif dari kolom H penilaian, serta kontras warna alert/toast dan komponen UI global pada light dan dark mode. Tes tersebut bukan pengganti pengujian browser multi-perangkat, penetration test, uji aksesibilitas, uji beban, maupun UAT resmi bersama stakeholder.
 
 ## Tentang, kontak, dan tiket situs publik
+
+Konten Tentang & Hubungi Kami serta Kebijakan Privasi tersedia sebagai halaman terpisah dari landing page dan dapat dibuka melalui tautan pada footer. Navbar utama landing page hanya menampilkan navigasi fitur/produk; pada perangkat mobile, navigasi berubah menjadi menu dropdown responsif.
 
 Identitas mitra, daftar kanal kontak, alur form publik ke inbox root, batas prototype, serta persiapan go-live dijelaskan dalam [`docs/IDENTITAS_KOLABORASI_DAN_KONTAK.md`](docs/IDENTITAS_KOLABORASI_DAN_KONTAK.md). Alur konsol root tetap didokumentasikan di [`docs/ADMIN_SIZISNUR_ROOT.md`](docs/ADMIN_SIZISNUR_ROOT.md).
 

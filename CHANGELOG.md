@@ -1,5 +1,13 @@
 # Changelog SiZisNur Prototype
 
+## Pemisahan halaman informasi, Kebijakan Privasi, dan navbar responsif — 29 November 2026
+
+- Mempertahankan komposisi utama landing page dan CTA hijau yang sudah ada, lalu memindahkan bagian Tentang SiZisNur/Kolaborasi dan Contact & About Us ke halaman khusus **Tentang & Hubungi Kami**. Landing page tidak lagi menampilkan blok About/Contact yang panjang.
+- Menempatkan akses ke halaman Tentang & Hubungi Kami serta halaman **Kebijakan Privasi** di footer; keduanya tidak dimasukkan ke navbar atas. Halaman Kebijakan Privasi menjelaskan penyimpanan `localStorage`, keterbatasan backend/sinkronisasi, pengiriman formulir kontak, serta status pengendali/prosesor yang belum ditetapkan untuk produksi.
+- Memperbarui navbar landing mengikuti arah visual referensi: brand di kiri, empat navigasi utama di tengah, Portal Publik dan Masuk/Coba Demo di kanan, active nav state yang jelas, serta menu dropdown untuk layar mobile.
+- Mempertahankan `js/site-contact.js` dan jalur tiket `supportTickets` yang sudah ada. Pemindahan halaman tidak mengubah validasi form, penyimpanan tiket, inbox root, maupun koleksi transaksi.
+- Menambahkan `js/site-pages.js`, styling terisolasi, cache shell service worker baru, dokumentasi penempatan halaman, dan perluasan tes regresi halaman publik. Seluruh suite otomatis dijalankan setelah perubahan.
+
 ## Halaman Tentang/Kolaborasi, Kontak, dan tiket publik ke Admin SiZisNur — 29 November 2026
 
 - Menambahkan bagian **Tentang/Kolaborasi** yang menjelaskan SiZisNur sebagai platform/prototype dalam pengembangan, SroftStudio sebagai Technology Partner, dan Yayasan Masjid An-Nur Villa Pesona Asri & Marbella 2 Batam sebagai stakeholder/mitra domain. Narasi tidak menyatakan badan hukum baru, kepemilikan hak cipta bersama, atau status Founder/Co-Founder yang belum disepakati.

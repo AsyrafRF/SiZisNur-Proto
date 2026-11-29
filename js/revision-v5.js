@@ -2928,8 +2928,12 @@
     return `<div class="landing-page">
   <header class="lp-nav" id="beranda"><div class="lp-container lp-nav-inner">
     <a class="lp-brand" href="#beranda" aria-label="SiZisNur — kembali ke beranda"><img src="assets/sizisnur-logo-mark.png" alt="Logo SiZisNur"><span>SiZis<span class="lp-brand-accent">Nur</span><small>Platform Zakat, Infak & Sedekah</small></span></a>
-    <nav class="lp-menu" aria-label="Navigasi halaman depan"><a href="#fitur">Fitur</a><a href="#alur">Cara kerja</a><a href="#pengguna">Aktor layanan</a><a href="#platform">Tentang platform</a><a href="#tentang">Kolaborasi</a><a href="#kontak">Kontak</a></nav>
+    <nav class="lp-menu" id="lp-primary-nav" aria-label="Navigasi halaman depan">
+      <a href="#fitur" class="active" aria-current="location">Fitur</a><a href="#alur">Cara kerja</a><a href="#pengguna">Aktor layanan</a><a href="#platform">Tentang platform</a>
+      <div class="lp-mobile-actions"><button class="lp-link-button" data-action="public">Portal publik</button><button class="lp-btn lp-btn-small" data-action="go-login">Masuk / Coba Demo <span aria-hidden="true">↗</span></button></div>
+    </nav>
     <div class="lp-nav-actions"><button class="lp-link-button" data-action="public">Portal publik</button><button class="lp-btn lp-btn-small" data-action="go-login">Masuk / Coba Demo <span aria-hidden="true">↗</span></button></div>
+    <button class="lp-menu-toggle" type="button" aria-label="Buka menu navigasi" aria-controls="lp-primary-nav" aria-expanded="false" data-mobile-nav-toggle><span></span><span></span><span></span></button>
   </div></header>
   <main>
    <section class="lp-hero"><div class="lp-container lp-hero-grid">
@@ -2972,61 +2976,8 @@
    <section class="lp-section lp-platform" id="platform"><div class="lp-container lp-platform-wrap"><div class="lp-platform-art"><span class="lp-platform-chip">Masjid A</span><span class="lp-platform-core"><img src="assets/sizisnur-logo-mark.png" alt="Logo SiZisNur"><strong>SiZisNur</strong><small>Platform bersama</small></span><span class="lp-platform-chip">Masjid B</span><span class="lp-platform-chip lp-platform-chip-bottom">Lembaga zakat</span></div><div><span class="lp-section-kicker">Satu platform untuk banyak lembaga</span><h2>Setiap masjid mengelola layanan dan datanya sendiri.</h2><p>SiZisNur dirancang dengan pendekatan multi-lembaga agar beberapa masjid, UPZ, atau lembaga dapat menggunakan platform yang sama dengan ruang data dan pengaturan masing-masing.</p><p>Satu akun Muzakki dapat terhubung ke beberapa lembaga. Transaksi dan verifikasi tetap berada dalam lembaga tempat transaksi tersebut dibuat. Pengelolaan lembaga, pengajuan lembaga, mode pemeliharaan, dan kebijakan global berada pada konsol Admin SiZisNur yang terpisah dari Admin lembaga.</p><button class="lp-btn lp-btn-small" data-action="go-login">Login / ajukan lembaga melalui jalur Panitia ↗</button></div></div></section>
    <section class="lp-section lp-cta-section"><div class="lp-container"><div class="lp-cta-card"><div><span class="lp-section-kicker">Mulai jelajahi SiZisNur</span><h2>Lihat bagaimana amanah ZIS dikelola dalam satu alur.</h2><p>Coba layanan Muzakki dan ruang kerja Admin, Operator, Amil, Bendahara, Relawan, serta Pengurus menggunakan data demonstrasi.</p></div><div class="lp-cta-actions"><button class="lp-btn lp-btn-gold" data-action="go-login">Buka Prototype ↗</button><button class="lp-btn lp-btn-white-outline" data-action="public">Lihat Portal Publik</button></div></div></div></section>
 
-   <section class="lp-section lp-about" id="tentang"><div class="lp-container">
-     <div class="lp-section-intro"><span class="lp-section-kicker">Tentang SiZisNur</span><h2>Berangkat dari kebutuhan masjid, dikembangkan bersama mitra.</h2><p>SiZisNur adalah nama platform digital yang sedang dikembangkan untuk membantu administrasi zakat tingkat masjid, perumahan, dan komunitas. Gagasan awalnya dibahas bersama SroftStudio dan Yayasan Masjid An-Nur Villa Pesona Asri &amp; Marbella 2 Batam.</p></div>
-     <div class="lp-partner-grid">
-       <article class="lp-partner-card"><span class="lp-partner-type">Technology Partner</span><h3>SroftStudio</h3><p>Mitra teknologi yang mengerjakan perancangan, pengembangan prototype, dan dukungan teknis platform SiZisNur.</p><a href="https://s.id/sroftstudio" target="_blank" rel="noopener noreferrer">Kunjungi SroftStudio ↗</a></article>
-       <article class="lp-partner-card"><span class="lp-partner-type">Stakeholder &amp; Mitra Domain</span><h3>Yayasan Masjid An-Nur</h3><p>Stakeholder yang membawa konteks kebutuhan masjid dan komunitas serta memberi masukan domain untuk arah layanan dan evaluasi prototype.</p><a href="https://www.masjidannur.or.id" target="_blank" rel="noopener noreferrer">Kunjungi situs Masjid An-Nur ↗</a></article>
-       <article class="lp-partner-card"><span class="lp-partner-type">Status saat ini</span><h3>Prototype dalam pengembangan</h3><p>Kolaborasi dan struktur pengelolaan masih dalam proses pembahasan. Penyebutan mitra di halaman ini bukan pernyataan pendirian badan hukum baru atau pengesahan status Founder/Co-Founder.</p><span class="lp-partner-status">Tahap pengembangan &amp; penjajakan</span></article>
-     </div>
-     <div class="lp-collab-note"><strong>Catatan tata kelola dan hak cipta</strong><p>Penetapan Founder/Co-Founder, kepemilikan merek dan hak cipta kode/desain, pengelolaan data, tanggung jawab operasional, serta penggunaan legalitas lembaga perlu disepakati tertulis melalui MoU/PKS dan ditinjau sesuai kebutuhan hukum. Sampai keputusan tersebut ditetapkan, SiZisNur ditampilkan sebagai nama platform/prototype kolaboratif, bukan sebagai badan hukum tersendiri. Prototype ini tidak menerima atau mengelola ZIS nyata.</p></div>
-   </div></section>
-
-   <section class="lp-section lp-contact" id="kontak"><div class="lp-container">
-     <div class="lp-section-intro"><span class="lp-section-kicker">Contact &amp; About Us</span><h2>Hubungi pihak yang tepat.</h2><p>Jalur kontak dipisahkan antara urusan operasional kelembagaan, pengembangan teknologi, dan pertanyaan umum mengenai platform.</p></div>
-     <div class="lp-contact-grid">
-       <article class="lp-contact-card"><span class="lp-contact-kicker">Operasional &amp; kelembagaan</span><h3>Yayasan Masjid An-Nur Villa Pesona Asri &amp; Marbella 2 Batam</h3>
-         <dl><dt>Email resmi</dt><dd><a href="mailto:admin@masjidannur.or.id">admin@masjidannur.or.id</a><br><a href="mailto:masjidannurvpamarbel2@gmail.com">masjidannurvpamarbel2@gmail.com</a><br><a href="mailto:info@masjidannur.or.id">info@masjidannur.or.id</a></dd>
-         <dt>Telepon</dt><dd>+62 … <span class="lp-contact-muted">(nomor resmi menunggu konfirmasi)</span></dd>
-         <dt>Jam operasional</dt><dd>24 jam · Senin–Minggu <span class="lp-contact-muted">(sesuai informasi kontak yang diberikan)</span></dd>
-         <dt>Alamat</dt><dd>Villa Pesona Asri – Marbella 2, RW 10, Kelurahan Belian, Kecamatan Batam Kota, Kota Batam, Kepulauan Riau, Indonesia</dd></dl>
-         <div class="lp-social-links"><a href="https://www.masjidannur.or.id" target="_blank" rel="noopener noreferrer">Website</a><a href="https://www.youtube.com/@MasjidAnnurVPAMarbella2" target="_blank" rel="noopener noreferrer">YouTube</a><a href="https://www.facebook.com/masjid_annur.villapesonaasri/" target="_blank" rel="noopener noreferrer">Facebook</a></div>
-       </article>
-       <article class="lp-contact-card"><span class="lp-contact-kicker">Pengembangan &amp; dukungan teknis</span><h3>SroftStudio</h3>
-         <dl><dt>Email</dt><dd><a href="mailto:sroftstudio@sroft.my.id">sroftstudio@sroft.my.id</a><br><a href="mailto:sroftstudio@gmail.com">sroftstudio@gmail.com</a></dd>
-         <dt>Telepon / WhatsApp</dt><dd><a href="tel:082172437617">0821 7243 7617</a></dd>
-         <dt>Website</dt><dd><a href="https://s.id/sroftstudio" target="_blank" rel="noopener noreferrer">s.id/sroftstudio ↗</a></dd></dl>
-         <p class="lp-contact-muted">Untuk pertanyaan pengembangan, kendala teknis, atau pembahasan kerja sama teknologi.</p>
-       </article>
-       <article class="lp-contact-card lp-contact-official"><span class="lp-contact-kicker">Kanal resmi platform</span><h3>SiZisNur</h3>
-         <dl><dt>Email</dt><dd><a href="mailto:sizisnur.official@gmail.com">sizisnur.official@gmail.com</a></dd>
-         <dt>Telepon</dt><dd>Belum ditetapkan</dd>
-         <dt>YouTube · Instagram · Facebook</dt><dd>Segera diumumkan</dd>
-         <dt>Discord · X · TikTok · LinkedIn</dt><dd>Segera diumumkan</dd></dl>
-         <p class="lp-contact-muted">Kanal sosial dan nomor telepon SiZisNur akan ditampilkan setelah akun resminya tersedia dan diverifikasi.</p>
-       </article>
-       <section class="lp-contact-form-card"><span class="lp-contact-kicker">Pesan langsung ke Admin SiZisNur</span><h3>Formulir kontak</h3><p>Pesan akan dicatat sebagai tiket baru pada menu <b>Konsol Platform → Tiket Bantuan</b> untuk ditinjau Admin SiZisNur.</p>
-         <form data-site-contact-form novalidate>
-           <div class="lp-form-grid"><div class="field"><label for="site-contact-name">Nama lengkap *</label><input id="site-contact-name" name="name" autocomplete="name" maxlength="100" required></div>
-             <div class="field"><label for="site-contact-email">Email aktif *</label><input id="site-contact-email" name="email" type="email" autocomplete="email" maxlength="160" required></div>
-             <div class="field"><label for="site-contact-organization">Organisasi / masjid (opsional)</label><input id="site-contact-organization" name="organization" maxlength="140"></div>
-             <div class="field"><label for="site-contact-phone">Nomor HP (opsional)</label><input id="site-contact-phone" name="phone" type="tel" autocomplete="tel" maxlength="24"></div>
-             <div class="field full"><label for="site-contact-topic">Topik pesan *</label><select id="site-contact-topic" name="topic" required><option value="umum">Pertanyaan umum</option><option value="kerja_sama">Kemitraan / pendaftaran lembaga</option><option value="teknis">Dukungan teknis</option><option value="saran">Saran dan masukan</option><option value="keamanan">Laporan keamanan</option></select></div>
-             <div class="field full"><label for="site-contact-subject">Subjek *</label><input id="site-contact-subject" name="subject" maxlength="120" required></div>
-             <div class="field full"><label for="site-contact-message">Pesan *</label><textarea id="site-contact-message" name="message" rows="5" maxlength="5000" required></textarea></div>
-           </div>
-           <div class="lp-honeypot" aria-hidden="true"><label for="site-contact-website">Website</label><input id="site-contact-website" name="website" tabindex="-1" autocomplete="off"></div>
-           <label class="check lp-contact-consent"><input type="checkbox" name="consent" value="yes" required> Saya setuju data kontak ini digunakan untuk menindaklanjuti pesan yang saya kirim.</label>
-           <div class="lp-contact-privacy">Jangan kirim password, kode OTP, NIK, data pribadi Muzakki/Mustahik, atau informasi rekening melalui formulir ini.</div>
-           <div class="form-actions"><button class="lp-btn lp-btn-small" type="submit">Kirim pesan ke Admin SiZisNur ↗</button></div>
-           <div class="lp-contact-feedback" data-site-contact-feedback role="status" aria-live="polite"></div>
-         </form>
-         <p class="lp-contact-footnote">Prototype lokal: tiket tersimpan pada browser yang sama. Pengiriman lintas perangkat dan notifikasi email memerlukan backend serta integrasi email sebelum produksi.</p>
-       </section>
-     </div>
-   </div></section>
   </main>
-  <footer class="lp-footer"><div class="lp-container lp-footer-layout"><div class="lp-footer-brand"><div class="lp-brand lp-brand-footer"><img src="assets/sizisnur-logo-mark.png" alt="Logo SiZisNur"><span>SiZis<span class="lp-brand-accent">Nur</span><small>Sistem Informasi Zakat, Infak & Sedekah</small></span></div><p>SiZisNur merupakan platform pengelolaan zakat, infak, dan sedekah yang dirancang untuk mendukung masjid, UPZ, dan komunitas dalam menjalankan amanah secara tertata.</p></div><div class="lp-footer-links"><strong>Jelajahi</strong><a href="#fitur">Fitur</a><a href="#alur">Alur pengelolaan</a><a href="#pengguna">Aktor layanan</a></div><div class="lp-footer-links"><strong>Prototype</strong><button data-action="go-login">Masuk demo</button><button data-action="public">Portal transparansi</button><button data-action="go-login">Login / ajukan lembaga</button></div></div><div class="lp-container lp-footer-bottom"><span>© 2026 SiZisNur · Prototype dalam pengembangan</span><span>Dikembangkan oleh SroftStudio bersama Yayasan Masjid An-Nur. Belum menerima ZIS atau transaksi nyata.</span></div></footer>
+  <footer class="lp-footer"><div class="lp-container lp-footer-layout"><div class="lp-footer-brand"><div class="lp-brand lp-brand-footer"><img src="assets/sizisnur-logo-mark.png" alt="Logo SiZisNur"><span>SiZis<span class="lp-brand-accent">Nur</span><small>Sistem Informasi Zakat, Infak & Sedekah</small></span></div><p>SiZisNur merupakan platform pengelolaan zakat, infak, dan sedekah yang dirancang untuk mendukung masjid, UPZ, dan komunitas dalam menjalankan amanah secara tertata.</p></div><div class="lp-footer-links"><strong>Jelajahi</strong><a href="#fitur">Fitur</a><a href="#alur">Alur pengelolaan</a><a href="#pengguna">Aktor layanan</a><a href="#platform">Tentang platform</a></div><div class="lp-footer-links"><strong>Informasi</strong><button type="button" data-site-page="site-contact">Tentang &amp; Hubungi Kami</button><button type="button" data-site-page="privacy-policy">Kebijakan Privasi</button></div><div class="lp-footer-links"><strong>Prototype</strong><button data-action="go-login">Masuk demo</button><button data-action="public">Portal transparansi</button><button data-action="go-login">Login / ajukan lembaga</button></div></div><div class="lp-container lp-footer-bottom"><span>© 2026 SiZisNur · Prototype dalam pengembangan</span><span>Dikembangkan oleh SroftStudio bersama Yayasan Masjid An-Nur. Belum menerima ZIS atau transaksi nyata.</span></div></footer>
   <div id="modal-root"></div></div>`
   }
   A.set('landingView', landingV5)
