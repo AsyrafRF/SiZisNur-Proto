@@ -1,6 +1,6 @@
 <p align="center">
   <a href="https://sizisnur.sroft.my.id" target="_blank">
-    <img src="https://github.com/AsyrafRF/SiZisNur-Proto/blob/6416aaa8d71a077878c70d6b83ed64da6200b2ba/assets/sizisnur-logo-mark.png" width="90" alt="MoneyMate Logo">
+    <img src="https://github.com/AsyrafRF/SiZisNur-Proto/blob/6416aaa8d71a077878c70d6b83ed64da6200b2ba/assets/sizisnur-logo-mark.png" width="90" alt="SiZisNur Logo">
   </a>
 </p>
 
@@ -283,3 +283,26 @@ README.md
 - Data yang tercetak tetap sama dengan struk digital/PDF, termasuk seluruh baris multi-jenis/multi-media, status, token QR, dan disclaimer simulasi.
 - PDF biasa tidak diubah. Thermal memakai dialog cetak browser dan CSS; ini bukan pengiriman perintah ESC/POS mentah. Pada Edge pilih printer thermal, paper size 80 mm roll, skala 100%/Actual size, dan matikan header/footer. Ukuran media, densitas dan cutter tetap mengikuti driver printer.
 - Detail: `docs/INPUT_TRANSAKSI_TERPADU.md`, bagian **Struk yang seragam**.
+
+## 17. Teknologi prototype saat ini
+
+| Komponen        | Implementasi                                    |
+| --------------- | ----------------------------------------------- |
+| Frontend        | HTML, CSS, Vanilla JavaScript                   |
+| Arsitektur      | Script modular berbasis IIFE dan global bridge  |
+| Penyimpanan     | `localStorage`                                  |
+| Autentikasi     | Simulasi browser-side, PBKDF2                   |
+| QR Code         | Library JavaScript lokal                        |
+| PWA             | Manifest dan Service Worker                     |
+| Sinkronisasi    | Struktur antrean lokal dan kontrak API opsional |
+| PDF             | Browser print dialog                            |
+| Ekspor          | CSV dan XLSX melalui browser                    |
+| Deployment demo | Netlify / Vercel static hosting                 |
+
+Secara teknis, `index.html` memuat berbagai modul secara berurutan. `app.js` bertindak sebagai inti aplikasi dan `revision-v5.js` mengimplementasikan banyak aturan domain utama. Modul lain menangani autentikasi, portal publik, pengaturan, dan fungsi platform root.
+
+Database demo mempunyai key `sizisnur_demo_database_v5` dengan entitas seperti:
+
+`tenants`, `users`, `persons`, `accounts`, `muzakkiMemberships`, `periods`, `rules`, `transactions`, `shiftSessions`, `deposits`, `corrections`, `journalEntries`, `mustahiks`, `allocations`, `batches`, `distributions`, `audit`, `supportTickets`, dan koleksi platform.
+
+Model data ini merupakan referensi yang cukup baik untuk merancang schema database produksi.
