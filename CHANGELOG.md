@@ -1,5 +1,12 @@
 # Changelog SiZisNur Prototype
 
+## Pengosongan workspace pada preset dataset — 30 November 2026
+
+- Mengosongkan seed workspace pada **Dataset Masjid An-Nur/Default** dan **Dataset Multi-Lembaga**: tidak ada periode aktif/draf, transaksi, setoran, alokasi, penyaluran, jadwal, shift, batch, koreksi, jurnal, tautan publik, notifikasi, audit tenant, antrean sinkronisasi, laporan periode, tiket bantuan, maupun tantangan OTP contoh.
+- Mempertahankan profil kedua lembaga sesuai preset, akun lembaga, akun Muzakki yang tersedia, data Muzakki, 129 record Mustahik sintetis, aturan/tarif, serta master wilayah RW/RT. Identitas `persons` yang terhubung dengan Muzakki/Mustahik tetap dipertahankan. Pengajuan Masjid Al-Falah contoh tidak lagi dimuat.
+- Tidak mengubah alur maupun aturan bisnis pembentukan periode, transaksi, setoran, alokasi, penyaluran, verifikasi, persetujuan, atau hak akses. Pengguna membuat dan mengaktifkan periode melalui menu **Periode Zakat** sebelum memulai operasi.
+- Menyesuaikan fixture tes agar modul operasional tetap diuji menggunakan periode dan record minimal yang dibuat khusus untuk tiap tes. Memperbarui dokumentasi pengaturan, UAT, README, dan cache service worker.
+
 ## Pemisahan halaman informasi, Kebijakan Privasi, dan navbar responsif — 29 November 2026
 
 - Mempertahankan komposisi utama landing page dan CTA hijau yang sudah ada, lalu memindahkan bagian Tentang SiZisNur/Kolaborasi dan Contact & About Us ke halaman khusus **Tentang & Hubungi Kami**. Landing page tidak lagi menampilkan blok About/Contact yang panjang.

@@ -41,6 +41,12 @@ vm.runInContext(source, context, { timeout: 12000 })
 
 const A = window.__SiZisNurBridge
 assert.ok(A, 'the application bridge should be available')
+A.db.periods.push(
+  { id: 'PR-1447', tenantId: 'TN-ANNUR', name: 'Periode Aktif Uji', status: 'aktif', openedAt: '2026-03-05' },
+  { id: 'PR-1448', tenantId: 'TN-ANNUR', name: 'Periode Draf Terhubung Uji', status: 'draf', openedAt: null, closedAt: null },
+)
+A.db.allocations.push({ id: 'AL-001', tenantId: 'TN-ANNUR', periodId: 'PR-1448', name: 'Alokasi Uji', status: 'draf', items: [] })
+A.db.distributions.push({ id: 'DS-001', tenantId: 'TN-ANNUR', periodId: 'PR-1448', allocationId: 'AL-001', mustahikId: 'MS-01', status: 'tersalurkan' })
 A.login('US-ADM', false)
 A.state.page = 'periods'
 
@@ -76,7 +82,7 @@ click('confirm-period-delete', emptyDraft.id)
 assert.ok(!A.db.periods.some((period) => period.id === emptyDraft.id), 'confirmed empty draft should be deleted')
 assert.ok(A.db.audit.some((item) => item.type === 'PERIODE' && item.detail.includes('Hapus draf') && item.detail.includes(emptyDraft.id)), 'period deletion must be recorded in tenant audit')
 
-// Seed PR-1448 is a draft but has allocations/distributions; its history must remain intact.
+// PR-1448 is a test fixture draft with allocations/distributions; its history must remain intact.
 const linkedDraft = A.db.periods.find((period) => period.id === 'PR-1448')
 assert.ok(linkedDraft && linkedDraft.status === 'draf')
 const originalAllocationCount = A.db.allocations.filter((item) => item.periodId === linkedDraft.id).length

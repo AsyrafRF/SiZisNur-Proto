@@ -37,6 +37,7 @@ vm.createContext(context);
 vm.runInContext(source, context, { timeout: 5000 });
 
 const db = window.__SiZisNurBridge.db;
+db.periods.push({ id: 'PR-CALC-TEST', tenantId: 'TN-ANNUR', name: 'Periode Uji Kalkulator', status: 'aktif', openedAt: '2026-11-01' });
 const annurRules = db.rules.find((x) => x.tenantId === 'TN-ANNUR');
 const alhikmahRules = db.rules.find((x) => x.tenantId === 'TN-ALHIKMAH');
 assert.equal(annurRules.moneyRate, 45000, 'existing lembaga fitrah rate is retained');

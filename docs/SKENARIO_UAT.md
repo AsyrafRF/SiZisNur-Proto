@@ -140,8 +140,8 @@ UAT ini perlu dijalankan bersama perwakilan Admin, Operator, Amil, Bendahara, Re
 ## J. Reset data, preset dataset, dan pemulihan fitur
 
 1. Login sebagai Admin SiZisNur (Root) dan buka Pengaturan Prototype. Pastikan tersedia ekspor cadangan, impor cadangan, reset ke dataset default, hapus semua data, Dataset Multi-Lembaga, dan Dataset Masjid An-Nur.
-2. Pilih **Dataset Masjid An-Nur**. Pastikan hanya satu lembaga (Masjid An-Nur) tersedia, dengan 129 record Mustahik sintetis dan menu Acuan Workbook 1447H beserta catatan anomali, angka agregat, tahap alokasi, dan temuan sumber.
-3. Pilih **Dataset Multi-Lembaga**. Pastikan dua lembaga contoh (Masjid An-Nur dan Masjid Al-Hikmah) tersedia, serta satu pengajuan Masjid Al-Falah berstatus menunggu. Pastikan data workbook dan 129 Mustahik tetap berada pada An-Nur.
+2. Pilih **Dataset Masjid An-Nur**. Pastikan hanya satu profil lembaga (Masjid An-Nur) dan akun lembaganya tersedia. Pastikan data Muzakki tetap ada, 129 record Mustahik sintetis tidak berubah, dan menu Acuan Workbook 1447H tetap memuat catatan anomali, angka agregat, tahap alokasi, serta temuan sumber. Pastikan periode, transaksi, setoran, alokasi, penyaluran, jadwal, tautan publik, dan catatan workspace kosong.
+3. Pilih **Dataset Multi-Lembaga**. Pastikan dua profil lembaga (Masjid An-Nur dan Masjid Al-Hikmah), akun masing-masing, dan data induk Muzakki/Mustahik tetap tersedia. Pastikan tidak ada pengajuan lembaga contoh, periode aktif/draf, atau record workspace operasional pada kedua tenant. Data workbook dan 129 Mustahik tetap berada pada An-Nur.
 4. Pilih **Hapus semua data**, ketik frasa konfirmasi `HAPUS SEMUA`, lalu muat ulang halaman. Pastikan tidak ada akun tenant yang tersisa atau dibuat ulang; hanya Admin SiZisNur (Root) yang dapat login. Khususnya, akun Relawan tidak boleh muncul sebagai pengguna tanpa lembaga.
 5. Buat akun Muzakki baru melalui registrasi mandiri saat tidak ada lembaga. Pastikan akun dapat dibuat tanpa memilih lembaga. Setelah login, Dashboard/Layanan Mandiri/Rencana Bayar menjelaskan **Belum ada Lembaga yang terdaftar**; jangan tampilkan tombol transaksi yang belum dapat digunakan.
 6. Dari Root, buat lembaga baru atau setujui pengajuan lembaga. Pastikan satu Daerah induk terbentuk otomatis. Login sebagai Admin lembaga baru, buka Master Wilayah Administratif, tambahkan RW dan RT, lalu uji pemilihannya pada form Muzakki/Mustahik.
@@ -154,7 +154,7 @@ UAT ini perlu dijalankan bersama perwakilan Admin, Operator, Amil, Bendahara, Re
 
 > Jalankan hanya menggunakan data sintetis dan satu browser/profil yang sama. OTP yang ditampilkan di layar bukan OTP sungguhan; data tidak tersinkron ke perangkat lain. Fitur ini bukan kanal pembayaran nyata.
 
-1. Pilih Dataset Masjid An-Nur dan pastikan periode zakat aktif. Login bergantian sebagai Admin, Amil, dan Operator; pastikan menu **Formulir Publik & QR Warga** tersedia. Login sebagai Bendahara/Relawan/Pengurus/Muzakki dan pastikan menu pengelola tautan tidak tersedia.
+1. Pilih Dataset Masjid An-Nur. Karena preset dimulai tanpa periode, login sebagai Admin dan buat periode uji melalui menu **Periode Zakat**, lalu aktifkan periode tersebut. Setelah itu login bergantian sebagai Admin, Amil, dan Operator; pastikan menu **Formulir Publik & QR Warga** tersedia. Login sebagai Bendahara/Relawan/Pengurus/Muzakki dan pastikan menu pengelola tautan tidak tersedia.
 2. Sebagai Admin/Amil/Operator, buka Formulir Publik & QR Warga. Terbitkan tautan/QR. Pastikan tautan menunjukkan satu lembaga dan satu periode.
 3. Coba salin tautan, buka pratinjau, buat pesan WhatsApp, dan cetak banner. Pastikan banner memuat peringatan `EVALUASI SIMULASI` dan keterangan bahwa perangkat berbeda tidak berbagi database lokal.
 4. Salin URL tautan ke tab lain pada browser/profil yang sama. Pastikan halaman publik terbuka tanpa login dan menampilkan penanda evaluasi simulasi. Jangan menguji QR dari HP lain sebagai seolah-olah sinkronisasi produksi.

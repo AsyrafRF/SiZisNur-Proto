@@ -48,6 +48,16 @@ vm.runInContext(source, context, { timeout: 5000 });
 const app = window.__SiZisNurTest;
 const bridge = window.__SiZisNurBridge;
 
+// Operational examples are deliberately absent from the shipped dataset; build only the
+// records required by this focused regression scenario.
+bridge.db.periods.push({ id: 'PR-1447', tenantId: 'TN-ANNUR', name: 'Ramadan 1447 H / 2026 M', status: 'aktif', openedAt: '2026-03-05' });
+bridge.db.transactions.push(
+  { id: 'TR-001', tenantId: 'TN-ANNUR', periodId: 'PR-1447', serial: 'AM-000001', personId: 'PS-01', jiwa: 4, lines: [{ category: 'Zakat Fitrah', type: 'uang', value: 180000 }, { category: 'Infak/Sedekah', type: 'uang', value: 20000 }], status: 'terverifikasi', createdAt: '2026-03-10T08:00:00Z' },
+  { id: 'TR-002', tenantId: 'TN-ANNUR', periodId: 'PR-1447', serial: 'AM-000002', personId: 'PS-02', jiwa: 3, lines: [{ category: 'Zakat Fitrah', type: 'beras', value: 7.5 }], status: 'terverifikasi', createdAt: '2026-03-10T08:10:00Z' },
+  { id: 'TR-003', tenantId: 'TN-ANNUR', periodId: 'PR-1447', serial: 'AM-000003', personId: 'PS-03', jiwa: 2, lines: [{ category: 'Zakat Fitrah', type: 'uang', value: 90000 }], status: 'expired', createdAt: '2026-03-10T09:00:00Z' },
+);
+bridge.db.deposits.push({ id: 'ST-001', tenantId: 'TN-ANNUR', periodId: 'PR-1447', amilId: 'US-AML', transactionIds: ['TR-001', 'TR-002'], declaredMoney: 200000, actualMoney: 200000, declaredRice: 7.5, actualRice: 7.5, status: 'terverifikasi', createdAt: '2026-03-10T10:00:00Z' });
+
 function fireV5Action(action, id = '') {
   const button = { dataset: { v5Action: action, id } };
   const event = { target: { closest(selector) { return selector === '[data-v5-action]' ? button : null; } } };

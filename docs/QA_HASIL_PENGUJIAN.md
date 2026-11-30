@@ -1,10 +1,10 @@
 # Hasil Pemeriksaan SiZisNur V5
 
-Tanggal pembaruan: 28 November 2026
+Tanggal pembaruan: 30 November 2026
 
 ## Pemeriksaan statis
 
-Pada verifikasi 28 November 2026, `node --check` juga dijalankan untuk seluruh skrip JavaScript yang dimuat aplikasi (`app.js`, `revision-v5.js`, `platform-admin.js`, `public-portal.js`, `prototype-settings.js`, `authentication.js`, `public-intake.js`, `qrcode.js`, dan `service-worker.js`); semuanya lulus.
+Pada verifikasi 30 November 2026, `node --check` dijalankan untuk seluruh skrip JavaScript aplikasi dan service worker setelah seed preset dikosongkan. Pada verifikasi 28 November 2026, `node --check` juga dijalankan untuk seluruh skrip JavaScript yang dimuat aplikasi (`app.js`, `revision-v5.js`, `platform-admin.js`, `public-portal.js`, `prototype-settings.js`, `authentication.js`, `public-intake.js`, `qrcode.js`, dan `service-worker.js`); semuanya lulus.
 
 | Perintah | Hasil |
 |---|---|
@@ -13,7 +13,7 @@ Pada verifikasi 28 November 2026, `node --check` juga dijalankan untuk seluruh s
 | `node --check js/authentication.js` | Lulus |
 | `node --check js/public-intake.js` | Lulus |
 | `node tests/authentication.test.cjs` | Lulus — login per role, registrasi dan login OTP, pemulihan password dari login/pengaturan akun, verifikasi kontak, lockout 5 percobaan, kedaluwarsa 5 menit, cooldown 30 detik, maksimum 3 kirim ulang, serta akses Akun & Keamanan seluruh role dan root |
-| `for f in tests/*.test.cjs; do node "$f"; done` | Lulus — 22 suite, 22/22 (28 November 2026) |
+| `for f in tests/*.test.cjs; do node "$f"; done` | Lulus — 23 suite, 23/23 (30 November 2026) |
 | `node tests/workbook-rules.test.cjs` | Lulus |
 | `node tests/dataset-role-reset.test.cjs` | Lulus — default An-Nur, preset multi-lembaga, hapus hanya menyisakan Root, tidak membuat ulang Relawan orphan, alert Muzakki tanpa lembaga, master wilayah tenant baru, dan menu role konsisten |
 | `node tests/prototype-settings.test.cjs` | Lulus — reset, preset An-Nur/Multi, export/import, relasi akun Muzakki, Master Wilayah per preset, hapus data, dan kredensial root |
@@ -56,7 +56,7 @@ Pada verifikasi 28 November 2026, `node --check` juga dijalankan untuk seluruh s
 - Konfirmasi kelebihan pembayaran seragam pada tiga kanal; domisili warga daerah memakai RW/RT Master Wilayah Lembaga dengan filter RT per RW, sedangkan Non-daerah tidak memerlukan RW/RT.
 - Input Rupiah menggunakan pemisah titik ribuan sejak nilai awal dan saat diketik; input kilogram memakai koma desimal.
 - Status Paid/terverifikasi ditampilkan sebagai riwayat dan tidak dianggap sebagai transaksi unpaid yang mengunci formulir baru; status Pending tetap menghalangi transaksi ganda.
-- Dataset Mustahik sintetis 129 data dan komposisi 21 Fakir, 103 Miskin, 5 Mualaf; preset An-Nur hanya satu lembaga dan preset multi-tenant menambahkan Al-Hikmah serta pengajuan Al-Falah.
+- Preset An-Nur dan Multi-Lembaga menjaga profil, akun lembaga, Muzakki, Mustahik, aturan/tarif, dan master wilayah yang tersedia, sementara periode aktif/draf, transaksi, setoran, alokasi, penyaluran, dan data workspace terkait dimulai kosong. Dataset Mustahik sintetis tetap 129 data dengan komposisi 21 Fakir, 103 Miskin, 5 Mualaf; preset multi-tenant memiliki dua profil (An-Nur dan Al-Hikmah) tanpa pengajuan contoh.
 - Formula skor, ambang klasifikasi, dan perbedaan cache/formula workbook row 16.
 - Angka penerimaan workbook serta total alokasi Tahap 1 dan Tahap 2 sebesar Rp148.287.500 dan 1.882,6 kg.
 - Batas persetujuan dan reservasi Mustahik pada alokasi.

@@ -46,6 +46,11 @@ vm.runInContext(source, context, { timeout: 5000 });
 const app = window.__SiZisNurTest;
 app.bridge = window.__SiZisNurBridge;
 const db = app.dbRef();
+// Keep the seed operational workspace empty; this permission/rendering scenario
+// owns its minimal active-period and transaction fixtures.
+db.periods.push({ id: 'PR-WORKBOOK-ROLE-TEST', tenantId: 'TN-ANNUR', name: 'Periode uji role', status: 'aktif', openedAt: '2026-11-01' });
+db.transactions.push({ id: 'TR-WORKBOOK-ROLE-TEST', tenantId: 'TN-ANNUR', periodId: 'PR-WORKBOOK-ROLE-TEST', serial: 'ROLE-0001', personId: 'PS-01', jiwa: 1, lines: [{ category: 'Zakat Fitrah', type: 'uang', value: 45000 }], status: 'paid', createdAt: '2026-11-01T08:00:00Z', handledBy: 'US-AML' });
+db.deposits.push({ id: 'ST-WORKBOOK-ROLE-TEST', tenantId: 'TN-ANNUR', periodId: 'PR-WORKBOOK-ROLE-TEST', amilId: 'US-AML', transactionIds: ['TR-WORKBOOK-ROLE-TEST'], declaredMoney: 45000, declaredRice: 0, actualMoney: 45000, actualRice: 0, status: 'menunggu', createdAt: '2026-11-01T09:00:00Z' });
 
 assert.equal(db.version, 5, 'database schema must be V5');
 assert.deepEqual(Array.from(app.bridge.ROLES), ['Admin', 'Muzakki', 'Operator', 'Amil', 'Bendahara', 'Relawan', 'Pengurus'], 'the revised actor matrix must contain exactly seven roles');

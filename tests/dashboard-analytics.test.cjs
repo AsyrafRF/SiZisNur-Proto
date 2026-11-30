@@ -10,8 +10,16 @@ let source = fs.readFileSync(appPath, 'utf8').replace(/\r\n/g, '\n');
 source = source.replace(
   'render();\n})();',
   [
-    "window.__SiZisNurBridge.db.transactions.find((x) => x.id === 'TR-003').status = 'tercatat';",
-    "delete window.__SiZisNurBridge.db.transactions.find((x) => x.id === 'TR-003').expiresAt;",
+    "const fixtureDb = window.__SiZisNurBridge.db;",
+    "fixtureDb.periods.push({id:'PR-1447',tenantId:'TN-ANNUR',name:'Ramadan 1447 H / 2026 M',status:'aktif',openedAt:'2026-03-05'});",
+    "fixtureDb.periods.push({id:'PR-1448',tenantId:'TN-ANNUR',name:'Ramadan 1448 H / 2027 M',status:'draf'});",
+    "fixtureDb.transactions.push({id:'TR-001',tenantId:'TN-ANNUR',periodId:'PR-1447',serial:'AM-000001',personId:'PS-01',handledBy:'US-AML',jiwa:4,lines:[{category:'Zakat Fitrah',type:'uang',value:180000},{category:'Infak/Sedekah',type:'uang',value:20000}],status:'terverifikasi',createdAt:'2026-03-10T08:00:00Z'});",
+    "fixtureDb.transactions.push({id:'TR-002',tenantId:'TN-ANNUR',periodId:'PR-1447',serial:'AM-000002',personId:'PS-02',handledBy:'US-AML',jiwa:3,lines:[{category:'Zakat Fitrah',type:'beras',value:7.5}],status:'terverifikasi',createdAt:'2026-03-10T08:10:00Z'});",
+    "fixtureDb.transactions.push({id:'TR-003',tenantId:'TN-ANNUR',periodId:'PR-1447',serial:'AM-000003',personId:'PS-03',handledBy:'US-AML',jiwa:2,lines:[{category:'Zakat Fitrah',type:'uang',value:90000}],status:'tercatat',createdAt:'2026-03-10T09:00:00Z'});",
+    "fixtureDb.deposits.push({id:'ST-001',tenantId:'TN-ANNUR',periodId:'PR-1447',amilId:'US-AML',transactionIds:['TR-001','TR-002'],declaredMoney:200000,actualMoney:200000,declaredRice:7.5,actualRice:7.5,status:'terverifikasi',createdAt:'2026-03-10T10:00:00Z'});",
+    "fixtureDb.allocations.push({id:'AL-001',tenantId:'TN-ANNUR',periodId:'PR-1448',name:'Rencana Uji',status:'disetujui',items:[{mustahikId:'MS-01',money:100000,rice:0}]});",
+    "fixtureDb.distributions.push({id:'DS-001',tenantId:'TN-ANNUR',periodId:'PR-1448',allocationId:'AL-001',mustahikId:'MS-01',money:100000,rice:0,status:'tersalurkan',deliveredAt:'2027-03-12T09:00:00Z'});",
+    "delete db.transactions.find((x) => x.id === 'TR-003').expiresAt;",
     'window.__SiZisNurTest={navigateRef:navigate,loginRef:login,html:()=>elements.app.innerHTML};',
     'render();',
     '})();',

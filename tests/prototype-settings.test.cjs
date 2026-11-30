@@ -53,10 +53,16 @@ assert.equal(A.db.tenants.length, 1, 'Masjid An-Nur is the default one-instituti
 assert.equal(A.db.tenants[0].id, 'TN-ANNUR')
 assert.equal(A.db.datasetProfile, 'annur-default')
 assert.ok((A.db.rules || []).every((rule) => !Object.hasOwn(rule, 'monthlyIncentive') && !Object.hasOwn(rule, 'method')), 'current seed contains no retired incentive settings')
-const resetPending = A.db.transactions.find((item) => item.status === 'pending')
-assert.ok(resetPending, 'reset seed should retain its sample pending transaction')
-assert.equal(Date.parse(resetPending.expiresAt) - Date.parse(resetPending.createdAt), 2 * 60 * 60 * 1000, 'reset/preset data must receive the two-hour verification window from the original createdAt')
+assert.equal(A.db.transactions.length, 0, 'default seed must not preload workspace transactions')
 assert.equal(A.db.mustahiks.length, 129)
+assert.ok(A.db.users.some((item) => item.tenantId === 'TN-ANNUR' && item.role === 'Admin'), 'default seed retains the institution Admin account')
+assert.ok(A.db.users.some((item) => item.tenantId === 'TN-ANNUR' && item.role === 'Muzakki'), 'default seed retains the Muzakki login')
+assert.ok(A.db.muzakki.length > 0, 'default seed retains existing Muzakki records')
+assert.ok(A.db.accounts.length > 0, 'default seed retains Muzakki account profiles')
+for (const key of ['periods', 'transactions', 'deposits', 'allocations', 'distributions', 'schedule', 'notifications', 'audit', 'batches', 'shiftSessions', 'corrections', 'journalEntries', 'syncQueue', 'periodReports', 'publicIntakeLinks', 'authOtpChallenges']) {
+  assert.deepEqual(Array.from(A.db[key] || []), [], `default ${key} collection should start empty`)
+}
+assert.equal(A.db.applications.length, 0)
 const prototypeSettingsSource = fs.readFileSync(path.join(root, 'js/prototype-settings.js'), 'utf8')
 assert.ok(!prototypeSettingsSource.includes('new MutationObserver('), 'settings page must not install a subtree observer that can recursively replace the root DOM')
 assert.ok(fs.readFileSync(path.join(root, 'js/platform-admin.js'), 'utf8').includes("if (tab === 'prototype-settings')"), 'prototype settings must be a native platform tab')
@@ -118,6 +124,7 @@ const liveDb = A.db
 A.db.platformAdmins.find((item) => item.id === rootAccountId).passwordAuth = { algorithm: 'PBKDF2-SHA256', salt: 'root-salt', hash: 'root-hash', iterations: 1 }
 const rootPasswordAuth = JSON.stringify(A.db.platformAdmins.find((item) => item.id === rootAccountId).passwordAuth)
 const oldTransactionCount = liveDb.transactions.length
+assert.equal(oldTransactionCount, 0, 'workspace is empty before test-specific records are added')
 const baselineMustahikJson = JSON.stringify(liveDb.mustahiks)
 assert.equal(settings.integrityReport().issues, 0, 'default seed should have no orphaned transaction/tenant relationships')
 
@@ -173,15 +180,18 @@ assert.equal(A.db.transactions.length, oldTransactionCount + 1)
 assert.equal(A.db.mustahiks.length, 129)
 
 // Dataset presets are explicit and mutually exclusive. The multi-tenant one
-// restores the two mosque records plus the Al-Falah application; the default
-// dataset contains only Masjid An-Nur and keeps its 129 synthetic workbook rows.
+// retains both mosque profiles but no sample workspace records; the default
+// dataset contains only Masjid An-Nur and keeps its 129 synthetic Mustahik rows.
 const multiSummary = settings.loadDatasetPreset('multi-tenant', { reload: false })
 assert.equal(multiSummary.tenants, 2)
-assert.equal(multiSummary.applications, 1)
+assert.equal(multiSummary.applications, 0)
 assert.deepEqual(A.db.tenants.map((item) => item.id).sort(), ['TN-ALHIKMAH', 'TN-ANNUR'])
-assert.equal(A.db.applications[0].name, 'Masjid Al-Falah')
+assert.equal(A.db.applications.length, 0, 'the Multi-Lembaga preset starts with no sample application requests')
 assert.equal(A.db.datasetProfile, 'multi-tenant')
-for (const pending of A.db.transactions.filter((item) => item.status === 'pending')) assert.equal(Date.parse(pending.expiresAt) - Date.parse(pending.createdAt), 2 * 60 * 60 * 1000, 'multi-tenant preset pending records must use the two-hour expiry')
+assert.deepEqual(A.db.periods, [], 'Multi-Lembaga has no active or draft periods')
+for (const key of ['transactions', 'deposits', 'allocations', 'distributions', 'schedule', 'notifications', 'audit', 'batches', 'shiftSessions', 'corrections', 'journalEntries', 'syncQueue', 'periodReports', 'publicIntakeLinks', 'authOtpChallenges']) {
+  assert.deepEqual(Array.from(A.db[key] || []), [], `Multi-Lembaga ${key} collection should be empty`)
+}
 assert.equal(A.db.mustahiks.length, 129)
 assert.equal(A.db.platformAdmins.length, 1)
 assert.equal(JSON.stringify(A.db.platformAdmins[0].passwordAuth), rootPasswordAuth)
@@ -195,6 +205,8 @@ assert.equal(annurSummary.tenants, 1)
 assert.equal(A.db.tenants[0].id, 'TN-ANNUR')
 assert.equal(A.db.applications.length, 0)
 assert.equal(A.db.datasetProfile, 'annur-default')
+assert.deepEqual(A.db.periods, [], 'An-Nur reset has no active or draft periods')
+for (const key of ['transactions', 'deposits', 'allocations', 'distributions']) assert.deepEqual(Array.from(A.db[key] || []), [], `An-Nur ${key} collection should be empty`)
 assert.equal(A.db.platformAdmins.length, 1)
 assert.equal(JSON.stringify(A.db.platformAdmins[0].passwordAuth), rootPasswordAuth)
 assert.equal(A.db.accounts.some((item) => item.id === 'ACC-MZK-01'), true, 'Annur dataset restores the personal demo account')
