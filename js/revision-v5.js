@@ -442,7 +442,7 @@
     periods: ['Periode Zakat', '▦', ['Admin']],
     settings: ['Tarif & Rumus', '⚙', ['Admin']],
     schedule: ['Pelacakan Shift Amil', '◷', ['Admin', 'Amil', 'Pengurus']],
-    muzakki: ['Data Muzakki', '♧', ['Operator', 'Amil']],
+    muzakki: ['Data Muzakki', '♧', ['Admin', 'Operator', 'Amil']],
     transactions: ['Penerimaan & Verifikasi', '▤', ['Operator', 'Amil', 'Pengurus']],
     deposits: ['Serah Terima & Rekonsiliasi', '▣', ['Bendahara', 'Pengurus']],
     ledger: ['Jurnal & Laporan Keuangan', '▧', ['Bendahara', 'Pengurus']],
@@ -993,7 +993,10 @@
   function showReceiptV5(tx) {
     const inactive = ['batal', 'expired', 'kedaluwarsa', 'ditolak'].includes(String(tx.status || '').toLowerCase())
     const exportActions = inactive ? '' : `<div class="form-actions">${actionFor('Unduh gambar PNG', 'receipt-png', tx.id, 'sm primary')}${actionFor('Cetak / Simpan PDF', 'receipt-pdf', tx.id, 'sm')}${actionFor('Cetak thermal 80 mm', 'receipt-thermal', tx.id, 'sm')}</div>`
-    A.modal(`Struk digital ${tx.serial}`, `${receiptMarkupV5(tx)}${exportActions}`, true)
+    const card = tx.muzakkiCardId ? db.muzakki.find((item) => item.id === tx.muzakkiCardId && item.tenantId === tx.tenantId) : null
+    const person = card ? db.persons.find((item) => item.id === card.personId && item.tenantId === card.tenantId) : null
+    const cardDelivery = card && person ? `<section class="card section-gap"><h3>Kartu Muzakki baru</h3>${cardDeliveryMarkup(person, card, true)}</section>` : ''
+    A.modal(`Struk digital ${tx.serial}`, `${receiptMarkupV5(tx)}${exportActions}${cardDelivery}`, true)
   }
   async function downloadReceiptPng(tx) {
     const inactive = ['batal', 'expired', 'kedaluwarsa', 'ditolak'].includes(String(tx.status || '').toLowerCase())
@@ -1077,6 +1080,138 @@
   function currentAccountPerson() {
     const membership = memberForUser()
     return membership ? db.persons.find((x) => x.id === membership.personId && x.tenantId === currentTenantId()) : null
+  }
+
+  // Kartu Muzakki adalah identitas keanggotaan satu lembaga, bukan identitas akun global.
+  function normalizeCardPhone(value) {
+    const digits = String(value || '').replace(/\D/g, '')
+    return digits.startsWith('0') ? `62${digits.slice(1)}` : digits.startsWith('8') ? `62${digits}` : digits
+  }
+  function normalizeCardEmail(value) { return String(value || '').trim().toLowerCase() }
+  function validateTenantMuzakkiContacts(tenantId, candidate, excludePersonId = null) {
+    const phone = normalizeCardPhone(candidate?.phone)
+    const email = normalizeCardEmail(candidate?.email)
+    for (const existing of db.persons.filter((item) => item.tenantId === tenantId && item.id !== excludePersonId)) {
+      if (phone && normalizeCardPhone(existing.phone) === phone) throw new Error(`Nomor HP sudah terdaftar atas nama ${existing.name} pada lembaga ini. Gunakan data Muzakki yang sudah terdaftar atau periksa identitasnya.`)
+      if (email && normalizeCardEmail(existing.email) === email) throw new Error(`Email sudah terdaftar atas nama ${existing.name} pada lembaga ini. Gunakan data Muzakki yang sudah terdaftar atau periksa identitasnya.`)
+    }
+    return true
+  }
+  function cardRecordForPerson(tenantId, personId) {
+    return db.muzakki.find((item) => item.tenantId === tenantId && item.personId === personId) || null
+  }
+  function muzakkiCardToken(card) {
+    return `SIZISNUR|MUZAKKI|${card.tenantId}|${card.personId}|${card.cardCode}`
+  }
+  function ensureMuzakkiCard(person, registrationSource = 'manual') {
+    if (!person?.id || !person?.tenantId || !db.tenants.some((item) => item.id === person.tenantId)) throw new Error('Identitas atau lembaga Muzakki tidak valid untuk penerbitan kartu')
+    let card = cardRecordForPerson(person.tenantId, person.id)
+    if (card) return { card, created: false }
+    const count = db.muzakki.filter((item) => item.tenantId === person.tenantId).length + 1
+    const suffix = String(person.tenantId).split('-').pop()
+    card = {
+      id: newId('MZ'), tenantId: person.tenantId, personId: person.id,
+      cardCode: `KZM-${suffix}-${String(count).padStart(4, '0')}`,
+      active: true, issuedAt: timestamp(), registrationSource,
+    }
+    db.muzakki.push(card)
+    return { card, created: true }
+  }
+  function lookupMuzakkiCard(token, tenantId = currentTenantId()) {
+    const parts = String(token || '').trim().split('|')
+    if (parts.length !== 5 || parts[0] !== 'SIZISNUR' || parts[1] !== 'MUZAKKI') throw new Error('QR bukan kartu Muzakki SiZisNur yang valid')
+    if (!tenantId || parts[2] !== tenantId) throw new Error('Kartu Muzakki ini diterbitkan oleh lembaga lain dan tidak berlaku di lembaga aktif')
+    const card = db.muzakki.find((item) => item.tenantId === parts[2] && item.personId === parts[3] && item.cardCode === parts[4] && item.active !== false)
+    const person = db.persons.find((item) => item.id === parts[3] && item.tenantId === parts[2])
+    if (!card || !person) throw new Error('Kartu tidak ditemukan, sudah dinonaktifkan, atau tidak cocok dengan data lembaga')
+    return { card, person }
+  }
+  function simulateMuzakkiCardDelivery(person, card) {
+    if (card.deliverySimulationAt) return []
+    const channels = []
+    if (String(person.phone || '').trim()) channels.push({ channel: 'whatsapp', contact: person.phone })
+    if (String(person.email || '').trim()) channels.push({ channel: 'email', contact: person.email })
+    const token = muzakkiCardToken(card)
+    const tenantName = db.tenants.find((item) => item.id === card.tenantId)?.name || 'Lembaga'
+    const message = `Assalamu'alaikum ${person.name}. Kartu Muzakki ${tenantName} telah diterbitkan. Kode kartu: ${card.cardCode}. QR kartu terlampir pada simulasi pesan. Kartu hanya berlaku untuk ${tenantName}. Ini pesan simulasi prototype SiZisNur.`
+    channels.forEach(({ channel, contact }) => db.notifications.push({
+      id: newId('NT'), tenantId: card.tenantId, personId: person.id, channel,
+      status: 'simulasi-terkirim', date: dateToday(), subject: `Kartu Muzakki ${tenantName}`,
+      message, cardCode: card.cardCode, cardToken: token, cardImageMarkup: muzakkiCardMarkup(person, card), contact, simulationOnly: true,
+    }))
+    card.deliverySimulationAt = timestamp()
+    card.deliverySimulationChannels = channels.map((item) => item.channel)
+    return channels
+  }
+  function muzakkiCardMarkup(person, card, compact = false) {
+    const tenant = db.tenants.find((item) => item.id === card.tenantId)
+    const token = muzakkiCardToken(card)
+    return `<article class="muzakki-id-card ${compact ? 'compact' : ''}"><div class="muzakki-id-card-head"><div><span class="eyebrow">KARTU MUZAKKI DIGITAL</span><h3>${esc(tenant?.name || 'SiZisNur')}</h3><small>${esc(tenant?.publicCode || tenant?.id || card.tenantId)}</small></div><img src="assets/sizisnur-logo-mark.png" alt="SiZisNur" onerror="this.style.display='none'"></div><div class="muzakki-id-card-body"><div class="muzakki-id-card-info"><span>Nama Muzakki</span><b>${esc(person.name)}</b><span>ID / Kode Muzakki</span><b class="mono">${esc(card.cardCode)}</b><span>Status kartu</span><b>${card.active === false ? 'Tidak aktif' : 'Aktif'}</b></div><div class="muzakki-id-card-qr">${A.qr(token)}<small>PINDAI QR KARTU</small></div></div><div class="muzakki-id-card-foot"><span>Berlaku hanya di ${esc(tenant?.name || card.tenantId)}</span><span>SIMULASI PROTOTYPE</span></div></article>`
+  }
+  function cardDeliveryMarkup(person, card, newlyIssued = false) {
+    const channels = card.deliverySimulationChannels || []
+    const contactRows = [person.phone ? `WhatsApp: ${esc(person.phone)}` : '', person.email ? `Email: ${esc(person.email)}` : ''].filter(Boolean)
+    const delivery = contactRows.length
+      ? `<div class="alert ${newlyIssued ? 'ok' : 'light'}"><b>${newlyIssued ? 'Simulasi pesan kartu disiapkan otomatis.' : 'Kanal kontak terdaftar.'}</b><p>${contactRows.join('<br>')}</p><small>${channels.length ? `Kanal simulasi: ${channels.map((x) => x === 'whatsapp' ? 'WhatsApp' : 'Email').join(' dan ')}.` : 'Pengiriman eksternal belum terhubung; kartu dapat diunduh dari halaman ini.'} Pesan berisi kartu gambar dan QR yang sama.</small></div>`
+      : '<div class="alert warn">Kontak tidak tersedia. Kartu diterbitkan, tetapi simulasi pesan tidak memiliki tujuan pengiriman.</div>'
+    return `${delivery}${muzakkiCardMarkup(person, card)}<div class="form-actions"><button type="button" class="btn primary" data-v5-action="muzakki-card-png" data-id="${esc(person.id)}">Unduh kartu PNG</button><button type="button" class="btn" data-v5-action="muzakki-card-pdf" data-id="${esc(person.id)}">Cetak / Simpan PDF</button></div>`
+  }
+  function showMuzakkiCardModal(personId, newlyIssued = false) {
+    const person = db.persons.find((item) => item.id === personId && item.tenantId === currentTenantId())
+    if (!person) throw new Error('Data Muzakki tidak ditemukan pada lembaga aktif')
+    const result = ensureMuzakkiCard(person, 'admin-issue')
+    if (result.created) simulateMuzakkiCardDelivery(person, result.card)
+    A.modal(`Kartu Muzakki · ${person.name}`, cardDeliveryMarkup(person, result.card, newlyIssued || result.created), true)
+  }
+  function cardPrintHtml(person, card) {
+    return `<main class="muzakki-card-print">${muzakkiCardMarkup(person, card)}<p class="muzakki-card-print-note">Kartu identitas Muzakki untuk ${esc(db.tenants.find((item) => item.id === card.tenantId)?.name || card.tenantId)} saja. QR tidak berlaku pada lembaga lain. Dokumen ini merupakan simulasi prototype.</p></main><style>body{font-family:Arial,sans-serif;background:#f5f7f5;margin:0;padding:24px}.muzakki-card-print{max-width:820px;margin:0 auto}.muzakki-id-card{background:#fff;border:2px solid #145b43;border-radius:22px;padding:30px;color:#173b30;box-shadow:0 12px 32px #1232}.muzakki-id-card-head{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #d5e2db;padding-bottom:18px}.muzakki-id-card-head h3{margin:5px 0}.muzakki-id-card-head img{width:58px;height:58px;object-fit:contain}.muzakki-id-card-body{display:flex;justify-content:space-between;align-items:center;gap:24px;padding:24px 0}.muzakki-id-card-info{display:grid;gap:6px}.muzakki-id-card-info span,.muzakki-id-card-qr small{font-size:11px;color:#557}.muzakki-id-card-info b{font-size:19px;margin-bottom:10px}.muzakki-id-card-qr{width:230px;text-align:center}.muzakki-id-card-qr svg{width:210px;height:210px;display:block;margin:auto}.muzakki-id-card-foot{display:flex;justify-content:space-between;gap:12px;border-top:1px solid #d5e2db;padding-top:14px;font-size:11px;font-weight:bold}.muzakki-card-print-note{text-align:center;color:#667;font-size:12px}@media print{body{background:#fff;padding:0}.muzakki-id-card{box-shadow:none;break-inside:avoid}}</style>`
+  }
+  async function downloadMuzakkiCardPng(personId, tenantId = currentTenantId()) {
+    const person = db.persons.find((item) => item.id === personId && item.tenantId === tenantId)
+    const card = person && cardRecordForPerson(person.tenantId, person.id)
+    if (!person || !card) throw new Error('Kartu Muzakki tidak ditemukan')
+    if (card.active === false) throw new Error('Kartu tidak aktif dan tidak dapat diterbitkan ulang')
+    const canvas = document.createElement('canvas'); canvas.width = 1200; canvas.height = 760
+    const ctx = canvas.getContext('2d')
+    if (!ctx) throw new Error('Browser tidak menyediakan Canvas untuk membuat kartu PNG')
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, canvas.width, canvas.height)
+    ctx.fillStyle = '#145b43'; ctx.fillRect(0, 0, canvas.width, 18)
+    ctx.fillStyle = '#163d31'; ctx.font = 'bold 42px Arial'; ctx.textAlign = 'left'
+    const tenant = db.tenants.find((item) => item.id === card.tenantId)
+    ctx.fillText(String(tenant?.name || 'SiZisNur').slice(0, 42), 70, 105)
+    ctx.fillStyle = '#61736b'; ctx.font = '22px Arial'; ctx.fillText('KARTU MUZAKKI DIGITAL · IDENTITAS LEMBAGA', 70, 145)
+    ctx.fillStyle = '#233'; ctx.font = 'bold 32px Arial'; ctx.fillText('Nama Muzakki', 70, 245)
+    ctx.font = 'bold 40px Arial'; ctx.fillText(String(person.name || '').slice(0, 35), 70, 300)
+    ctx.fillStyle = '#61736b'; ctx.font = '23px Arial'; ctx.fillText('Kode Muzakki', 70, 390)
+    ctx.fillStyle = '#233'; ctx.font = 'bold 32px Arial'; ctx.fillText(card.cardCode, 70, 435)
+    ctx.fillStyle = '#61736b'; ctx.font = '20px Arial'; ctx.fillText(`Berlaku hanya di ${tenant?.name || card.tenantId}`, 70, 525)
+    ctx.fillText('SIMULASI PROTOTYPE · QR KARTU', 70, 650)
+    const svg = A.qr(muzakkiCardToken(card)).match(/<svg[\s\S]*?<\/svg>/i)?.[0]
+    if (!svg) throw new Error('QR kartu tidak dapat dibuat')
+    const ImageCtor = window.Image || Image
+    const image = new ImageCtor()
+    const qrUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
+    await new Promise((resolve, reject) => { image.onload = resolve; image.onerror = () => reject(new Error('QR kartu gagal dimuat untuk PNG')); image.src = qrUrl })
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(790, 190, 340, 340); ctx.drawImage(image, 810, 210, 300, 300)
+    ctx.strokeStyle = '#d5e2db'; ctx.lineWidth = 3; ctx.strokeRect(790, 190, 340, 340)
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'))
+    if (!blob) throw new Error('Browser tidak dapat membuat gambar kartu')
+    const url = URL.createObjectURL(blob); const anchor = document.createElement('a')
+    anchor.href = url; anchor.download = `Kartu-Muzakki-${card.cardCode}.png`; document.body.appendChild(anchor); anchor.click(); anchor.remove()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+  function printMuzakkiCardPdf(personId, tenantId = currentTenantId()) {
+    const person = db.persons.find((item) => item.id === personId && item.tenantId === tenantId)
+    const card = person && cardRecordForPerson(person.tenantId, person.id)
+    if (!person || !card) throw new Error('Kartu Muzakki tidak ditemukan')
+    if (card.active === false) throw new Error('Kartu tidak aktif dan tidak dapat diterbitkan ulang')
+    A.printWindow(`Kartu Muzakki ${card.cardCode}`, cardPrintHtml(person, card), false)
+  }
+  window.__SIZISNUR_MUZAKKI_CARDS = {
+    ensure: ensureMuzakkiCard, token: muzakkiCardToken, lookup: lookupMuzakkiCard,
+    validateContacts: validateTenantMuzakkiContacts, delivery: simulateMuzakkiCardDelivery,
+    markup: muzakkiCardMarkup, deliveryMarkup: cardDeliveryMarkup,
+    download: downloadMuzakkiCardPng, print: printMuzakkiCardPdf,
   }
   function personalTransactionsForUser(userId = activeUser()?.id) {
     const account = accountForUser(userId)
@@ -1281,7 +1416,10 @@
     }
     const person = currentAccountPerson()
     const household = householdForUser()
+    const myCard = person ? cardRecordForPerson(currentTenantId(), person.id) : null
+    const cardSection = person ? `<section class="card"><div class="card-top"><div><h3>Kartu Muzakki</h3><p class="caption">Kartu hanya berlaku pada lembaga yang sedang dipilih. Tunjukkan QR ini kepada petugas untuk pencarian identitas.</p></div><span class="tag ${myCard?.active === false ? 'bad' : 'ok'}">${myCard ? (myCard.active === false ? 'Tidak aktif' : 'Aktif') : 'Belum diterbitkan'}</span></div>${myCard ? `${muzakkiCardMarkup(person, myCard)}<div class="form-actions"><button type="button" class="btn primary" data-v5-action="muzakki-card-png" data-id="${esc(person.id)}">Unduh kartu PNG</button><button type="button" class="btn" data-v5-action="muzakki-card-pdf" data-id="${esc(person.id)}">Cetak / Simpan PDF</button></div>` : `<p>Kartu belum tersedia untuk keanggotaan ini.</p><div class="form-actions">${action('Terbitkan kartu', 'muzakki-card-self', 'primary')}</div>`}</section>` : ''
     const serviceSections = `<div class="my-zis-tools-content my-zis-services-content">
+      ${cardSection}
       <section class="card"><div class="card-top"><h3>Lembaga yang terhubung</h3>${action('Gabung lembaga lain', 'tenant-join', 'sm')}</div>${A.table(['Lembaga', 'Daerah / RT', 'Status', 'Aksi'], tenants.map((m) => [esc(tenantLabel(m.tenantId)), esc(domicileLabel(db.persons.find((p) => p.id === m.personId && p.tenantId === m.tenantId), m.tenantId)), m.tenantId === currentTenantId() ? '<span class="tag ok">Aktif</span>' : '<span class="tag info">Terhubung</span>', m.tenantId === currentTenantId() ? '—' : actionFor('Pilih', 'tenant-switch-button', m.tenantId, 'sm')]))}</section>
       <div class="two-col"><section class="card"><h3>Profil dan wilayah alamat</h3><form data-v5-form="self-profile"><div class="grid-form">${A.fld('Nama lengkap', 'name', person?.name || account?.displayName || '', 'text', 'required')}${A.fld('Nomor HP *', 'phone', person?.phone || account?.phone || '', 'tel', 'required autocomplete="tel"')}${A.fld('Email *', 'email', person?.email || account?.email || '', 'email', 'required autocomplete="email"')}${domicileFieldMarkup(person, currentTenantId())}${A.textarea('Alamat lengkap', 'address', person?.address || account?.address || '')}</div><label class="check"><input type="checkbox" name="consent" value="yes" required> Saya menyetujui penggunaan data ini untuk layanan lembaga pada prototype</label>${formButton('Simpan profil')}</form></section>
       <section class="card"><div class="card-top"><h3>Data keluarga tanggungan</h3>${action('Tambah anggota', 'household-add', 'sm')}</div><p class="caption">Data keluarga membantu menghitung kewajiban zakat fitrah dan jumlah jiwa yang ditanggung.</p><form data-v5-form="family-save"><div id="household-rows">${household.map((x) => `<div class="household-row"><input name="memberName" value="${esc(x.name)}" placeholder="Nama anggota" required><input name="relation" value="${esc(x.relation)}" placeholder="Hubungan"><button type="button" class="btn sm danger" data-v5-action="household-remove">Hapus</button></div>`).join('')}</div>${formButton('Simpan data keluarga')}</form></section></div>
@@ -1825,6 +1963,7 @@
       return item.id !== activeUser().id && item.role === 'Muzakki' && (String(item.email || '').trim().toLowerCase() === email || normalizePhone(existingAccountPhone) === phoneKey)
     })
     if (duplicate) throw new Error('Email atau nomor HP sudah digunakan akun Muzakki lain')
+    validateTenantMuzakkiContacts(currentTenantId(), { phone, email }, person?.id || null)
     const user = activeUser()
     const contactChanged = String(user.email || '').trim().toLowerCase() !== email || normalizePhone(user.phone || account.phone) !== phoneKey
     if (contactChanged) throw new Error('Email dan nomor HP akun hanya dapat diubah melalui menu Akun & Keamanan agar OTP kontak baru wajib diverifikasi terlebih dahulu.')
@@ -2295,6 +2434,7 @@
         ready: ['Pastikan lembaga yang tampil di bagian atas sudah benar', 'Siapkan keputusan pengurus tentang tarif dan periode yang akan dipakai', 'Gunakan data sintetis pada prototype dan jangan memasukkan NIK asli warga'],
         flow: ['Periksa profil lembaga', 'Buat akun dan tetapkan role', 'Siapkan periode dan parameter', 'Input serta verifikasi Mustahik', 'Pantau ringkasan dan audit'],
         modules: [
+          { menu: 'Data Muzakki · Kartu Digital', goal: 'Memeriksa identitas Muzakki lembaga aktif, menerbitkan kartu QR, dan menyiapkan simulasi pengiriman kartu.', steps: ['Buka Data Muzakki. Pastikan nama lembaga pada bagian atas aplikasi adalah lembaga yang akan menerbitkan kartu.', 'Cari warga melalui nama, nomor HP, email, ID person, atau kode kartu. Periksa kecocokan sebelum membuat data baru.', 'Untuk data yang sudah terdaftar, tekan Kartu QR. Admin dapat meninjau kartu yang aktif dan menyiapkan unduhan PNG atau Cetak / Simpan PDF.', 'Bila kartu belum ada pada data legacy, gunakan tindakan penerbitan kartu yang tersedia. Kartu memiliki kode dan QR yang mengikat satu person pada satu tenant.', 'Saat pendaftaran baru melalui konter, Portal Publik setelah OTP, atau Muzakki mandiri bergabung ke lembaga, kartu dibuat otomatis dan modal simulasi pesan ditampilkan.', 'Periksa simulasi kanal WhatsApp dan email. Pesan berisi pratinjau kartu dan QR; tombol PNG mengunduh gambar, sedangkan PDF menggunakan dialog cetak browser.'], preview: [['Lingkup', 'Lembaga aktif saja'], ['Pencarian', 'Nama · HP · Email · ID · Kode kartu'], ['Kartu', 'QR · PNG · Cetak / Simpan PDF'], ['Pesan', 'Simulasi WhatsApp dan email'], ['Status', 'Prototype · tidak mengirim eksternal']], result: 'Admin dapat memastikan setiap identitas pada lembaga aktif memiliki kartu QR yang tepat dan tersedia untuk disimpan atau dicetak.', caution: 'Kontak HP/email yang diisi harus unik di dalam satu lembaga. Jangan menyamakan akun global dengan kartu lembaga. Pengiriman pesan eksternal belum tersedia; QR lokal bukan bukti keamanan produksi.' },
           { menu: 'Ringkasan', goal: 'Melihat kondisi umum lembaga sebelum memulai pekerjaan.', steps: ['Setelah masuk, halaman Ringkasan tampil sebagai halaman awal. Perhatikan nama lembaga dan periode yang tertulis di bagian atas agar tidak bekerja pada lembaga yang keliru.', 'Baca empat kartu angka. Uang dan beras ditampilkan terpisah. Angka penerimaan belum tentu sama dengan kas yang sudah selesai direkonsiliasi.', 'Pada bagian grafik, gunakan pilihan kategori untuk menyaring penerimaan. Pilih Semua kategori bila ingin melihat seluruh kategori zakat.', 'Gunakan bagian alur operasional untuk memahami posisi proses. Untuk pekerjaan Admin, lanjutkan ke menu yang sesuai di sidebar.'], preview: [['Lembaga', 'Masjid An-Nur'], ['Periode', 'Periode aktif atau belum dibuka'], ['Kartu ringkasan', 'Uang · Beras · Verifikasi · Distribusi'], ['Filter grafik', 'Semua kategori'], ['Tombol berikutnya', 'Buka menu Mustahik']], result: 'Anda mengetahui periode yang aktif, jumlah penerimaan yang tercatat, dan bagian pekerjaan yang masih menunggu role lain.', caution: 'Jangan menyamakan angka transaksi tercatat dengan uang yang sudah diterima Bendahara. Status setiap proses perlu diperiksa pada menu masing-masing.' },
           { menu: 'Profil Lembaga & UPZ', goal: 'Memastikan identitas masjid atau lembaga dan wilayah UPZ benar sebelum data warga dimasukkan.', steps: ['Buka Profil Lembaga & UPZ pada kelompok menu Manajemen & Sistem.', 'Pada bagian Identitas lembaga, isi Nama lembaga dan Daerah. Contoh Daerah adalah Perumahan Villa Pesona Asri.', 'Lengkapi nomor telepon, email, jenis UPZ, wilayah BAZNAS tujuan, dan alamat sesuai data lembaga yang sudah disepakati.', 'Periksa ulang ejaan nama dan Daerah karena informasi ini menjadi identitas yang tampil saat Muzakki mendaftar.', 'Tekan Simpan profil lembaga. Setelah pesan berhasil muncul, periksa kembali nilai yang tersimpan pada bagian profil.'], preview: [['Nama lembaga', 'Masjid An-Nur'], ['Daerah', 'Perumahan Villa Pesona Asri'], ['Jenis UPZ', 'UPZ Masjid / Perumahan'], ['Wilayah BAZNAS tujuan', 'Isi sesuai keputusan kerja sama'], ['Tombol', 'Simpan profil lembaga']], result: 'Nama dan Daerah lembaga tampil konsisten pada aplikasi dan menjadi acuan pendataan wilayah Muzakki.', caution: 'Jangan mengisi wilayah BAZNAS tujuan berdasarkan perkiraan. Pastikan hubungan UPZ dan wilayah pelaporan sudah dikonfirmasi oleh pengurus atau BAZNAS.' },
           { menu: 'Akun & Peran', goal: 'Membuat akun panitia dan memberikan akses sesuai pekerjaan masing-masing.', steps: ['Buka Akun & Peran, lalu tekan Tambah pengguna.', 'Isi Nama lengkap dan Alamat email. Gunakan alamat yang benar agar akun mudah dikenali.', 'Pilih satu role yang sesuai. Admin mengelola sistem, Operator menginput transaksi, Amil memverifikasi pembayaran, Bendahara mengelola kas, Relawan menjalankan distribusi, dan Pengurus melakukan pengawasan serta persetujuan.', 'Tekan Simpan. Periksa nama, email, role, dan status akun pada daftar pengguna.', 'Untuk menonaktifkan akses akun yang tidak lagi bertugas, gunakan tombol Nonaktifkan pada baris pengguna tersebut. Jangan menonaktifkan akun sendiri.'], preview: [['Nama lengkap', 'Nama petugas'], ['Alamat email', 'petugas@contoh.id'], ['Password awal', 'Minimal 8 karakter; dibagikan Admin secara aman'], ['Peran', 'Pilih role Panitia (bukan Muzakki)'], ['Status', 'Aktif / Nonaktif'], ['Tombol', 'Tambah pengguna · Edit · Nonaktifkan']], result: 'Setiap panitia memiliki role yang sesuai dan menu yang tampil akan mengikuti role tersebut.', caution: 'Password pada prototype di-hash dengan PBKDF2 pada browser, tetapi akun tetap tersimpan di localStorage dan tidak dilindungi server. Jangan gunakan password penting atau data pribadi asli.' },
@@ -2315,6 +2455,7 @@
         modules: [
           { menu: 'Dashboard Zakat Saya', goal: 'Memeriksa pencatatan zakat pribadi dan status verifikasi tanpa melihat angka agregat panitia.', steps: ['Setelah daftar, bila belum ada lembaga yang terhubung, dashboard menampilkan status Belum terhubung dan ringkasan empat data akun.', 'Tekan Pilih lembaga untuk mendaftar ke lembaga aktif. Setelah berhasil, dashboard pribadi menampilkan nama dan lembaga yang sedang dipilih.', 'Periksa kartu Status zakat periode ini, Total uang tercatat, Total beras tercatat, dan Jiwa / unit dibayarkan.', 'Pada bagian Rincian zakat atas nama Anda, periksa apakah status verifikasi Bendahara sudah tertera sebagai Sudah terverifikasi atau Belum terverifikasi.', 'Baca tabel Jenis zakat yang tercatat periode ini untuk melihat kategori, media uang/beras, nilai, status, serta bukti transaksi.', 'Buka Riwayat zakat sebelumnya untuk meninjau pembayaran dari periode atau lembaga lain yang terhubung ke akun Anda.'], preview: [['Nama akun', 'Muzakki pribadi'], ['Status periode', 'Menunggu Amil / Menunggu Bendahara / Terverifikasi'], ['Rincian', 'Jenis zakat · Uang · Beras'], ['Riwayat', 'Periode sebelumnya']], result: 'Anda dapat memastikan transaksi pribadi mana yang tercatat, sudah disahkan Amil, dan benar-benar telah lulus rekonsiliasi Bendahara.', caution: 'Status Paid hanya berarti disahkan Amil. Status Terverifikasi Bendahara baru tampil jika transaksi tercantum pada berita acara setoran yang sudah lulus rekonsiliasi kas dan rekening.' },
           { menu: 'Layanan Mandiri · Lembaga', goal: 'Menghubungkan satu akun ke beberapa lembaga tanpa mencampur transaksi antar lembaga.', steps: ['Buka menu Layanan Mandiri. Akun yang baru dibuat dan belum terhubung akan menampilkan tombol Pilih lembaga.', 'Pada akun yang sudah memiliki membership, lihat daftar lembaga yang terhubung dan gunakan dropdown untuk berpindah lembaga aktif.', 'Untuk mendaftar ke lembaga lain, tekan Gabung lembaga lain.', 'Pilih lembaga aktif, tentukan status Warga daerah atau Non-daerah, lalu pilih RW dan RT dari master bila menjadi warga daerah. Alamat akun akan terisi awal dan dapat disesuaikan untuk lembaga tersebut. Centang persetujuan penggunaan data sebelum menghubungkan akun.', 'Tekan Daftar dan hubungkan lembaga. Setelah berhasil, data Muzakki dan kartu digital dibuat untuk lembaga tersebut.'], preview: [['Lembaga yang terhubung', 'Masjid An-Nur · Lembaga lainnya'], ['Status domisili', 'Warga daerah / Non-daerah'], ['RW / RT', 'Pilihan dari master lembaga'], ['Alamat lengkap', 'Alamat sesuai lembaga'], ['Tombol', 'Hubungkan lembaga']], result: 'Lembaga baru tampil dalam daftar dan dapat dipilih sebagai lembaga aktif.', caution: 'Setiap lembaga mempunyai keanggotaan, periode, dan QR transaksi sendiri. Amil suatu lembaga hanya dapat memverifikasi transaksi milik lembaga tersebut.' },
+          { menu: 'Layanan Mandiri · Kartu Muzakki', goal: 'Melihat, mengunduh, dan menggunakan kartu QR khusus lembaga yang telah Anda ikuti.', steps: ['Pastikan akun Anda sudah terhubung ke lembaga melalui menu Layanan Mandiri. Akun global yang belum bergabung belum memiliki kartu lembaga.', 'Pada halaman Layanan Mandiri, buka bagian Kartu Muzakki untuk lembaga yang sedang aktif.', 'Periksa nama lembaga, nama Muzakki, kode kartu, dan QR. Kartu hanya berlaku pada lembaga yang menerbitkannya.', 'Tekan Unduh kartu PNG untuk menyimpan kartu sebagai gambar. Gunakan Cetak / Simpan PDF untuk menyimpan kartu melalui dialog cetak browser.', 'Saat mengisi Formulir Publik lembaga yang sama, scan QR kartu atau tempel token QR. Nama dan nomor HP harus sesuai, dan OTP tetap wajib diverifikasi.', 'Untuk lembaga lain, lakukan Gabung lembaga lain. Keanggotaan itu akan memiliki kartu dan QR tersendiri.'], preview: [['Prasyarat', 'Membership lembaga aktif'], ['Identitas', 'Nama · Kode · QR'], ['Unduhan', 'PNG · Cetak / Simpan PDF'], ['Batas berlaku', 'Satu kartu untuk satu lembaga'], ['Penggunaan publik', 'Scan QR lalu verifikasi OTP']], result: 'Anda mempunyai kartu digital yang dapat disimpan dan ditunjukkan kepada petugas lembaga penerbit.', caution: 'Kartu bukan bukti pembayaran dan tidak berlaku lintas lembaga. Jika nama atau kontak berubah, minta Admin lembaga meninjau data agar kartu tidak dipakai orang lain.' },
           { menu: 'Layanan Mandiri · Profil dan Wilayah Alamat', goal: 'Memastikan identitas, kontak, Daerah, RT, dan alamat tidak salah.', steps: ['Buka menu Layanan Mandiri. Pada bagian Profil dan wilayah alamat, isi atau periksa Nama lengkap.', 'Periksa Nomor HP dan Email. Minimal satu kontak perlu tersedia agar lembaga dapat mengenali akun Anda.', 'Pilih Warga daerah atau Non-daerah. Bila warga daerah, pilih RW dan RT yang sesuai dari master wilayah lembaga. Bila Non-daerah, pilihan RW dan RT tidak diperlukan.', 'Isi Alamat lengkap dengan jelas, misalnya nama jalan, nomor rumah, blok, atau patokan yang membantu petugas.', 'Centang persetujuan penggunaan data, lalu tekan Simpan profil.'], preview: [['Nama lengkap', 'Nama sesuai identitas'], ['Nomor HP / Email', 'Minimal satu kontak'], ['Status domisili', 'Warga daerah / Non-daerah'], ['RW / RT', 'Dipilih dari master wilayah lembaga'], ['Tombol', 'Simpan profil']], result: 'Profil lembaga aktif tersimpan dan informasi wilayah bisa digunakan untuk rekap Muzakki.' },
           { menu: 'Layanan Mandiri · Data Keluarga Tanggungan', goal: 'Menyimpan nama orang yang menjadi tanggungan agar jumlah jiwa mudah digunakan kembali.', steps: ['Buka menu Layanan Mandiri, lalu cari bagian Data keluarga tanggungan.', 'Masukkan nama setiap anggota keluarga pada satu baris. Isi hubungan seperti Kepala keluarga, Pasangan, atau Anak.', 'Tekan Tambah anggota bila perlu menambahkan baris baru.', 'Bila ada baris yang salah, tekan Hapus pada baris tersebut.', 'Setelah daftar lengkap, tekan Simpan data keluarga. Periksa kembali jumlah anggota yang tampil pada ringkasan.'], preview: [['Baris anggota', 'Nama anggota keluarga'], ['Hubungan', 'Kepala keluarga / Pasangan / Anak'], ['Tombol tambah', 'Tambah anggota'], ['Tombol simpan', 'Simpan data keluarga']], result: 'Jumlah anggota keluarga tersimpan dan menjadi nilai awal jumlah jiwa pada perhitungan fitrah.', caution: 'Periksa data keluarga sebelum membuat transaksi. Satu transaksi yang sudah dibuat pada lembaga dan periode aktif akan membatasi pembuatan transaksi berikutnya.' },
           { menu: 'Layanan Mandiri · Kalkulator Zakat', goal: 'Menghitung perkiraan kewajiban sebelum menyimpan rencana transaksi.', steps: ['Buka menu Layanan Mandiri. Pada bagian Kalkulator zakat, pilih jenis perhitungan seperti Zakat fitrah, Zakat maal, Fidyah, Kafarat, atau Infak / sedekah.', 'Pilih media perhitungan Uang atau Beras sesuai ketentuan lembaga.', 'Isi Jumlah jiwa atau hari. Untuk zakat maal, isi Nilai harta. Harga emas dipakai sebagai parameter perhitungan yang ditampilkan.', 'Tekan Hitung estimasi dan baca hasil yang muncul di kotak hasil.', 'Bila ragu dengan tarif atau hasil, tanyakan kepada Amil atau pengelola lembaga sebelum membuat transaksi.'], preview: [['Jenis perhitungan', 'Zakat fitrah / maal / lainnya'], ['Media', 'Uang (Rp) atau Beras (kg)'], ['Jumlah', 'Jiwa / hari'], ['Hasil', 'Estimasi kalkulator'], ['Tombol', 'Hitung estimasi']], result: 'Estimasi nominal atau kilogram tampil untuk membantu Anda menyiapkan pembayaran.', caution: 'Kalkulator adalah alat bantu berdasarkan parameter lembaga. Hasilnya bukan fatwa dan tidak menggantikan konsultasi apabila jenis kewajiban atau dasar perhitungannya belum jelas.' },
@@ -2329,8 +2470,8 @@
         flow: ['Cari atau daftarkan Muzakki', 'Isi rincian transaksi konter', 'Periksa total dan simpan', 'Cetak atau berikan QR', 'Arahkan ke meja Amil'],
         modules: [
           { menu: 'Ringkasan', goal: 'Melihat periode aktif dan mengetahui pintasan ke menu transaksi.', steps: ['Periksa nama lembaga dan periode pada bagian atas halaman.', 'Lihat jumlah transaksi menunggu verifikasi agar Anda mengetahui antrean yang perlu dilayani.', 'Tekan menu Penerimaan & Verifikasi untuk membuat transaksi konter.'], preview: [['Role', 'Operator'], ['Lembaga / periode', 'Pastikan benar'], ['Pintasan', 'Penerimaan & Verifikasi']], result: 'Anda siap melayani transaksi pada lembaga dan periode yang benar.' },
-          { menu: 'Data Muzakki', goal: 'Mencari data warga yang sudah terdaftar atau mendaftarkan warga yang baru datang.', steps: ['Buka Data Muzakki.', 'Gunakan kotak pencarian untuk mencari nama, nomor HP, atau kode kartu. Periksa hasilnya sebelum membuat data baru.', 'Bila warga belum terdaftar, tekan Tambah Muzakki.', 'Isi Nama lengkap dan minimal satu kontak, yaitu Nomor HP atau Email. Pilih status Warga daerah atau Non-daerah; bila warga, pilih RW dan RT dari master lembaga, lalu isi Alamat lengkap.', 'Tekan Simpan data Muzakki. Pastikan data baru tampil dalam daftar.', 'Bila warga sudah terdaftar, jangan membuat duplikasi. Gunakan data yang ditemukan saat mengisi transaksi.'], preview: [['Pencarian', 'Nama · HP · Kode kartu'], ['Identitas', 'Nama lengkap dan kontak'], ['Wilayah', 'Warga daerah / Non-daerah · RW · RT'], ['Alamat', 'Alamat lengkap'], ['Tombol', 'Tambah Muzakki · Simpan data']], result: 'Data warga tersimpan pada lembaga aktif dan dapat dipilih saat transaksi konter dibuat.', caution: 'Data yang dimasukkan Operator tidak otomatis membuat akun mandiri Muzakki. Pengaitan histori lama ke akun baru memerlukan verifikasi kontak yang belum tersedia pada prototype.' },
-          { menu: 'Penerimaan & Verifikasi · Input Konter', goal: 'Mencatat rencana pembayaran dari warga walk-in dengan status awal Pending.', steps: ['Buka Penerimaan & Verifikasi, lalu tekan Input transaksi konter.', 'Pada pilihan Muzakki terdaftar, pilih orang yang sudah ada. Bila belum ada, pilih Input data baru lalu lengkapi identitasnya.', 'Pilih status Warga daerah atau Non-daerah. Bila warga, pilih RW dan RT dari master lembaga, lalu periksa alamat. Data wilayah harus konsisten dengan profil warga.', 'Pilih Jenis zakat dan Media pembayaran. Masukkan jumlah jiwa atau unit serta nominal rupiah atau kilogram.', 'Periksa kembali angka yang tampil. Uang harus berupa rupiah dengan pemisah ribuan dan beras harus berupa kilogram.', 'Isi catatan bila diperlukan, lalu tekan Konfirmasi Zakat untuk memproses transaksi dan menerbitkan QR.', 'Setelah struk muncul, berikan QR kepada Muzakki dan arahkan ke meja Amil. Jangan menerima uang atau menekan verifikasi pembayaran.'], preview: [['Muzakki', 'Pilih data terdaftar / Input data baru'], ['Jenis zakat', 'Zakat Fitrah / Maal / lainnya'], ['Media', 'Uang (Rp) / Beras (kg)'], ['Jumlah', 'Jiwa / unit'], ['Nominal', 'Rp 180.000 atau 2,5 kg'], ['Status awal', 'Pending'], ['Tombol', 'Konfirmasi Zakat']], result: 'Transaksi muncul pada daftar dengan status Pending dan memiliki nomor serta QR yang dapat diperiksa Amil.', caution: 'Operator tidak memegang uang, tidak memandu pengesahan akhir, dan tidak dapat mengubah status menjadi Paid. Semua transaksi harus disahkan oleh Amil.' },
+          { menu: 'Data Muzakki', goal: 'Mencari, memeriksa, dan mengelola identitas serta kartu digital warga pada lembaga aktif.', steps: ['Buka Data Muzakki.', 'Gunakan pencarian untuk nama, nomor HP, email, ID person/Muzakki, atau kode kartu. Hasil dibatasi pada lembaga aktif.', 'Buka Kartu QR pada baris orang untuk melihat QR, mengunduh PNG, atau Cetak / Simpan PDF. Admin dapat menerbitkan kartu untuk anggota lembaga yang belum memiliki kartu.', 'Bila warga belum terdaftar, tekan Tambah Muzakki.', 'Isi Nama lengkap, alamat, dan minimal satu kontak. Setiap nomor HP dan email yang diisi harus unik di dalam lembaga ini; kontak yang dipakai orang lain akan ditolak.', 'Tekan Simpan data Muzakki. Untuk pendaftaran baru, sistem menerbitkan kartu dan menampilkan simulasi pesan berisi kartu melalui kanal kontak yang tersedia.', 'Bila warga sudah terdaftar, jangan membuat duplikasi. Pilih data yang ditemukan saat mengisi transaksi.'], preview: [['Pencarian', 'Nama · HP · Email · ID · Kode'], ['Kartu', 'QR · PNG · PDF'], ['Kontak', 'Unik pada lembaga aktif'], ['Pesan', 'Simulasi WhatsApp / email'], ['Tombol', 'Tambah Muzakki · Kartu QR']], result: 'Data warga dan kartu digital terikat pada lembaga aktif serta dapat dipakai saat input konter.', caution: 'Akun Muzakki mandiri bersifat global, sedangkan kartu adalah membership per lembaga. Pengaitan histori lama ke akun baru tidak dilakukan otomatis.' },
+          { menu: 'Penerimaan & Verifikasi · Input Konter', goal: 'Mencatat rencana pembayaran dari warga walk-in dengan status awal Pending sekaligus memastikan identitas terpilih benar.', steps: ['Buka Penerimaan & Verifikasi, lalu tekan Input transaksi konter.', 'Pilihan Muzakki terdaftar tetap tersedia. Gunakan kotak pencarian untuk mencari nama, nomor HP, email, ID Muzakki/person, atau kode kartu pada lembaga aktif.', 'Alternatifnya, pindai QR kartu dengan kamera atau tempel token QR secara manual lalu tekan Cari QR. QR lembaga lain akan ditolak. Setelah identitas dipilih, periksa nama dan kontak yang terisi.', 'Bila orang belum terdaftar, pilih Input data baru lalu lengkapi nama, alamat, serta minimal satu kontak. Kontak yang sama tidak boleh dipakai oleh dua Muzakki dalam lembaga ini.', 'Pilih status Warga daerah atau Non-daerah. Bila warga, pilih RW dan RT dari master lembaga, lalu periksa alamat.', 'Pilih Jenis zakat dan Media pembayaran. Masukkan jumlah jiwa atau unit serta nominal rupiah atau kilogram.', 'Periksa kembali angka yang tampil. Isi catatan bila diperlukan, lalu tekan Konfirmasi Zakat untuk memproses transaksi dan menerbitkan QR transaksi.', 'Saat orang baru dibuat, kartu Muzakki lembaga diterbitkan dan modal simulasi pesan WhatsApp/email berisi kartu QR ditampilkan. Unduh PNG atau Cetak / Simpan PDF bila diperlukan.', 'Setelah struk muncul, berikan QR transaksi kepada Muzakki dan arahkan ke meja Amil. Jangan menerima uang atau menekan verifikasi pembayaran.'], preview: [['Pencarian', 'Nama · HP · Email · ID · Kode kartu'], ['QR kartu', 'Kamera atau token manual'], ['Identitas', 'Pilih data / Input data baru'], ['Status awal', 'Pending'], ['Kartu baru', 'Simulasi pesan · PNG · PDF'], ['Tombol', 'Konfirmasi Zakat']], result: 'Transaksi muncul dengan status Pending dan QR transaksi untuk Amil; identitas baru juga memiliki kartu QR khusus lembaga.', caution: 'QR kartu Muzakki berbeda dari QR transaksi. QR kartu hanya mengidentifikasi keanggotaan pada lembaga penerbit dan tidak mengesahkan pembayaran. Operator tidak menerima uang atau mengubah status menjadi Paid.' },
           { menu: 'Struk Digital dan Cetak', goal: 'Menyerahkan bukti rencana transaksi yang mudah dibuka oleh Amil.', steps: ['Pada daftar transaksi, cari nomor transaksi yang baru dibuat.', 'Tekan Struk / QR atau buka rincian transaksi bila tombol tersedia.', 'Pastikan nama Muzakki, jumlah jiwa, jenis zakat, total uang atau beras, dan QR benar.', 'Gunakan Unduh gambar PNG untuk mengirim gambar melalui perangkat, Cetak / Simpan PDF untuk arsip, atau Cetak thermal 80 mm bila printer konter tersedia.', 'Pastikan QR terlihat jelas dan tidak terpotong sebelum diserahkan.'], preview: [['Nama Muzakki', 'Sesuai orang yang dilayani'], ['Nomor transaksi', 'Kode unik'], ['Total', 'Rupiah dan kilogram'], ['QR', 'Harus terlihat jelas'], ['Pilihan', 'PNG · PDF · Thermal']], result: 'Muzakki membawa atau menampilkan QR yang terbaca di meja Amil.', caution: 'Struk berstatus Pending adalah struk rencana, bukan Bukti Setor Zakat resmi. Bukti setor yang sah diterbitkan setelah proses verifikasi Amil.' },
           { menu: 'Koreksi Terkendali', goal: 'Melaporkan kesalahan data transaksi tanpa menghapus atau menimpa transaksi sumber.', steps: ['Buka Koreksi Terkendali atau gunakan tombol Ajukan koreksi pada transaksi yang memenuhi syarat.', 'Pilih transaksi yang salah dan bandingkan angka uang serta beras pada transaksi asli.', 'Isi nilai yang seharusnya dalam rupiah dan kilogram.', 'Tuliskan alasan koreksi dengan jelas, misalnya salah input nominal atau salah satuan.', 'Tekan Kirim permintaan koreksi. Catat bahwa statusnya menunggu keputusan Bendahara.', 'Periksa kembali halaman koreksi untuk melihat keputusan. Jangan membuat transaksi pengganti sebelum mengikuti arahan Amil dan Bendahara.'], preview: [['Nilai lama', 'Tertera dari transaksi asli'], ['Nilai usulan', 'Uang baru · Beras baru'], ['Alasan', 'Wajib dijelaskan'], ['Status', 'Menunggu keputusan'], ['Tombol', 'Kirim permintaan koreksi']], result: 'Permintaan koreksi tersimpan sebagai catatan terpisah dan transaksi sumber tetap ada.', caution: 'Operator tidak dapat menyetujui koreksi sendiri. Bendahara meninjau dan mencatat keputusan.' }
         ],
@@ -2343,7 +2484,7 @@
         modules: [
           { menu: 'Ringkasan', goal: 'Melihat kondisi antrean dan akses cepat ke proses verifikasi.', steps: ['Periksa lembaga dan periode aktif.', 'Lihat kartu Menunggu Amil untuk mengetahui antrean transaksi Pending.', 'Gunakan pintasan Scan QR atau buka Penerimaan & Verifikasi.', 'Selesaikan verifikasi secara berurutan dan jangan mengesahkan transaksi yang belum diterima pembayarannya.'], preview: [['Transaksi periode', 'Semua transaksi lembaga'], ['Menunggu Amil', 'QR yang belum disahkan'], ['Paid · disahkan Amil', 'Pembayaran yang sudah disahkan Amil; belum tentu lulus rekonsiliasi Bendahara'], ['Pintasan', 'Penerimaan & Verifikasi']], result: 'Anda mengetahui antrean dan dapat mulai melayani transaksi.' },
           { menu: 'Pelacakan Shift Amil', goal: 'Melihat riwayat pelayanan dan transaksi pada shift milik akun Amil yang sedang digunakan.', steps: ['Buka Pelacakan Shift Amil dari kelompok Manajemen & Sistem untuk melihat shift milik Anda sendiri.', 'Untuk memulai pelayanan baru, buka Penerimaan & Verifikasi dan tekan Mulai Shift. Tidak ada form input shift manual.', 'Pindai QR dan sahkan transaksi setelah akad serta penerimaan fisik benar-benar selesai. Transaksi yang disahkan otomatis masuk ke shift yang aktif.', 'Periksa waktu mulai, waktu selesai, durasi, jumlah transaksi, total uang, dan total beras pada setiap shift.', 'Unduh CSV atau XLSX untuk menyimpan laporan milik Anda. Shift otomatis ditutup ketika Anda logout atau keluar dari akun/halaman aplikasi.'], preview: [['Akses data', 'Hanya shift milik akun ini'], ['Mulai pelayanan', 'Tombol Mulai Shift'], ['Transaksi', 'Terkait otomatis saat disahkan'], ['Penutupan', 'Tombol Tutup Shift / logout otomatis'], ['Laporan', 'CSV dan XLSX milik sendiri']], result: 'Amil dapat memeriksa aktivitas shift sendiri tanpa memasukkan catatan shift atau jumlah transaksi secara manual.', caution: 'Pada prototype browser lokal, penutupan saat logout dan pergantian akun berjalan langsung; penutupan ketika tab ditutup bergantung pada event browser. Implementasi produksi harus menutup shift pada backend.' },
-          { menu: 'Data Muzakki · Bantuan Input Konter', goal: 'Membantu warga yang belum memiliki transaksi mandiri saat Operator tidak tersedia.', steps: ['Buka Data Muzakki dan cari warga berdasarkan nama atau kontak.', 'Bila warga belum ada, tekan Tambah Muzakki dan lengkapi identitas, status domisili, RW/RT dari master bila warga daerah, serta alamat.', 'Simpan data warga dan pastikan namanya tampil pada daftar.', 'Bila perlu langsung mencatat transaksi, buka Penerimaan & Verifikasi lalu gunakan Input transaksi konter. Amil memiliki kewenangan input yang sama seperti Operator.', 'Setelah menyimpan transaksi, lanjutkan pemeriksaan melalui scan QR seperti alur biasa.'], preview: [['Pencarian', 'Nama · HP · Kode kartu'], ['Data baru', 'Nama · Kontak · Wilayah · Alamat'], ['Aksi', 'Tambah Muzakki'], ['Input transaksi', 'Input transaksi konter']], result: 'Warga yang belum siap menggunakan layanan mandiri tetap dapat dilayani tanpa mengubah tahapan verifikasi.', caution: 'Hak input konter diberikan kepada Amil agar layanan tetap berjalan ketika Operator tidak tersedia. Operator tidak memperoleh hak verifikasi Amil.' },
+          { menu: 'Data Muzakki · Bantuan Input Konter', goal: 'Membantu warga mencari identitas dan kartu yang tepat atau mendaftar saat Operator tidak tersedia.', steps: ['Buka Data Muzakki dan cari warga berdasarkan nama, nomor HP, email, ID Muzakki/person, atau kode kartu.', 'Tekan Kartu QR untuk melihat atau mengunduh PNG/Cetak PDF milik anggota lembaga aktif. QR hanya berlaku pada lembaga penerbit.', 'Bila warga belum ada, tekan Tambah Muzakki dan lengkapi identitas, status domisili, RW/RT dari master bila warga daerah, serta alamat.', 'Nomor HP dan email yang diisi harus unik dalam lembaga aktif. Bila kontak sudah terpakai, jangan mengganti data secara asal; periksa identitas dengan warga dan Admin.', 'Simpan data warga. Kartu QR diterbitkan dan simulasi pesan berisi kartu ditampilkan untuk kanal kontak yang tersedia.', 'Untuk input transaksi, buka Penerimaan & Verifikasi lalu gunakan Input transaksi konter. Cari data lewat kotak pencarian atau scan QR kartu; QR dari lembaga lain ditolak.', 'Selesaikan pencatatan Pending dan lanjutkan pemeriksaan pembayaran melalui QR transaksi seperti alur biasa.'], preview: [['Pencarian', 'Nama · HP · Email · ID · Kode'], ['Kartu', 'QR · PNG · PDF'], ['Kontak', 'Unik per lembaga'], ['Input transaksi', 'Cari / Scan kartu Muzakki']], result: 'Warga mendapat pencatatan dan kartu lembaga yang benar tanpa mengubah tahapan verifikasi transaksi.', caution: 'Hak input konter diberikan kepada Amil agar layanan tetap berjalan ketika Operator tidak tersedia. Operator tidak memperoleh hak verifikasi Amil; QR kartu tidak sama dengan QR transaksi.' },
           { menu: 'Penerimaan & Verifikasi · Scan QR', goal: 'Memeriksa sumber transaksi, identitas, rincian zakat, dan mengesahkan pembayaran.', steps: ['Pastikan shift sudah dibuka. Jika belum, tekan Mulai Shift terlebih dahulu.', 'Pada kartu Scan QR transaksi, pilih Buka kamera dan izinkan akses kamera bila diminta. Arahkan kamera ke QR pada struk Muzakki atau Operator.', 'Jika kamera tidak dapat digunakan, tempel token QR atau ketik nomor seri pada kolom input, lalu tekan Periksa QR.', 'Baca detail transaksi yang muncul. Cocokkan nama Muzakki, lembaga asal, jumlah jiwa, jenis zakat, nominal uang, dan berat beras.', 'Pastikan lembaga pada transaksi sama dengan lembaga tempat Anda bertugas. Jangan memverifikasi QR lembaga lain.', 'Pandu Muzakki melakukan niat dan akad sesuai ketentuan lembaga. Pastikan uang atau beras benar-benar diterima dan jumlah fisiknya cocok.', 'Setelah seluruh pemeriksaan benar, gunakan tindakan verifikasi pada rincian transaksi. Periksa konfirmasi sebelum menyelesaikan.', 'Pastikan status berubah menjadi Paid setelah Amil mengesahkan pembayaran. Status ini belum berarti lulus rekonsiliasi Bendahara.'], preview: [['Pemindai', 'Kamera atau token manual'], ['Identitas', 'Nama · Lembaga · Jumlah jiwa'], ['Rincian', 'Kategori · Uang · Beras'], ['Petugas', 'Identitas Amil yang sedang login'], ['Aksi akhir', 'Verifikasi setelah akad dan pembayaran']], result: 'Transaksi berubah menjadi terverifikasi dan masuk perhitungan setoran shift.', caution: 'QR yang valid tidak membuktikan bahwa uang sudah diterima. Jangan menekan verifikasi sebelum akad dan penerimaan fisik selesai. Kamera memerlukan HTTPS dan izin perangkat.' },
           { menu: 'Struk dan Bukti Setor Zakat', goal: 'Memberikan bukti kepada Muzakki setelah status pembayaran berhasil disahkan.', steps: ['Setelah verifikasi, buka transaksi yang baru selesai dari daftar transaksi.', 'Tekan Struk / QR untuk melihat identitas, nilai, status, dan kode QR transaksi.', 'Pastikan judul bukti menunjukkan Bukti Setor Zakat · Simulasi dan status sudah terverifikasi.', 'Gunakan Unduh gambar PNG, Cetak / Simpan PDF, atau Cetak thermal 80 mm sesuai perangkat yang tersedia.', 'Berikan salinan kepada Muzakki dan simpan arsip sesuai prosedur lembaga.'], preview: [['Judul bukti', 'Bukti Setor Zakat · Simulasi'], ['Nomor transaksi', 'Kode unik'], ['Status', 'Paid · disahkan Amil'], ['Aksi', 'PNG · PDF · Thermal 80 mm']], result: 'Muzakki menerima bukti transaksi yang telah diverifikasi dalam bentuk digital atau cetak.', caution: 'Semua bukti pada prototype masih berlabel simulasi. Jangan menyebutnya dokumen resmi untuk keperluan hukum atau perpajakan.' },
           { menu: 'Ketentuan, Dalil, Doa dan Akad', goal: 'Menggunakan halaman referensi saat memandu proses akad dan layanan zakat.', steps: ['Buka menu Dalil, Ketentuan & Akad.', 'Baca urutan layanan dan rujukan yang ditampilkan sebelum bertugas.', 'Saat melayani, sampaikan niat dan doa dengan bahasa yang dipahami Muzakki serta ikuti arahan pembimbing agama lembaga.', 'Pastikan Muzakki memahami jenis zakat dan nilai yang akan diserahkan.', 'Lanjutkan ke verifikasi pembayaran hanya setelah proses akad dan penerimaan selesai.'], preview: [['Rujukan', 'QS. At-Taubah ayat 103 · QS. Al-Baqarah ayat 43'], ['Materi', 'Doa dan niat ilustratif'], ['Penggunaan', 'Panduan saat akad'], ['Validasi', 'Perlu pemeriksaan pembimbing agama']], result: 'Amil memiliki referensi ringkas untuk menjalankan layanan dengan tertib.', caution: 'Lafaz pada halaman ini merupakan materi ilustratif dan perlu disahkan pembimbing agama lembaga. Tombol verifikasi tidak dengan sendirinya menjadikan akad sah.' },
@@ -2502,11 +2643,21 @@
     </div><p class="caption">Format galeri: tempel URL gambar HTTPS pada setiap baris. Keterangan opsional dapat ditulis setelah tanda |, misalnya https://contoh.id/foto-masjid.jpg | Tampak depan. Gunakan foto yang memang dimiliki atau diizinkan oleh lembaga.</p><div class="alert light">Koordinat hanya diperlukan untuk membuat tautan peta luar menuju titik tertentu. Peta ilustrasi di bawah tetap tampil sebagai simulasi jika koordinat belum diisi. ID unik tidak berubah saat nama lembaga diedit.</div>${formButton('Simpan profil, lokasi & galeri')}</form></section><section class="card"><h3>Pratinjau informasi publik</h3><div class="mini-list"><div class="mini-item"><span>ID lembaga</span><b class="mono">${esc(t.publicCode || t.id)}</b></div><div class="mini-item"><span>Daerah</span><b>${esc(area?.name || 'Belum ditetapkan')}</b></div><div class="mini-item"><span>Jumlah RW</span><b>${rwsFor(t.id, area?.id).length}</b></div><div class="mini-item"><span>Jumlah RT</span><b>${db.rts.filter((x) => x.tenantId === t.id && x.active !== false).length}</b></div></div>${tenantMapMarkup(t)}${tenantGalleryMarkup(t)}<div class="alert light">Informasi ini akan ditampilkan pada pilihan lembaga di akun Muzakki. Periksa kembali nama, ID unik dan alamat agar Muzakki dapat membedakan lembaga yang namanya mirip.</div><div class="alert warn">Prototype masih menyimpan data di browser. Otorisasi pengelolaan galeri dan profil harus ditegakkan kembali pada API/server sebelum produksi.</div></section></div>${territoryTreeHtml(t.id, true)}${territoryRecapHtml()}`
   }
   function muzakkiPageV5() {
-    const list = A.scoped('muzakki').map((m) => ({ ...m, p: A.person(m.personId) })).filter((x) => x.p)
-    const residents = list.filter((x) => domicileParts(x.p, currentTenantId()).status === 'warga_daerah').length
+    // Gabungkan kartu yang sudah ada dan membership lama yang belum memiliki record kartu.
+    // Ini membuat Admin tetap dapat menerbitkan kartu untuk anggota lembaga yang legacy.
+    const tenantId = currentTenantId()
+    const personIds = new Set([
+      ...A.scoped('muzakki').map((item) => item.personId),
+      ...db.muzakkiMemberships.filter((item) => item.tenantId === tenantId).map((item) => item.personId),
+    ].filter(Boolean))
+    const list = [...personIds].map((personId) => ({
+      card: cardRecordForPerson(tenantId, personId),
+      p: db.persons.find((person) => person.id === personId && person.tenantId === tenantId),
+    })).filter((item) => item.p)
+    const residents = list.filter((x) => domicileParts(x.p, tenantId).status === 'warga_daerah').length
     const nonResidents = list.length - residents
     const territoryRows = territoryReportRows().filter((x) => x.muzakki > 0)
-    return `${A.boxhead('Data Muzakki Walk-in', 'Operator mendaftarkan warga yang datang langsung. Status domisili dan wilayah dipilih dari master lembaga.', action('Tambah Muzakki', 'operator-person-new', 'primary'))}<div class="cards">${A.stat('Muzakki lembaga', list.length, 'Data lembaga aktif')}${A.stat('Warga daerah', residents, 'Memiliki relasi RW dan RT')}${A.stat('Non-daerah', nonResidents, 'Di luar daerah lembaga')}${A.stat('RT berisi Muzakki', new Set(list.map((x) => x.p.rtId).filter(Boolean)).size, 'Untuk rekap wilayah')}</div><section class="card"><h3>Rekap Muzakki per Daerah / RW / RT</h3>${A.table(['Tingkat', 'Daerah', 'RW', 'RT', 'Jumlah Muzakki'], territoryRows.map((x) => [esc(x.level), esc(x.areaName), esc(x.rwName || '—'), esc(x.rtName || '—'), x.muzakki]))}</section><section class="card"><div class="card-top"><h3>Daftar Muzakki</h3><input class="search" id="search-muzakki" placeholder="Cari nama, HP atau kartu"></div><div id="muzakki-table">${A.table(['Nama / kontak', 'Status domisili · Daerah / RW / RT', 'Alamat', 'Kode', 'Riwayat'], list.map((x) => [`<b>${esc(x.p.name)}</b><div class="tiny">${esc(x.p.phone || x.p.email || '')}</div>`, `${esc(x.p.domicileStatus === 'warga_daerah' ? 'Warga daerah' : 'Non-daerah')}<div class="tiny">${esc(domicileLabel(x.p, currentTenantId()))}</div>`, esc(x.p.address || ''), `<span class="mono">${esc(x.cardCode)}</span>`, `<button type="button" class="btn sm" data-v5-action="muzakki-history" data-id="${esc(x.p.id)}">Riwayat</button>`]))}</div></section>`
+    return `${A.boxhead('Data Muzakki Walk-in', 'Admin lembaga mengelola identitas dan kartu. Operator / Amil membantu pendataan warga; QR kartu selalu terikat pada lembaga aktif.', action('Tambah Muzakki', 'operator-person-new', 'primary'))}<div class="cards">${A.stat('Muzakki lembaga', list.length, 'Data lembaga aktif')}${A.stat('Warga daerah', residents, 'Memiliki relasi RW dan RT')}${A.stat('Non-daerah', nonResidents, 'Di luar daerah lembaga')}${A.stat('RT berisi Muzakki', new Set(list.map((x) => x.p.rtId).filter(Boolean)).size, 'Untuk rekap wilayah')}</div><section class="card"><h3>Rekap Muzakki per Daerah / RW / RT</h3>${A.table(['Tingkat', 'Daerah', 'RW', 'RT', 'Jumlah Muzakki'], territoryRows.map((x) => [esc(x.level), esc(x.areaName), esc(x.rwName || '—'), esc(x.rtName || '—'), x.muzakki]))}</section><section class="card"><div class="card-top"><h3>Daftar Muzakki</h3><input class="search" id="search-muzakki" placeholder="Cari nama, HP, email, ID atau kode kartu"></div><div id="muzakki-table">${A.table(['Nama / kontak', 'Status domisili · Daerah / RW / RT', 'Alamat', 'Kode', 'Kartu / riwayat'], list.map((x) => [`<b>${esc(x.p.name)}</b><div class="tiny">${esc([x.p.phone, x.p.email].filter(Boolean).join(' · '))}</div>`, `${esc(x.p.domicileStatus === 'warga_daerah' ? 'Warga daerah' : 'Non-daerah')}<div class="tiny">${esc(domicileLabel(x.p, currentTenantId()))}</div>`, esc(x.p.address || ''), `<span class="mono">${esc(x.card?.cardCode || 'Belum ada kartu')}</span><div class="tiny">ID ${esc(x.p.id)}</div>`, `<div class="actions"><button type="button" class="btn sm" data-v5-action="muzakki-card-view" data-id="${esc(x.p.id)}">Kartu QR</button><button type="button" class="btn sm" data-v5-action="muzakki-history" data-id="${esc(x.p.id)}">Riwayat</button></div>`]))}</div></section>`
   }
   function muzakkiRegisterModal() {
     A.modal('Daftar akun Muzakki', `<form data-v5-form="muzakki-register"><div class="grid-form">
@@ -2542,11 +2693,48 @@
   function setOperatorAmount(form) { setTransactionAmount(form) }
   function setSelfTransactionAmount(form) { setTransactionAmount(form) }
 
+  function renderCounterMuzakkiSearch(query = '') {
+    const target = $('counter-muzakki-search-results')
+    if (!target) return
+    const term = normalize(query)
+    if (!term) { target.innerHTML = '<small>Ketik nama, nomor HP, email, kode kartu, atau ID Muzakki untuk mencari pada lembaga aktif.</small>'; return }
+    const phoneTerm = String(query || '').replace(/\D/g, '').length >= 5 ? normalizeCardPhone(query) : ''
+    const matches = A.scoped('persons').map((person) => ({ person, card: cardRecordForPerson(currentTenantId(), person.id) }))
+      .filter(({ person, card }) => {
+        const textMatch = [person.name, person.email, person.id, card?.cardCode, card?.id].some((value) => normalize(value).includes(term))
+        const phoneMatch = phoneTerm && normalizeCardPhone(person.phone).includes(phoneTerm)
+        return textMatch || phoneMatch || normalize(person.phone).includes(term)
+      })
+      .slice(0, 12)
+    target.innerHTML = matches.length ? matches.map(({ person, card }) => `<button type="button" class="counter-muzakki-result" data-v5-action="counter-muzakki-select" data-id="${esc(person.id)}"><b>${esc(person.name)}</b><span>${esc([person.phone, person.email].filter(Boolean).join(' · ') || 'Tanpa kontak')}</span><small>${esc(card?.cardCode || 'Belum ada kartu')} · ID ${esc(person.id)}</small></button>`).join('') : '<div class="alert light">Tidak ditemukan di lembaga aktif. Periksa ejaan/kontak atau pilih Input data baru.</div>'
+  }
+  function selectCounterMuzakki(personId) {
+    const person = db.persons.find((item) => item.id === personId && item.tenantId === currentTenantId())
+    if (!person) throw new Error('Muzakki tidak ditemukan pada lembaga aktif')
+    const form = document.querySelector('[data-v5-form="operator-transaction"]')
+    if (!form) throw new Error('Form input transaksi konter tidak tersedia')
+    const selector = form.elements.personId
+    if (selector) selector.value = person.id
+    for (const key of ['name', 'phone', 'email', 'address']) { const input = form.elements[key]; if (input) input.value = person[key] || '' }
+    if (form.elements.domicileStatus) form.elements.domicileStatus.value = person.domicileStatus || 'non_daerah'
+    refreshDomicileControls(form, { rwId: person.rwId, rtId: person.rtId })
+    const results = $('counter-muzakki-search-results')
+    if (results) results.innerHTML = `<div class="alert ok">Muzakki dipilih: <b>${esc(person.name)}</b> · ${esc(cardRecordForPerson(currentTenantId(), person.id)?.cardCode || 'Kartu belum diterbitkan')}</div>`
+    const qr = $('counter-muzakki-qr-token'); if (qr) qr.value = ''
+  }
+  function lookupCounterMuzakkiQr() {
+    const token = String($('counter-muzakki-qr-token')?.value || '').trim()
+    if (!token) throw new Error('Tempel atau pindai token QR kartu Muzakki terlebih dahulu')
+    const result = lookupMuzakkiCard(token, currentTenantId())
+    selectCounterMuzakki(result.person.id)
+    A.toast(`Kartu cocok: ${result.person.name}`, 'success')
+  }
   function openOperatorTransactionModal() {
     const period = currentPeriod()
     if (!period) throw new Error('Lembaga belum membuka periode zakat')
     const people = A.scoped('persons').map((x) => [x.id, `${x.name} · ${x.phone || x.email || 'tanpa kontak'}`])
     A.modal('Input transaksi konter', `<form data-v5-form="operator-transaction">
+      <div class="counter-muzakki-lookup"><div class="field"><label for="counter-muzakki-search">Cari Muzakki terdaftar</label><input id="counter-muzakki-search" type="search" autocomplete="off" placeholder="Nama · No. HP · Email · Kode / ID Muzakki"></div><div id="counter-muzakki-search-results" class="counter-muzakki-results"><small>Ketik nama, nomor HP, email, kode kartu, atau ID Muzakki untuk mencari pada lembaga aktif.</small></div><div class="field"><label for="counter-muzakki-qr-token">Scan QR kartu Muzakki</label><div class="scan-inline"><input id="counter-muzakki-qr-token" name="muzakkiQrToken" type="text" placeholder="Tempel token QR kartu Muzakki"><button type="button" class="btn" data-v5-action="muzakki-qr-lookup">Cari QR</button><button type="button" class="btn" data-v5-action="muzakki-camera-start">Kamera</button></div><video id="muzakki-camera" class="camera-preview" playsinline muted hidden></video><small class="caption">QR kartu harus berasal dari lembaga aktif. Kartu lembaga lain akan ditolak.</small></div></div>
       <div class="grid-form">
         ${A.sel('Muzakki terdaftar (opsional)', 'personId', [['', 'Input data baru'], ...people], '')}
         ${A.fld('Nama lengkap', 'name', '', 'text', 'required')}${A.fld('Nomor HP', 'phone', '', 'tel')}${A.fld('Email', 'email', '', 'email')}
@@ -2576,10 +2764,17 @@
     }
     if (oneTxPerTenantPeriod(null, currentTenantId(), period.id, person.id)) throw new Error('Muzakki ini sudah memiliki transaksi aktif pada lembaga dan periode ini')
     if (d.domicileStatus) applyDomicile(person, d, currentTenantId())
-    Object.assign(person, { name: d.name.trim() || person.name, phone: d.phone.trim() || person.phone || '', email: d.email.trim() || person.email || '', address: d.address.trim() || person.address || '' })
+    const updatedIdentity = { name: d.name.trim() || person.name, phone: d.phone.trim() || person.phone || '', email: d.email.trim() || person.email || '', address: d.address.trim() || person.address || '' }
+    validateTenantMuzakkiContacts(currentTenantId(), updatedIdentity, isNewPerson ? null : person.id)
+    Object.assign(person, updatedIdentity)
+    let issuedCard = null
     if (isNewPerson) {
       db.persons.push(person)
-      db.muzakki.push({ id: newId('MZ'), tenantId: currentTenantId(), personId: person.id, cardCode: `KZM-${currentTenantId().split('-').pop()}-${String(A.scoped('muzakki').length + 1).padStart(4, '0')}`, active: true })
+      const issued = ensureMuzakkiCard(person, 'counter')
+      issuedCard = issued.card
+      if (issued.created) simulateMuzakkiCardDelivery(person, issued.card)
+    } else {
+      issuedCard = cardRecordForPerson(currentTenantId(), person.id)
     }
     const owner = activeUser(), seq = db.transactions.filter((x) => x.tenantId === currentTenantId()).length + 1
     const serial = `${owner.role === 'Amil' ? 'AM' : 'OP'}-${String(seq).padStart(6, '0')}`
@@ -2589,7 +2784,7 @@
       recordedBy: owner.id, handledBy: null, operatorId: owner.id, assignedAmilId: null, jiwa,
       lines: payment.lines, paymentEstimate: { due: payment.estimate.dueMoney, dueRice: payment.estimate.dueRice, paid: payment.paidMoney, paidRice: payment.paidRice, excessAllocated: payment.excessAllocatedMoney, excessAllocatedRice: payment.excessAllocatedRice, method: 'shared-multi-line-calculator', breakdown: payment.breakdown },
       source: 'counter', createdAt, expiresAt: transactionExpiryFrom(createdAt),
-      status: 'pending', note: d.note || '',
+      status: 'pending', note: d.note || '', muzakkiCardId: isNewPerson ? issuedCard?.id || null : null,
     }
     db.transactions.push(tx)
     db.notifications.push({ id: newId('NT'), tenantId: currentTenantId(), personId: person.id, channel: 'app', status: 'lokal', date: dateToday(), subject: `Konfirmasi rencana zakat ${serial}`, message: `${person.name}, terima kasih telah mendaftar di ${A.tenant().name}. Segera tunjukkan QR ke meja Amil; verifikasi harus selesai maksimal 2 jam sejak dibuat, yaitu ${new Date(tx.expiresAt).toLocaleString('id-ID')}.` })
@@ -2601,7 +2796,7 @@
     showReceiptV5(tx)
   }
   function operatorPersonModal() {
-    A.modal('Registrasi Muzakki konter', `<form data-v5-form="operator-person"><div class="grid-form">${A.fld('Nama lengkap', 'name', '', 'text', 'required')}${A.fld('Nomor HP', 'phone', '', 'tel')}${A.fld('Email', 'email', '', 'email')}<div data-domicile-fields>${domicileFieldMarkup(null, currentTenantId())}</div>${A.textarea('Alamat lengkap', 'address', '')}</div><div class="alert light">Jika tidak ada Operator, Amil boleh memakai formulir ini dan melanjutkan ke verifikasi QR.</div>${formButton('Simpan data Muzakki')}</form>`)
+    A.modal('Registrasi Muzakki konter', `<form data-v5-form="operator-person"><div class="grid-form">${A.fld('Nama lengkap', 'name', '', 'text', 'required')}${A.fld('Nomor HP', 'phone', '', 'tel')}${A.fld('Email', 'email', '', 'email')}<div data-domicile-fields>${domicileFieldMarkup(null, currentTenantId())}</div>${A.textarea('Alamat lengkap', 'address', '')}</div><div class="alert light">Nomor HP dan email tidak boleh dipakai pendaftar Muzakki lain pada lembaga ini. Kartu QR diterbitkan setelah registrasi dan disimulasikan terkirim ke kontak yang diisi.</div><div class="alert light">Jika tidak ada Operator, Amil boleh memakai formulir ini dan melanjutkan ke verifikasi QR.</div>${formButton('Simpan data Muzakki')}</form>`)
   }
 
   function reportContext() {
@@ -3082,6 +3277,38 @@
     const link = document.createElement('a'); link.href = url; link.download = filename; link.click(); URL.revokeObjectURL(url)
   }
 
+  // QR kartu Muzakki memakai kamera terpisah dari QR transaksi dan QR Mustahik.
+  let muzakkiCameraStream = null
+  let muzakkiCameraLoop = null
+  async function startMuzakkiCamera() {
+    const video = $('muzakki-camera')
+    if (!video) throw new Error('Elemen kamera kartu Muzakki tidak tersedia')
+    if (!nav.mediaDevices?.getUserMedia) throw new Error('Browser tidak mendukung kamera. Tempel token QR secara manual.')
+    if (!('BarcodeDetector' in window)) throw new Error('Pemindai QR native belum didukung browser ini. Tempel token QR secara manual.')
+    muzakkiCameraStream = await nav.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false })
+    video.srcObject = muzakkiCameraStream; video.hidden = false; await video.play()
+    const detector = new window.BarcodeDetector({ formats: ['qr_code'] })
+    muzakkiCameraLoop = window.setInterval(async () => {
+      try {
+        const codes = await detector.detect(video)
+        if (codes.length) {
+          const tokenInput = $('counter-muzakki-qr-token')
+          if (tokenInput) tokenInput.value = codes[0].rawValue
+          stopMuzakkiCamera()
+          lookupCounterMuzakkiQr()
+        }
+      } catch (error) { if (error?.message) { stopMuzakkiCamera(); A.toast(error.message, 'error') } }
+    }, 450)
+  }
+  function stopMuzakkiCamera() {
+    if (muzakkiCameraLoop) window.clearInterval(muzakkiCameraLoop)
+    muzakkiCameraLoop = null
+    if (muzakkiCameraStream) muzakkiCameraStream.getTracks().forEach((track) => track.stop())
+    muzakkiCameraStream = null
+    const video = $('muzakki-camera')
+    if (video) { video.pause(); video.srcObject = null; video.hidden = true }
+  }
+
   // Camera scanner uses BarcodeDetector where the browser supports it. Manual input is always available.
   let cameraStream = null
   let cameraLoop = null
@@ -3111,6 +3338,7 @@
     cameraLoop = null
     if (cameraStream) cameraStream.getTracks().forEach((track) => track.stop())
     cameraStream = null
+    stopMuzakkiCamera()
     ;['amil-camera', 'volunteer-camera'].forEach((id) => { const video = $(id); if (video) { video.pause(); video.srcObject = null; video.hidden = true } })
   }
   function scanAmil() {
@@ -3229,6 +3457,34 @@
         case 'operator-new': if (!['Operator', 'Amil'].includes(activeUser()?.role)) throw new Error('Hanya Operator atau Amil yang dapat mencatat transaksi'); openOperatorTransactionModal(); break
         case 'amil-scan': scanAmil(); break
         case 'camera-start': await startCamera(button.dataset.camera); break
+        case 'muzakki-card-view': {
+          const user = activeUser()
+          if (!['Admin', 'Operator', 'Amil'].includes(user?.role)) throw new Error('Akses kartu Muzakki ditolak')
+          showMuzakkiCardModal(id)
+          break
+        }
+        case 'muzakki-card-self': {
+          if (activeUser()?.role !== 'Muzakki') throw new Error('Aksi ini hanya tersedia bagi pemilik akun Muzakki')
+          const person = currentAccountPerson()
+          if (!person) throw new Error('Keanggotaan lembaga belum tersedia')
+          const issued = ensureMuzakkiCard(person, 'self-service')
+          if (issued.created) simulateMuzakkiCardDelivery(person, issued.card)
+          A.persist(); showMuzakkiCardModal(person.id, issued.created)
+          break
+        }
+        case 'muzakki-card-png': {
+          const user = activeUser(), ownPerson = user?.role === 'Muzakki' ? currentAccountPerson() : null
+          if (!['Admin', 'Operator', 'Amil'].includes(user?.role) && ownPerson?.id !== id) throw new Error('Akses kartu Muzakki ditolak')
+          downloadMuzakkiCardPng(id).catch((error) => A.toast(error.message || String(error), 'error')); break
+        }
+        case 'muzakki-card-pdf': {
+          const user = activeUser(), ownPerson = user?.role === 'Muzakki' ? currentAccountPerson() : null
+          if (!['Admin', 'Operator', 'Amil'].includes(user?.role) && ownPerson?.id !== id) throw new Error('Akses kartu Muzakki ditolak')
+          printMuzakkiCardPdf(id); break
+        }
+        case 'muzakki-qr-lookup': lookupCounterMuzakkiQr(); break
+        case 'muzakki-camera-start': await startMuzakkiCamera(); break
+        case 'counter-muzakki-select': selectCounterMuzakki(id); break
         case 'amil-verify-open': verifyTransactionModal(A.scoped('transactions').find((x) => x.id === id)); break
         case 'shift-open': shiftControl(true); break
         case 'shift-close': shiftControl(false); break
@@ -3309,6 +3565,7 @@
   }
   document.addEventListener('input', (event) => {
     const field = event.target
+    if (field?.id === 'counter-muzakki-search') renderCounterMuzakkiSearch(field.value)
     if (field?.dataset?.format) formatInputValue(field)
     const shared = field?.closest?.('[data-shared-transaction="yes"]')
     if (shared) {
@@ -3419,6 +3676,7 @@
     event.preventDefault()
     const d = formData(form)
     const id = form.dataset.id
+    let afterSave = null
     try {
       if (['self-transaction', 'operator-transaction'].includes(form.dataset.v5Form) && maybeConfirmExcess(form, d)) return
       switch (form.dataset.v5Form) {
@@ -3436,6 +3694,7 @@
           if (d.consent !== 'yes') throw new Error('Persetujuan penggunaan data untuk lembaga ini wajib dicentang')
           // Never claim a walk-in person solely by matching an unverified phone/email.
           const person = { id: newId('PS'), tenantId: tenant.id, name: account.displayName, phone: account.phone, email: account.email, address: String(d.address).trim() }
+          validateTenantMuzakkiContacts(tenant.id, person)
           applyDomicile(person, d, tenant.id)
           db.persons.push(person)
           const consentAt = timestamp()
@@ -3443,15 +3702,14 @@
           mirrorMembershipDomicile(membership, person)
           db.muzakkiMemberships.push(membership)
           account.consentAt = consentAt
-          if (!db.muzakki.some((item) => item.tenantId === tenant.id && item.personId === person.id)) {
-            const cardCount = db.muzakki.filter((item) => item.tenantId === tenant.id).length + 1
-            db.muzakki.push({ id: newId('MZ'), tenantId: tenant.id, personId: person.id, cardCode: `KZM-${tenant.id.split('-').pop()}-${String(cardCount).padStart(4, '0')}`, active: true })
-          }
+          const issuedCard = ensureMuzakkiCard(person, 'self-service')
+          if (issuedCard.created) simulateMuzakkiCardDelivery(person, issuedCard.card)
           if (!user.tenantId) { user.tenantId = tenant.id; user.personId = person.id }
           A.session.tenantId = tenant.id
           A.aud('MUZAKKI_TENANT_JOIN', `Akun ${user.id} bergabung ke ${tenant.id}`)
           enqueueSync('muzakki.tenant_joined', { tenantId: tenant.id, userId: user.id, accountId: account.id, membershipId: membership.id, personId: person.id })
           switchTenant(tenant.id)
+          afterSave = () => { if (issuedCard.created) showMuzakkiCardModal(person.id, true) }
           break
         }
         case 'self-transaction': submitSelfTransaction(d); A.clearModalDraft?.(form); return
@@ -3688,12 +3946,16 @@
         }
         case 'operator-person': {
           if (!['Admin', 'Operator', 'Amil'].includes(activeUser()?.role)) throw new Error('Akses input Muzakki ditolak')
-          if (!d.name.trim() || !d.address.trim() || (!d.phone.trim() && !d.email.trim())) throw new Error('Nama, alamat dan minimal satu kontak wajib diisi')
+          if (!String(d.name || '').trim() || !String(d.address || '').trim() || (!String(d.phone || '').trim() && !String(d.email || '').trim())) throw new Error('Nama, alamat dan minimal satu kontak wajib diisi')
           const p = { id: newId('PS'), tenantId: currentTenantId(), name: d.name.trim(), phone: d.phone.trim(), email: d.email.trim(), address: d.address.trim() }
+          validateTenantMuzakkiContacts(currentTenantId(), p)
           applyDomicile(p, d, currentTenantId())
           db.persons.push(p)
-          db.muzakki.push({ id: newId('MZ'), tenantId: currentTenantId(), personId: p.id, cardCode: `KZM-${currentTenantId().split('-').pop()}-${String(A.scoped('muzakki').length + 1).padStart(4, '0')}`, active: true })
-          A.aud('MUZAKKI', `Muzakki walk-in ${p.name} didaftarkan`)
+          const issued = ensureMuzakkiCard(p, 'counter-registration')
+          if (issued.created) simulateMuzakkiCardDelivery(p, issued.card)
+          A.aud('MUZAKKI', `Muzakki walk-in ${p.name} didaftarkan dan kartu ${issued.card.cardCode} diterbitkan`)
+          enqueueSync('muzakki.registered', { tenantId: p.tenantId, personId: p.id, cardId: issued.card.id })
+          afterSave = () => showMuzakkiCardModal(p.id, issued.created)
           break
         }
         case 'zakat-calc': {
@@ -3713,6 +3975,7 @@
       A.persist()
       if (state.modal) state.modal = null
       A.render()
+      if (afterSave) afterSave()
       if (form.dataset.v5Form === 'amil-verify') { const verified = db.transactions.find((x) => x.id === id && x.tenantId === currentTenantId()); if (verified) showReceiptV5(verified) }
       updateConnectionBadge()
     } catch (error) { console.error(error); A.toast(error.message || String(error), 'error') }

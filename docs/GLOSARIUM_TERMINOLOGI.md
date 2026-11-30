@@ -10,3 +10,7 @@
 ## Catatan kompatibilitas
 
 Istilah **Lembaga** digunakan pada antarmuka dan dokumentasi. Nama teknis internal seperti `tenantId`, `db.tenants`, dan bagian dari token QR tetap dipertahankan agar data lama, relasi transaksi, serta proses verifikasi QR tetap kompatibel. Pengguna tidak perlu mengubah data yang sudah tersimpan.
+
+## Kartu Muzakki
+
+Kartu identitas digital yang diterbitkan untuk satu person/membership pada satu Lembaga. QR kartu mengikat `tenantId`, `personId`, dan kode kartu, sehingga tidak berlaku pada Lembaga lain. Kartu berbeda dari QR formulir publik dan QR transaksi; kartu bukan bukti pembayaran. File dapat diunduh sebagai PNG atau dicetak/disimpan sebagai PDF pada prototype.

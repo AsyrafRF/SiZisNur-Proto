@@ -306,3 +306,13 @@ Database demo mempunyai key `sizisnur_demo_database_v5` dengan entitas seperti:
 `tenants`, `users`, `persons`, `accounts`, `muzakkiMemberships`, `periods`, `rules`, `transactions`, `shiftSessions`, `deposits`, `corrections`, `journalEntries`, `mustahiks`, `allocations`, `batches`, `distributions`, `audit`, `supportTickets`, dan koleksi platform.
 
 Model data ini merupakan referensi yang cukup baik untuk merancang schema database produksi.
+
+## 18. Identitas Muzakki, kartu QR per lembaga, dan pencarian konter — 1 Desember 2026
+
+Data akun Muzakki tetap bersifat global. Kartu Muzakki baru dibuat ketika identitas terdaftar sebagai anggota pada suatu Lembaga: melalui input konter (termasuk pendaftaran orang baru), Formulir Publik setelah OTP berhasil, atau ketika akun mandiri bergabung ke Lembaga. Akun yang bergabung ke beberapa Lembaga memiliki membership, person, kode kartu, dan QR yang berbeda untuk masing-masing Lembaga. Pendaftaran akun global saja tidak menerbitkan kartu.
+
+Pada **Input transaksi konter**, daftar Muzakki terdaftar tetap tersedia dan dilengkapi pencarian nama, nomor HP, email, ID person/Muzakki, serta kode kartu. QR kartu dapat dipindai melalui kamera atau token dimasukkan manual. QR hanya diterima pada Lembaga penerbit. Formulir publik juga menyediakan pemindaian QR kartu, tetapi OTP kontak tetap wajib; scan kartu tidak menjadi bypass verifikasi.
+
+Admin Lembaga dapat membuka kartu dari halaman Data Muzakki, sedangkan akun Muzakki dapat melihat kartu membership lembaga aktif dari Layanan Mandiri. Kartu dapat diunduh sebagai PNG atau dicetak/disimpan ke PDF dari dialog cetak browser. Pendaftaran baru menyiapkan simulasi pesan WhatsApp dan/atau email yang menampilkan kartu QR. Prototype tidak mengirim pesan atau lampiran ke provider eksternal; seluruh simulasi dan data kartu masih berada di browser.
+
+Nomor HP dan email yang diisi pada identitas person harus unik per Lembaga (normalisasi nomor dan kapitalisasi email diterapkan). Kontak yang sama masih mungkin dipakai untuk membership pada Lembaga lain, yang akan menerbitkan kartu berbeda. Perilaku ini merupakan aturan evaluasi prototype, bukan keputusan kebijakan keluarga/privasi produksi. Lihat `docs/INPUT_TRANSAKSI_TERPADU.md`, `docs/PORTAL_ZAKAT_PUBLIK_EVALUASI.md`, `docs/REVIEW_ALUR_DAN_TIKET_SUPPORT_2026-11-25.md`, dan `docs/LEGAL_READINESS.md` untuk aturan, pengujian, serta keputusan stakeholder yang masih harus disahkan.

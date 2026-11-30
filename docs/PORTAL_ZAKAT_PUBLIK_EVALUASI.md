@@ -1,7 +1,7 @@
 # Portal Zakat Publik & Pendataan Mandiri — Evaluasi Prototype
 
 **Status: TAHAP EVALUASI SIMULASI. BUKAN IMPLEMENTASI PRODUKSI.**  
-Tanggal pembaruan: 15 November 2026
+Tanggal pembaruan: 1 Desember 2026
 
 > Portal ini belum menggunakan backend standar aman produksi. Seluruh data berada pada `localStorage` browser, OTP dibuat dan ditampilkan pada halaman yang sama, dan tautan/QR tidak menyinkronkan data ant perangkat. Tidak ada OTP sungguhan yang dikirim ke WhatsApp, SMS, atau email. Gunakan data sintetis saja; jangan masukkan data warga, kontak, alamat, ataupun transaksi nyata. Fitur ini tidak menerima atau memproses pembayaran uang/beras sungguhan.
 
@@ -66,6 +66,7 @@ Token demo dibuat memakai `crypto.getRandomValues` di browser dan disimpan sebag
 - Alamat lengkap: wajib pada prototype.
 - Domisili: warga daerah lembaga atau dari luar daerah.
 - Persetujuan: warga harus mencentang bahwa ia memahami batas simulasi dan tidak menggunakan data nyata.
+- Pemilik kartu lembaga yang sama dapat menggunakan opsi scan QR kartu atau menempel token QR untuk mengisi awal nama/kontak. Pilihan ini opsional; OTP tetap wajib.
 
 ### Langkah 2 — OTP simulasi
 
@@ -79,7 +80,7 @@ Ini hanya simulasi antarmuka. OTP tidak membuktikan penguasaan kontak pada peran
 
 ### Langkah 3 — Pemeriksaan identitas dan transaksi
 
-Setelah OTP demo dianggap benar, aplikasi mencari identitas hanya pada Lembaga yang membuka tautan (kunci internal `tenantId`) dan periode terkait. Pencocokan dilakukan pada kontak sesuai kanal verifikasi, dinormalisasi, serta nama yang harus cocok dengan identitas tersimpan.
+Setelah OTP demo dianggap benar, aplikasi mencari identitas hanya pada Lembaga yang membuka tautan (kunci internal `tenantId`) dan periode terkait. Pencocokan dilakukan pada kontak sesuai kanal verifikasi, dinormalisasi, serta nama yang harus cocok dengan identitas tersimpan. Jika QR kartu dipindai, hasil scan harus cocok dengan person yang sama; scan tidak menggantikan OTP.
 
 Kasus ambigu dihentikan dan diarahkan ke petugas, antara lain:
 
@@ -87,7 +88,15 @@ Kasus ambigu dihentikan dan diarahkan ke petugas, antara lain:
 - nomor HP dan email mengarah ke orang berbeda;
 - kontak ditemukan tetapi nama tidak cocok.
 
-Aplikasi tidak otomatis menggabungkan dua data hanya karena nomor HP/email sama. Ini penting karena satu nomor dapat dipakai bersama oleh anggota keluarga.
+Aplikasi tidak otomatis menggabungkan dua data hanya karena nomor HP/email sama. Pada prototype per 1 Desember 2026, nomor HP dan email yang diisi juga ditolak bila sudah digunakan person lain dalam Lembaga yang sama. Aturan ketat ini mengurangi hasil pencarian ambigu, tetapi dapat menolak keluarga yang berbagi satu kontak; pengecualian keluarga/wali belum diputuskan untuk produksi.
+
+### Kartu Muzakki lembaga setelah OTP
+
+Jika QR kartu dipindai pada Langkah 1, sistem memeriksa bahwa kartu aktif dan diterbitkan oleh Lembaga dari tautan yang sedang dibuka. Nama dan nomor HP yang dilanjutkan harus sesuai dengan person pemilik kartu. Kontak tetap menjalani OTP sesuai challenge yang dibuat oleh formulir publik; QR tidak membuka histori atau transaksi sebelum OTP benar.
+
+Jika setelah OTP person belum ditemukan, aplikasi membuat person tenant-scoped dan langsung menerbitkan kartu sebelum warga membuat transaksi. Kartu memakai kode unik dan QR `SIZISNUR|MUZAKKI|tenantId|personId|cardCode`. Modal/popup browser menampilkan pesan simulasi WhatsApp/email beserta pratinjau kartu gambar yang memiliki QR, serta opsi unduh PNG dan cetak/simpan PDF. Person yang sudah memiliki kartu tidak mendapat kartu duplikat.
+
+Kartu hanya berlaku pada Lembaga penerbit. Token kartu dari tenant lain, kartu nonaktif, atau token yang tidak cocok dengan data person akan ditolak. Kartu identitas ini berbeda dari QR formulir publik dan QR transaksi Pending.
 
 ### Langkah 4 — Transaksi
 
@@ -215,8 +224,9 @@ Semua item berikut merupakan pekerjaan sebelum Portal Zakat Publik boleh dipakai
 ### 8.5 Pencocokan identitas dan anti-duplikasi
 
 - Cocokkan berdasarkan Lembaga dan periode; tetapkan algoritma normalisasi nomor Indonesia/email dan aturan perubahan kontak.
-- Jangan menggabungkan person otomatis hanya berdasarkan nomor HP; nomor keluarga bersama harus dapat ditangani.
-- Bila lebih dari satu person cocok, nama tidak cocok, atau email/HP mengarah ke orang berbeda, hentikan alur mandiri dan buat tugas verifikasi petugas tanpa membocorkan data lain.
+- Perilaku prototype saat ini: nomor HP dan email yang diisi harus unik di dalam satu tenant; normalisasi nomor Indonesia dan email dipakai sebelum perbandingan. Kontak identik lintas tenant tetap dapat digunakan pada membership berbeda.
+- Jangan menganggap aturan unik prototype sebagai kebijakan final. Stakeholder perlu memutuskan alur keluarga dengan kontak bersama, wali/pengasuh, kontak alternatif, verifikasi manual, koreksi kontak, dan pencegahan pengambilalihan akun.
+- Bila record legacy menghasilkan lebih dari satu kecocokan, nama/kontak tidak selaras, atau QR tidak menunjuk person yang sama, hentikan alur mandiri dan arahkan ke petugas tanpa membocorkan data orang lain.
 - Terapkan unique/partial index atau mekanisme lock transaksi untuk mencegah lebih dari satu transaksi terbuka untuk kunci bisnis yang disepakati (tenant, periode, person/account, jenis aturan bila diperlukan).
 - Periksa status transaksi pada server tepat sebelum insert.
 - Gunakan idempotency key untuk mencegah double-submit akibat klik berulang, jaringan terputus, refresh, atau retry.
@@ -287,7 +297,8 @@ Tes tersebut mencakup:
 - akses form tanpa login dan penanda simulasi;
 - data warga tidak terekspos sebelum verifikasi OTP;
 - OTP demo dan sesi kontak;
-- pembuatan identitas dan transaksi Pending tenant-scoped;
+- pemindaian QR kartu pada form publik, pemeriksaan tenant pemilik, dan pembuktian bahwa tahap OTP tetap diwajibkan;
+- pembuatan identitas dan kartu tenant-scoped setelah OTP, simulasi pesan berisi pratinjau kartu QR, serta transaksi Pending tenant-scoped;
 - deteksi transaksi unpaid dan blokir duplikasi;
 - akses bukti dan pembatalan yang memenuhi syarat;
 - larangan pembatalan setelah diproses petugas atau berstatus Paid;

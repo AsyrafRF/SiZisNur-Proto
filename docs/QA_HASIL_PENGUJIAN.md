@@ -1,10 +1,10 @@
 # Hasil Pemeriksaan SiZisNur V5
 
-Tanggal pembaruan: 30 November 2026
+Tanggal pembaruan: 1 Desember 2026
 
 ## Pemeriksaan statis
 
-Pada verifikasi 30 November 2026, `node --check` dijalankan untuk seluruh skrip JavaScript aplikasi dan service worker setelah seed preset dikosongkan. Pada verifikasi 28 November 2026, `node --check` juga dijalankan untuk seluruh skrip JavaScript yang dimuat aplikasi (`app.js`, `revision-v5.js`, `platform-admin.js`, `public-portal.js`, `prototype-settings.js`, `authentication.js`, `public-intake.js`, `qrcode.js`, dan `service-worker.js`); semuanya lulus.
+Pada verifikasi 1 Desember 2026, `node --check` dijalankan untuk seluruh skrip JavaScript aplikasi dan service worker setelah integrasi pencarian serta kartu QR Muzakki. Verifikasi juga mencakup registrasi multi-jalur, pembatasan kontak per lembaga, kartu tenant-scoped, alur QR publik yang tetap mensyaratkan OTP, dan panduan per role. Pada verifikasi 28 November 2026, `node --check` juga dijalankan untuk seluruh skrip JavaScript yang dimuat aplikasi (`app.js`, `revision-v5.js`, `platform-admin.js`, `public-portal.js`, `prototype-settings.js`, `authentication.js`, `public-intake.js`, `qrcode.js`, dan `service-worker.js`); semuanya lulus.
 
 | Perintah | Hasil |
 |---|---|
@@ -13,20 +13,21 @@ Pada verifikasi 30 November 2026, `node --check` dijalankan untuk seluruh skrip 
 | `node --check js/authentication.js` | Lulus |
 | `node --check js/public-intake.js` | Lulus |
 | `node tests/authentication.test.cjs` | Lulus — login per role, registrasi dan login OTP, pemulihan password dari login/pengaturan akun, verifikasi kontak, lockout 5 percobaan, kedaluwarsa 5 menit, cooldown 30 detik, maksimum 3 kirim ulang, serta akses Akun & Keamanan seluruh role dan root |
-| `for f in tests/*.test.cjs; do node "$f"; done` | Lulus — 23 suite, 23/23 (30 November 2026) |
+| `for f in tests/*.test.cjs; do node "$f"; done` | Lulus — 23 suite, 23/23 (1 Desember 2026) |
+| `for f in js/*.js service-worker.js; do node --check "$f"; done` | Lulus — seluruh skrip aplikasi dan service worker (1 Desember 2026) |
 | `node tests/workbook-rules.test.cjs` | Lulus |
 | `node tests/dataset-role-reset.test.cjs` | Lulus — default An-Nur, preset multi-lembaga, hapus hanya menyisakan Root, tidak membuat ulang Relawan orphan, alert Muzakki tanpa lembaga, master wilayah tenant baru, dan menu role konsisten |
 | `node tests/prototype-settings.test.cjs` | Lulus — reset, preset An-Nur/Multi, export/import, relasi akun Muzakki, Master Wilayah per preset, hapus data, dan kredensial root |
-| `node tests/role-guides.test.cjs` | Lulus — 7 role, 61 tutorial menu, 314 langkah, 61 ilustrasi UI |
+| `node tests/role-guides.test.cjs` | Lulus — 7 role, 63 tutorial menu, 331 langkah, 63 ilustrasi UI |
 | `node tests/dark-alerts.test.cjs` | Lulus — semua varian alert/toast memenuhi rasio kontras minimal 4,5:1 pada tema terang dan gelap |
 | `node tests/dark-ui-theme.test.cjs` | Lulus — badge status, panel hasil panduan, preview, aksen teks, label form, kontrol berbahaya, dan indikator langkah memenuhi token/kontras tema |
 | `node tests/pagination.test.cjs` | Lulus — render 10 baris per halaman, navigasi dan batas halaman, tabel pendek/kosong, lembaga Muzakki, audit penuh, serta PDF laporan lengkap |
 | `node tests/tenant-territories.test.cjs` | Lulus — master wilayah per Lembaga, filter RT mengikuti RW, Non-daerah tanpa RW/RT, dan validasi relasi |
 | `node tests/muzakki-dashboard.test.cjs` | Lulus — dashboard personal Muzakki, status verifikasi dan histori lintas lembaga/periode |
-| `node tests/muzakki-registration.test.cjs` | Lulus — registrasi empat data tanpa lembaga, akun tanpa person/kartu/membership, dan penghubungan dari dalam akun dengan persetujuan |
+| `node tests/muzakki-registration.test.cjs` | Lulus — registrasi empat data tanpa lembaga, akun tanpa person/kartu/membership, persetujuan per lembaga, penolakan kontak ganda dalam satu lembaga, penerbitan kartu QR dan simulasi pesan saat join mandiri |
 | `node tests/dashboard-analytics.test.cjs` | Lulus — agregasi grafik, filter status/media dan role tervalidasi |
 | `node tests/dashboard-status.test.cjs` | Lulus — status koneksi, antrean lembaga dan role tervalidasi |
-| `node tests/public-intake.test.cjs` | Lulus — akses bukti periode aktif, pemulihan QR, pembatalan Pending yang memenuhi syarat, jejak audit, dan pembatasan setelah diproses Amil/panitia |
+| `node tests/public-intake.test.cjs` | Lulus — akses bukti periode aktif, scanner kartu QR tenant-scoped, OTP tetap wajib setelah scan, penerbitan kartu dan simulasi pesan setelah verifikasi, pembatalan Pending yang memenuhi syarat, jejak audit, dan pembatasan setelah diproses Amil/panitia |
 | `node tests/transaction-calculator.test.cjs` | Lulus — modul bersama Operator/Muzakki/Publik, transaksi multi-baris dan media campuran, kalkulasi uang/beras, format Rupiah bertitik, konfirmasi kelebihan, dan struk seragam |
 | `node tests/transaction-line-adaptivity.test.cjs` | Lulus — visibilitas dan status aktif field per kategori, label Maal/Profesi, validasi input kondisional, dan normalisasi nilai yang tidak relevan |
 | `node tests/amil-shifts.test.cjs` | Lulus — pembukaan shift dari tombol Mulai Shift, relasi `shiftId`, status transaksi yang dihitung, koreksi disetujui, akses personal Amil, cakupan Admin/Pengurus, filter tanggal lokal dan sortir, validasi struktur XLSX/Office Open XML, ekspor CSV, penutupan logout/pergantian akun/pagehide |
@@ -181,3 +182,21 @@ Lihat `docs/TRANSAKSI_TERPADU_MULTI_JENIS.md` untuk rincian alur transaksi bersa
 - Tes isolasi memastikan role non-Admin hanya melihat tiket miliknya, Admin Lembaga dapat melihat tiket dalam tenant yang sama, dan root dapat melihat tiket semua tenant.
 - Seluruh 22 berkas `tests/*.test.cjs` lulus pada verifikasi 27 November 2026; `node --check` juga lulus untuk `js/revision-v5.js` dan `js/platform-admin.js`.
 - Hasil di atas adalah pengujian otomatis prototype lokal, bukan uji otorisasi backend atau pengujian multi-perangkat produksi.
+
+## Identitas Muzakki dan Kartu QR per Lembaga — 1 Desember 2026
+
+- `node tests/muzakki-registration.test.cjs` — Lulus: akun global tidak membuat person/kartu/membership; kontak duplikat pada tenant ditolak; setelah record walk-in diperbaiki ke kontak unik, membership, kartu tenant-scoped dan simulasi pesan berisi QR dibuat.
+- `node tests/public-intake.test.cjs` — Lulus: Formulir Publik memuat input/scan QR kartu; OTP tetap wajib setelah scan; kartu tenant lain ditolak; identitas baru dan kartu diterbitkan setelah OTP; simulasi popup dan pesan gambar QR tercatat.
+- `node tests/role-guides.test.cjs` — Lulus: panduan tujuh role, termasuk Admin Kartu Digital, Muzakki Kartu, Input Konter Operator, dan bantuan konter Amil.
+- Pemeriksaan sintaks `node --check js/revision-v5.js` dan `node --check js/public-intake.js` — Lulus.
+
+Batas: tes menggunakan mock browser. Kamera QR, hasil gambar PNG, dialog Save as PDF, dan rendering lintas perangkat masih memerlukan UAT manual pada browser nyata. Pesan WhatsApp/email belum dikirim; `simulasi-terkirim` adalah state lokal prototype saja.
+
+
+## Verifikasi tambahan kartu Muzakki — 1 Desember 2026
+
+- Daftar Admin menggabungkan record kartu dan membership lembaga agar anggota lama yang belum memiliki record kartu tetap muncul dengan status **Belum ada kartu** dan dapat menerbitkan kartu dari aksi **Kartu QR**.
+- Pencarian konter menerima nama, nomor HP (termasuk variasi format angka), email, ID person, ID kartu, dan kode kartu. Cakupan pencarian hanya person pada lembaga aktif.
+- Scan/pencarian token QR konter memvalidasi ID lembaga penerbit; token lintas lembaga ditolak.
+- Ekspor PNG memakai QR yang sama dengan kartu; opsi PDF membuka dialog cetak browser untuk disimpan sebagai PDF.
+- Tes otomatis menguji alur data, pembatasan tenant, penerbitan, notifikasi simulasi, dan OTP. Kamera perangkat, hasil cetak/PDF lintas browser, serta tampilan PNG pada perangkat nyata tetap memerlukan UAT manual.

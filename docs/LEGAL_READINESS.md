@@ -43,3 +43,13 @@ Rujukan di atas adalah titik awal pemeriksaan. Pengurus dan penasihat hukum perl
 ## Batas prototype saat ini
 
 Project yang disertakan adalah front-end statis. `localStorage`, pembatasan menu JavaScript dan rantai hash di browser tidak menyediakan autentikasi, enkripsi, kontrol akses kuat, isolasi lembaga, audit immutable, ataupun kepatuhan hukum. Data demo tidak boleh diganti dengan data pribadi atau transaksi sesungguhnya.
+
+## Pertimbangan tata kelola kartu Muzakki dan kontak unik — 1 Desember 2026
+
+Perubahan prototype menambahkan kartu identitas keanggotaan yang terikat pada satu Lembaga. Kartu menampilkan nama, identitas/kode Muzakki, nama lembaga, status, dan QR; ia bukan kuitansi atau bukti pembayaran. QR harus diperlakukan sebagai identifier privat karena dapat mengungkap keterkaitan person dengan suatu Lembaga ketika dipindai.
+
+Aturan prototype saat ini menolak penggunaan nomor HP atau email yang sama oleh dua person pada tenant yang sama, setelah normalisasi. Akun global dapat bergabung ke beberapa tenant dan masing-masing membership menerbitkan kartu sendiri. Pembatasan ini membantu hasil pencarian tetap deterministik, tetapi belum merupakan kebijakan legal/final untuk keluarga yang berbagi satu nomor, orang tua/wali yang mengurus anggota keluarga, pengguna tanpa HP/email pribadi, atau kontak yang berubah/hilang.
+
+Sebelum go-live, stakeholder dan penasihat hukum harus menetapkan setidaknya: dasar dan tujuan pemrosesan kontak; apakah nomor/email wajib unik atau ada exception wali/keluarga; metode verifikasi dan approval exception; perubahan kontak serta riwayatnya; masa berlaku kartu, kehilangan, cetak ulang, penonaktifan dan penerbitan ulang; data yang termuat pada QR; siapa yang boleh menerbitkan dan mengakses kartu; persetujuan kanal notifikasi; retensi pesan/gambar/QR; prosedur hak subjek data; provider WhatsApp/email; serta penanganan komplain dan insiden penyalahgunaan kartu.
+
+Implementasi lokal sekarang hanya mensimulasikan delivery pesan pada browser. Produksi perlu backend, token opaque/signed yang terikat tenant dan dapat dicabut, validasi server-side, log pemindaian yang proporsional, enkripsi, kontrol akses dan audit, provider pesan dengan status delivery yang sah, attachment kartu yang dilindungi, serta prosedur consent dan penghapusan. Jangan menggunakan kartu/QR prototype untuk verifikasi identitas atau pembayaran nyata.

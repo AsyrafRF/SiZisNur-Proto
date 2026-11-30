@@ -50,10 +50,14 @@ vm.runInContext(source, context, { timeout: 5000 });
 const bridge = window.__SiZisNurBridge;
 const app = window.__SiZisNurTest;
 
-function fireClick(action) {
-  const button = { dataset: { v5Action: action } };
+function fireClick(action, id = '') {
+  const button = { dataset: { v5Action: action, id } };
   const event = { target: { closest(selector) { return selector === '[data-v5-action]' ? button : null; } } };
   for (const listener of listeners.click || []) listener(event);
+}
+function fireInput(id, value) {
+  const field = { id, value, closest() { return null; }, matches() { return false; } };
+  for (const listener of listeners.input || []) listener({ target: field });
 }
 function submitForm(formType, data) {
   const form = { dataset: { v5Form: formType }, data };
@@ -169,12 +173,28 @@ submitForm('join-tenant', {
   address: 'Jl. Contoh Nomor 10, Takokak',
   consent: 'yes',
 });
+assert.equal(bridge.db.muzakkiMemberships.length, before.memberships, 'tenant contact uniqueness rejects a shared phone/email instead of silently claiming another Muzakki record');
+assert.ok(!bridge.db.muzakki.some((item) => item.tenantId === 'TN-ALHIKMAH' && item.personId === walkIn.id), 'a legacy walk-in record does not receive the new account membership or card');
+
+// After the old walk-in record is corrected to its own contact, the account can join.
+walkIn.phone = '081277773333';
+walkIn.email = 'walkin@example.invalid';
+submitForm('join-tenant', {
+  tenantId: 'TN-ALHIKMAH',
+  domicileStatus: 'non_daerah',
+  address: 'Jl. Contoh Nomor 10, Takokak',
+  consent: 'yes',
+});
 
 const membership = bridge.db.muzakkiMemberships.find((item) => item.userId === registered.id);
 assert.ok(membership, 'membership is created after the user selects a lembaga');
 assert.equal(membership.tenantId, 'TN-ALHIKMAH');
 assert.notEqual(membership.personId, walkIn.id, 'unverified walk-in data is not auto-claimed');
-assert.ok(bridge.db.muzakki.some((item) => item.tenantId === 'TN-ALHIKMAH' && item.personId === membership.personId), 'tenant Muzakki card is created on join');
+const joinedCard = bridge.db.muzakki.find((item) => item.tenantId === 'TN-ALHIKMAH' && item.personId === membership.personId);
+assert.ok(joinedCard, 'tenant Muzakki card is created on join');
+assert.equal(joinedCard.registrationSource, 'self-service');
+assert.ok(joinedCard.deliverySimulationAt, 'first membership prepares a simulated card delivery');
+assert.ok(bridge.db.notifications.some((item) => item.personId === membership.personId && item.tenantId === 'TN-ALHIKMAH' && item.status === 'simulasi-terkirim' && item.cardImageMarkup?.includes('muzakki-id-card-qr')), 'simulated contact message contains the QR card image markup');
 assert.ok(account.consentAt, 'consent timestamp is recorded after joining the institution');
 assert.equal(bridge.tenantId(), 'TN-ALHIKMAH');
 assert.equal(bridge.session.tenantId, 'TN-ALHIKMAH');
@@ -220,3 +240,42 @@ submitForm('tenant-profile', {
 assert.equal(JSON.stringify(annur.gallery), savedGallery, 'unsafe gallery URLs are rejected without replacing saved photos');
 
 console.log('PASS — pilihan lembaga menampilkan ID unik, alamat, daerah, peta simulasi dan galeri; Admin dapat mengelola lokasi serta carousel secara aman');
+
+
+// Counter operator keeps the existing-record / new-record selector and gains search + QR lookup.
+if (!bridge.db.periods.some((item) => item.tenantId === 'TN-ANNUR' && item.status === 'aktif')) bridge.db.periods.push({ id: 'PR-CARD-TEST', tenantId: 'TN-ANNUR', name: 'Periode uji kartu', status: 'aktif' });
+bridge.login('US-OPR', false);
+app.navigateRef('transactions');
+fireClick('operator-new');
+const counterMarkup = bridge.state.modal.body;
+assert.equal(bridge.state.modal.title, 'Input transaksi konter');
+assert.ok(counterMarkup.includes('counter-muzakki-search'));
+assert.ok(counterMarkup.includes('Nama · No. HP · Email · Kode / ID Muzakki'));
+assert.ok(counterMarkup.includes('counter-muzakki-qr-token'));
+assert.ok(counterMarkup.includes('muzakki-camera-start'));
+assert.ok(counterMarkup.includes('Input data baru'));
+assert.ok(counterMarkup.includes('Muzakki terdaftar (opsional)'));
+fireInput('counter-muzakki-search', '+62 812-0000-0101');
+assert.ok(elements['counter-muzakki-search-results'].innerHTML.includes('Muzakki Demo 01'), 'formatted phone searches resolve to the same registered person');
+fireInput('counter-muzakki-search', 'muzakki02@demo.invalid');
+assert.ok(elements['counter-muzakki-search-results'].innerHTML.includes('Muzakki Demo 02'), 'email search resolves a registered person');
+
+// Institution Admin can still issue a QR card for an existing membership migrated without a card row.
+bridge.login('US-ADM', false);
+bridge.db.persons.push({
+  id: 'PS-LEGACY-NOCARD', tenantId: 'TN-ANNUR', name: 'Muzakki Legacy Tanpa Kartu',
+  phone: '081299991234', email: 'legacy.nocard@example.invalid', address: 'Alamat uji', domicileStatus: 'non_daerah',
+});
+bridge.db.muzakkiMemberships.push({
+  id: 'MBR-LEGACY-NOCARD', userId: 'US-LEGACY-MZK', tenantId: 'TN-ANNUR',
+  personId: 'PS-LEGACY-NOCARD', joinedAt: '2026-12-01', consentAt: '2026-12-01',
+});
+app.navigateRef('muzakki');
+assert.ok(app.html().includes('Muzakki Legacy Tanpa Kartu'));
+assert.ok(app.html().includes('Belum ada kartu'));
+fireClick('muzakki-card-view', 'PS-LEGACY-NOCARD');
+assert.ok(bridge.db.muzakki.some((item) => item.tenantId === 'TN-ANNUR' && item.personId === 'PS-LEGACY-NOCARD'));
+assert.ok(bridge.state.modal.body.includes('muzakki-id-card-qr'));
+assert.ok(bridge.db.notifications.some((item) => item.personId === 'PS-LEGACY-NOCARD' && item.status === 'simulasi-terkirim'));
+
+console.log('PASS — konter menyediakan pencarian + input QR di samping selector lama; Admin dapat menerbitkan kartu bagi membership legacy yang belum memiliki kartu');

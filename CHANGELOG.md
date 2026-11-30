@@ -1,5 +1,16 @@
 # Changelog SiZisNur Prototype
 
+## Kartu Muzakki QR per Lembaga, pencarian konter, dan simulasi delivery — 1 Desember 2026
+
+- Menambahkan pencarian Muzakki terdaftar pada Input Transaksi Konter berdasarkan nama, nomor HP, email, ID Muzakki/person, dan kode kartu, tetap dibatasi pada Lembaga aktif; pilihan lama antara memilih data terdaftar atau input data baru dipertahankan.
+- Menambahkan pemindaian QR kartu melalui kamera dan input token manual pada konter serta Formulir Publik. Token kartu diverifikasi terhadap Lembaga penerbit; kartu dari Lembaga lain ditolak. Pemindaian di formulir publik tetap mengharuskan OTP.
+- Menerbitkan kartu digital khusus tenant saat identitas baru benar-benar menjadi anggota melalui input konter, OTP Formulir Publik, atau proses gabung Lembaga dari akun mandiri. Pendaftaran akun global tidak membuat person/kartu/membership lebih awal.
+- Menyediakan kartu QR untuk Admin Lembaga dan Muzakki mandiri, dengan unduhan PNG dan cetak/simpan PDF. Pendaftaran baru mencatat simulasi pesan WhatsApp dan email yang memuat pratinjau kartu/QR; tidak ada pengiriman eksternal.
+- Menambahkan validasi unik nomor HP/email person per Lembaga, pencarian identitas/kode, notifikasi simulasi dan tampilan kartu pada alur role terkait. Kontak sama pada Lembaga berbeda tetap dimungkinkan dan menghasilkan kartu tenant terpisah.
+- Memperbarui panduan in-app Admin, Muzakki, Operator, dan Amil, dokumentasi arsitektur, privasi, QA/UAT, keputusan stakeholder, dan tes regresi publik/registrasi.
+- Tidak mengubah state machine transaksi Pending/Amil, kalkulasi, setoran, jurnal, alokasi, penyaluran, serta pemisahan akun global dan membership tenant. Fitur tetap evaluasi front-end `localStorage`; provider WhatsApp/email dan validasi keamanan server belum tersedia.
+
+
 ## Pengosongan workspace pada preset dataset — 30 November 2026
 
 - Mengosongkan seed workspace pada **Dataset Masjid An-Nur/Default** dan **Dataset Multi-Lembaga**: tidak ada periode aktif/draf, transaksi, setoran, alokasi, penyaluran, jadwal, shift, batch, koreksi, jurnal, tautan publik, notifikasi, audit tenant, antrean sinkronisasi, laporan periode, tiket bantuan, maupun tantangan OTP contoh.

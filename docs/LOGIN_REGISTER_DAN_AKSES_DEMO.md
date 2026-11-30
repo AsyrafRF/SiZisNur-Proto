@@ -21,7 +21,7 @@ Data profil yang diminta:
 4. Alamat lengkap
 5. Password dan konfirmasi password sebagai kredensial login
 
-Password minimal 8 karakter. Email dan nomor HP disimpan pada identitas login serta profil akun; keduanya dapat dipakai sebagai pengenal saat login. Registrasi ini tidak meminta pilihan lembaga dan tidak membuat person, kartu Muzakki, atau membership lembaga. Setelah masuk, Muzakki memilih lembaga melalui menu Layanan Mandiri sesuai alur yang sudah ada.
+Password minimal 8 karakter. Email dan nomor HP disimpan pada identitas login serta profil akun; keduanya dapat dipakai sebagai pengenal saat login. Registrasi ini tidak meminta pilihan lembaga dan tidak membuat person, kartu Muzakki, atau membership lembaga. Setelah masuk, Muzakki memilih lembaga melalui menu Layanan Mandiri. Ketika membership berhasil dibuat (termasuk persetujuan penggunaan data), aplikasi membuat person dan kartu QR khusus Lembaga itu serta menampilkan simulasi pesan ke kontak yang terdaftar. Akun yang bergabung ke beberapa Lembaga memiliki kartu terpisah untuk masing-masing membership.
 
 ## 3. Login Panitia dan pendaftaran lembaga
 
@@ -74,6 +74,10 @@ Prototype menyediakan **simulasi OTP** pada alur yang membutuhkan pembuktian kep
 - Perubahan password dari pengaturan akun: password saat ini harus benar dan OTP dikirimkan secara simulasi ke semua kanal kontak yang tersedia.
 - Lupa password melalui form login maupun **Akun & Keamanan**: Muzakki dapat mencari akun dengan email/nomor HP; Panitia harus memilih role (Admin, Pengurus, Operator, Amil, Bendahara, atau Relawan). Seluruh kanal kontak terdaftar yang tersedia harus diverifikasi sebelum password baru diterima. Akun root memiliki pengaturan akun pada konsol platform, bukan jalur Login Panitia.
 - Portal Zakat Publik: tetap memakai flow OTP publik yang terpisah untuk mengakses identitas/transaksi pada lingkup tautan lembaga dan periode.
+
+Untuk identitas person Muzakki pada masing-masing Lembaga, nomor HP dan email yang diisi harus unik di tenant yang sama. Kontak yang sama masih dapat digunakan pada tenant berbeda. Ini aturan evaluasi prototype untuk menjaga pencarian dan bukan keputusan final mengenai keluarga/wali yang berbagi kontak; pengecualian serta metode verifikasi manual harus disetujui stakeholder sebelum produksi.
+
+Kartu Muzakki dapat dibuka dari Layanan Mandiri pada membership aktif sebagai PNG atau melalui Cetak / Simpan PDF. Kartu berlaku hanya pada Lembaga penerbit. Formulir Publik dapat membaca QR kartu untuk mengisi identitas, tetapi tetap meminta OTP; pemindaian tidak menggantikan verifikasi kontak.
 
 Kolom email/nomor HP yang hanya berfungsi sebagai **informasi operasional**—misalnya kontak profil lembaga, data Muzakki/Mustahik yang dicatat petugas pada layanan walk-in/konter, atau kontak opsional pada tiket bantuan—tidak otomatis menjadi identitas login dan tidak memicu OTP. Ini disengaja agar pencatatan transaksi konter dan data operasional yang sudah ada tidak terganggu. Data tersebut tidak boleh dipakai untuk mengklaim atau menggabungkan akun; pembuktian kepemilikan kontak hanya dilakukan melalui alur akun/registrasi/portal yang dijelaskan di atas.
 

@@ -47,3 +47,14 @@ node tests/workbook-rules.test.cjs
 ```
 
 Tes `role-guides.test.cjs` merender panduan untuk ketujuh role dan memeriksa kelengkapan modul, langkah bernomor, ilustrasi UI, FAQ, form feedback, serta tautan navigasi ke masing-masing modul.
+
+## Pembaruan panduan role: Kartu Muzakki dan pencarian QR — 1 Desember 2026
+
+Panduan in-app pada menu **Panduan Penggunaan** diperbarui untuk empat role yang terlibat langsung:
+
+- **Admin:** modul Data Muzakki · Kartu Digital menjelaskan pencarian seluruh identitas pada tenant aktif, pembukaan/penerbitan kartu untuk record legacy, serta opsi PNG/PDF dan simulasi pesan.
+- **Muzakki:** modul Layanan Mandiri · Kartu Muzakki menjelaskan prasyarat membership, kartu terpisah per lembaga, PNG/PDF, dan scan QR publik yang tetap melewati OTP.
+- **Operator:** modul Input Konter menjelaskan pencarian berdasarkan nama/HP/email/ID/kode, kamera/token QR, pemilihan person terdaftar atau input data baru, keunikan kontak, serta simulasi delivery kartu.
+- **Amil:** modul Bantuan Input Konter memuat cakupan pencarian dan scan yang sama, penerbitan kartu baru, perbedaan QR kartu dan QR transaksi, serta larangan mengesahkan transaksi sebagai Operator.
+
+Tes `node tests/role-guides.test.cjs` memeriksa seluruh panduan tujuh role, langkah, ilustrasi dan tautan navigasi internal. Detail teknis dan batas prototype dijelaskan di `docs/INPUT_TRANSAKSI_TERPADU.md`.

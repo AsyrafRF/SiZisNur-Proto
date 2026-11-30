@@ -89,3 +89,9 @@ Sebelum go-live, tim perlu melakukan threat modeling, secure SDLC, kontrol akses
 ## Catatan pengelolaan periode — 26 November 2026
 
 Admin Lembaga dapat menghapus periode berstatus `draf` melalui menu **Periode Zakat**. Penghapusan memerlukan konfirmasi dan ditolak bila masih ada record lain yang terhubung melalui `periodId` (misalnya transaksi, setoran, alokasi, penyaluran, jadwal, shift, atau tautan publik). Periode `aktif` dan `arsip` tidak menyediakan aksi hapus dan tetap dilindungi pada pemeriksaan aksi.
+
+## Kartu Muzakki QR dan pencarian identitas — 1 Desember 2026
+
+**Sudah dimodelkan pada prototype:** pencarian Data Muzakki/konter berdasarkan nama, HP, email, ID person/Muzakki dan kode kartu; scan QR manual/kamera pada konter dan Formulir Publik; QR diverifikasi tenant-scoped; OTP tetap wajib pada jalur publik; kartu PNG dan cetak/simpan PDF; penerbitan saat membership baru dari konter, OTP publik, atau self-service join; simulasi pesan WhatsApp/email berisi kartu QR; validasi keunikan kontak person per tenant; serta kartu terpisah untuk membership lintas Lembaga.
+
+**Belum menjadi kemampuan produksi:** pengiriman provider WhatsApp/email, attachment image sungguhan, backend dan signature token, pencabutan/rotasi kartu terpusat, log pemindaian server, deteksi kepemilikan kontak yang sesungguhnya, prosedur kartu hilang, dan kebijakan kontak bersama keluarga. Lihat `docs/REVIEW_ALUR_DAN_TIKET_SUPPORT_2026-11-25.md` untuk batas keputusan stakeholder.

@@ -115,3 +115,37 @@ Shift ditutup saat tombol Tutup Shift dipakai, logout dipanggil, akun berganti d
 Project tetap prototype statis browser dengan `localStorage`, bukan backend/cloud. Oleh sebab itu, filter dan role di sini adalah batas UI, bukan kontrol keamanan server; `pagehide` tidak dapat dijamin jika proses browser mati mendadak/perangkat kehilangan daya. Sebelum produksi perlu endpoint logout yang menutup shift secara transaksional, heartbeat/lease atau aturan sesi kedaluwarsa, database server, otorisasi server-side per tenant/Amil, audit immutable, dan ekspor dari server.
 
 Tes otomatis baru `tests/amil-shifts.test.cjs` mencakup start, perhitungan transaksi dan koreksi, akses tiga role, filter, ekspor dua format, logout, account switch, serta fallback pagehide.
+
+## 8. Keputusan desain evaluasi stakeholder — kartu Muzakki, QR, dan keunikan kontak — 1 Desember 2026
+
+### Konteks alur yang dipertahankan
+
+Pemeriksaan code path memastikan akun Muzakki adalah identitas login global, sedangkan `persons`, `muzakkiMemberships`, dan kartu Muzakki merupakan data keanggotaan tenant. Pendaftaran akun global tidak boleh memilih tenant atau membuat kartu. Person/kartu baru hanya dibuat ketika membership lembaga terbentuk atau ketika warga baru selesai diverifikasi pada jalur publik. Transaksi tetap mengikuti state Pending → verifikasi Amil → setoran/rekonsiliasi; QR kartu tidak menggantikan QR transaksi atau tahapan pengesahan pembayaran.
+
+### Keputusan implementasi prototype pada 1 Desember
+
+1. **Pencarian konter:** selector lama untuk Muzakki terdaftar/Input data baru dipertahankan. Search tambahan mencari nama, nomor HP, email, ID person/Muzakki, dan kode kartu dengan batas tenant aktif.
+2. **Scan QR kartu:** konter menyediakan kamera dan token manual. Formulir Publik juga menyediakan scan/token QR untuk mengisi awal identitas, namun setelah scan tetap wajib melalui OTP. Token dari tenant lain ditolak.
+3. **Kartu per membership:** satu person pada satu tenant mempunyai satu kartu aktif dengan QR yang mencantumkan relasi tenant/person/kode kartu. Satu akun global dapat bergabung pada beberapa tenant dengan kartu terpisah.
+4. **Penerbitan otomatis:** kartu dibuat ketika person baru dibuat pada konter, OTP publik berhasil, atau akun mandiri bergabung ke tenant. Admin dapat membuka/menerbitkan kartu untuk person legacy; Muzakki melihat dan mengunduh kartu dari Layanan Mandiri.
+5. **Format dan simulasi delivery:** tersedia PNG dan cetak/simpan PDF. Notifikasi WhatsApp untuk nomor HP dan email bila tersedia disimpan sebagai simulasi lokal dengan pratinjau kartu gambar/QR. Tidak ada pesan atau attachment eksternal yang dikirim.
+6. **Kontak unik prototype:** setiap nomor HP/email yang diisi pada person harus unik pada tenant yang sama, dengan normalisasi nomor dan email. Kontak yang sama pada tenant berbeda tetap diizinkan. Pencocokan legacy yang ambigu tidak boleh auto-merge.
+
+### Keputusan stakeholder yang belum boleh dianggap final
+
+| Topik | Perilaku evaluasi saat ini | Validasi yang masih dibutuhkan |
+|---|---|---|
+| Kontak keluarga bersama | Ditolak bila identik pada person lain dalam tenant sama | Apakah wali boleh berbagi HP/email; bukti hubungan dan siapa pemilik identitas utama |
+| Kontak alternatif | Hanya kontak yang ada pada person menjadi kunci pencarian | Apakah perlu kontak sekunder, wali, atau prosedur warga tanpa HP/email |
+| Perubahan kontak | Validasi unik berjalan pada person; jalur OTP akun terpisah | Otorisasi, bukti perubahan, histori, OTP ulang, dan persetujuan Admin |
+| Kartu hilang/duplikat | Kartu unik per person-tenant; legacy dapat diterbitkan jika belum ada | Reissue, revokasi kartu lama, masa berlaku, rotasi token, dan log scan |
+| Hak penerbitan | Penerbitan otomatis dari jalur pendaftaran; Admin dapat membuka/menerbitkan legacy; Muzakki mengakses kartu sendiri | Apakah Operator/Amil boleh melakukan reissue, siapa menyetujui, dan kontrol dual approval |
+| Delivery | Modal/popup simulasi; WhatsApp/email tidak dikirim | Provider resmi, persetujuan kanal, lampiran gambar, status delivered/failed, retry dan biaya |
+| Data QR | Token berisi tenantId/personId/cardCode, tanpa nama/kontak eksplisit | Desain opaque/signed, minimisasi, expiry, proteksi replay dan audit server |
+| Retensi & privasi | Kartu/notifikasi tersimpan pada localStorage prototype | Periode retensi, hak akses, ekspor/penghapusan, dasar pemrosesan dan SOP insiden |
+
+### Batas implementasi dan hasil pemeriksaan
+
+Perubahan berada pada modul V5, Portal Publik, CSS, panduan role, dan tes. Koleksi transaksi, kalkulator, verifikasi Amil, shift, setoran, jurnal, alokasi, distribusi, dan hak role keuangan tidak dimaksudkan berubah. QR kartu berbeda dari QR transaksi. Browser-only `localStorage` bukan sumber data terpusat atau kontrol keamanan; token QR dapat dibaca setelah didekode dan belum ditandatangani server. Kamera membutuhkan HTTPS/localhost dan dukungan `BarcodeDetector`; PNG memakai Canvas; PDF memakai dialog cetak.
+
+Tes otomatis yang menjadi bukti implementasi: `tests/muzakki-registration.test.cjs`, `tests/public-intake.test.cjs`, dan `tests/role-guides.test.cjs`. UAT nyata untuk kamera dan cetak belum menggantikan tes mock. Seluruh keputusan di tabel di atas harus dibawa ke stakeholder sebelum sistem dipakai dengan data atau layanan nyata.

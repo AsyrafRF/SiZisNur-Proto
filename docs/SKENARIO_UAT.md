@@ -191,3 +191,21 @@ UAT ini perlu dijalankan bersama perwakilan Admin, Operator, Amil, Bendahara, Re
 
 **Kriteria penerimaan:** tidak ada akun baru/aksi sensitif yang melewati OTP sesuai kanal yang diwajibkan dalam jalur normal; password tidak berubah sebelum verifikasi selesai; kontak baru tidak disimpan sebelum diverifikasi; dan alur tenant, role, membership, transaksi, serta akses Demo tidak berubah. Semua temuan keamanan produksi tetap harus ditutup di backend, termasuk pengiriman provider nyata, rate limit server-side, anti-enumeration, validasi atomik, pencabutan sesi, dan audit server.
 
+## M. Kartu Muzakki per Lembaga, pencarian konter, dan simulasi pengiriman — 1 Desember 2026
+
+> Jalankan dengan dataset sintetis. Kartu QR Muzakki berbeda dari QR transaksi dan bukan bukti pembayaran. Pengiriman WhatsApp/email hanya simulasi lokal.
+
+1. Login sebagai Admin Lembaga pada dataset Multi-Lembaga. Buka Data Muzakki dan pastikan kolom pencarian mencari nama, nomor HP, email, ID person/Muzakki, serta kode kartu hanya pada tenant aktif.
+2. Buka kartu anggota yang sudah memiliki kartu. Pastikan nama, lembaga penerbit, kode, status, dan QR tampil. Unduh PNG; pastikan QR tercetak di gambar. Gunakan Cetak / Simpan PDF dan pilih Save as PDF; pastikan QR juga tampil.
+3. Pilih record legacy yang belum memiliki kartu (atau buat record uji). Terbitkan kartu dari Data Muzakki. Pastikan satu kartu saja dibuat dan modal simulasi pesan muncul; kanal WhatsApp dan email mengikuti kontak yang tersedia dan pratinjau pesan memuat kartu QR.
+4. Login sebagai Operator. Buka Input transaksi konter. Pastikan selector Muzakki terdaftar dan Input data baru tetap tersedia, sementara search tambahan dapat menemukan orang berdasarkan semua kunci yang didukung.
+5. Tempel token QR kartu tenant aktif dan tekan Cari QR. Pastikan person yang benar dipilih. Uji kamera pada HTTPS bila `BarcodeDetector` tersedia. Masukkan token dari tenant lain; sistem harus menolaknya.
+6. Daftarkan person baru di konter dengan kontak sintetis. Pastikan pendaftaran menolak nomor HP atau email yang sudah dipakai person lain pada tenant sama. Gunakan kontak unik; simpan transaksi. Pastikan kartu baru dan simulasi pesan disiapkan serta QR transaksi tetap berstatus Pending.
+7. Login sebagai Amil dan ulangi pencarian serta bantuan input konter. Pastikan hak verifikasi tetap hanya di alur Scan QR/shift Amil, bukan pada Operator.
+8. Login sebagai Muzakki mandiri yang belum memilih lembaga. Pastikan akun global belum memiliki kartu. Gabung ke tenant pertama dengan kontak yang belum dipakai; pastikan person, membership, kartu, dan simulasi pesan dibuat. Gabung tenant kedua; pastikan kartu berbeda diterbitkan untuk tenant kedua.
+9. Buka Layanan Mandiri untuk setiap tenant dan periksa kartu yang cocok dengan tenant aktif. Unduh PNG dan PDF. Pastikan QR tenant pertama tidak diterima pada tenant kedua.
+10. Buka Formulir Publik tenant yang sama. Scan/masukkan QR kartu, periksa identitas terisi, lalu lanjutkan. Pastikan OTP tetap diwajibkan dan hanya setelah OTP benar form beralih ke tahap transaksi. Uji OTP salah/kedaluwarsa tetap ditolak.
+11. Pada Formulir Publik, daftarkan identitas baru dengan kontak unik. Pastikan setelah OTP sukses person dan kartu dibuat sebelum transaksi, popup simulasi pesan berisi image/QR tampil, dan provider eksternal tidak diklaim terkirim.
+12. Uji kontak duplikat: gunakan HP atau email milik person lain dalam tenant yang sama; simpan/join harus ditolak. Setelah mengganti data fixture menjadi kontak unik, alur lanjut. Gunakan kontak sama pada tenant berbeda; membership dan kartu masing-masing boleh terbentuk.
+13. Jalankan `node tests/muzakki-registration.test.cjs`, `node tests/public-intake.test.cjs`, `node tests/role-guides.test.cjs`, lalu seluruh suite `for f in tests/*.test.cjs; do node "$f"; done`.
+14. Catat keputusan stakeholder yang belum final: kontak keluarga bersama dan pengecualiannya, wali/alternatif, perubahan kontak, siapa boleh menerbitkan ulang/menonaktifkan kartu, masa berlaku/rotasi token, persetujuan delivery, provider resmi, serta retensi gambar/notifikasi.

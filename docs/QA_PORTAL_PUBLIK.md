@@ -13,3 +13,15 @@
 - [x] Stream kamera dihentikan saat scan selesai, tombol stop, atau pagehide.
 
 Catatan: test simulasi tidak menggantikan UAT kamera langsung pada Android/iOS dan browser target. BarcodeDetector dan getUserMedia bergantung pada dukungan browser, izin kamera, dan secure context.
+
+## Uji kartu Muzakki pada Formulir Publik — 1 Desember 2026
+
+- [x] Form identitas publik menampilkan opsi tempel token QR kartu dan pemindaian kamera.
+- [x] QR kartu diverifikasi pada tenant tautan; kartu tenant lain ditolak.
+- [x] Scan kartu hanya mengisi awal identitas dan tidak melompati tahap OTP.
+- [x] Nama dan nomor HP yang dimasukkan harus cocok dengan person pemilik kartu; email yang diisi harus konsisten dengan record kartu.
+- [x] Setelah OTP kontak berhasil untuk identitas baru, person tenant-scoped dan kartu dibuat sebelum transaksi pertama.
+- [x] Simulasi pesan WhatsApp/email menyimpan pratinjau kartu QR; tidak ada pengiriman provider.
+- [x] Kartu PNG dan Cetak / Simpan PDF tersedia dari dialog kartu.
+- [ ] UAT kamera nyata di HTTPS pada perangkat/browsers target.
+- [ ] Uji cetak PNG/PDF pada perangkat mobile, desktop, dan printer.

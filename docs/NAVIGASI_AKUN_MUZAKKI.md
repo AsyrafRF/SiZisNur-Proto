@@ -14,6 +14,12 @@ Tombol **Batalkan** hanya muncul untuk transaksi mandiri berstatus `pending` yan
 
 Halaman ini berisi daftar lembaga yang terhubung, tombol untuk bergabung dengan lembaga lain, pengaturan profil dan wilayah alamat pada lembaga aktif, pengelolaan keluarga tanggungan, serta kalkulator zakat. Jika akun belum terhubung dengan lembaga, halaman menampilkan data akun global dan tombol **Pilih lembaga**. Setelah bergabung, formulir layanan mandiri tersedia.
 
+### Kartu Muzakki pada Layanan Mandiri
+
+Bagian Kartu Muzakki tersedia setelah akun terhubung ke Lembaga. Kartu ditampilkan untuk membership lembaga yang sedang aktif dan memuat QR yang hanya berlaku pada lembaga penerbit. Gunakan **Unduh kartu PNG** untuk menyimpan gambar atau **Cetak / Simpan PDF** melalui dialog browser. Akun global yang belum memilih lembaga belum mempunyai kartu; ketika bergabung ke lembaga lain, sistem membuat kartu berbeda untuk membership tersebut.
+
+Saat pertama kali bergabung, aplikasi menampilkan simulasi pesan WhatsApp/email yang berisi pratinjau gambar kartu dan QR. Prototype tidak mengirim pesan sungguhan. Kartu dapat dipindai pada form publik lembaga yang sama, tetapi OTP tetap wajib.
+
 ## 4. Akun & Keamanan
 
 Menu **Akun & Keamanan** terpisah dari Layanan Mandiri. Muzakki dapat memeriksa status verifikasi email dan nomor HP, memperbarui nama/kontak, memverifikasi kontak yang belum tervalidasi, mengubah password dengan password saat ini dan OTP, serta membuka alur **Lupa password?**. Kontak baru hanya disimpan setelah OTP pada kanal yang berubah berhasil.

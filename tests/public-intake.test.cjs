@@ -95,6 +95,7 @@ A.state.page = 'public-intake'
 A.render()
 assert.ok(elements.app.innerHTML.includes('Isi data diri Anda'))
 assert.ok(elements.app.innerHTML.includes('BELUM MENGGUNAKAN BACKEND STANDAR AMAN PRODUKSI'))
+assert.ok(elements.app.innerHTML.includes('pi-card-token') && elements.app.innerHTML.includes('data-public-intake-action=\"scan-card\"'), 'public identity form offers QR card scan and manual token entry')
 assert.ok(!elements.app.innerHTML.includes('Muzakki Demo 01'), 'private tenant records must not be exposed before OTP')
 
 // Submit identity using the selected RW/RT from the institution's Master Wilayah.
@@ -118,7 +119,36 @@ fireSubmit(newForm('otp', { otp, otp_email: emailOtp }))
 session = portal.getSession()
 assert.equal(session.stage, 'match')
 assert.ok(session.otpChallenges.every((item) => item.status === 'verified'), 'public intake verifies both required phone and supplied email')
-assert.equal(session.personId, null, 'new verified identity should not be merged to an unrelated person')
+assert.ok(session.personId, 'new identity is registered only after successful OTP verification')
+const publicPerson = A.db.persons.find((person) => person.id === session.personId && person.tenantId === 'TN-ANNUR')
+assert.ok(publicPerson, 'public OTP verification creates a tenant-scoped Muzakki identity before transaction entry')
+const publicCard = A.db.muzakki.find((item) => item.personId === publicPerson.id && item.tenantId === 'TN-ANNUR')
+assert.ok(publicCard, 'first public registration automatically issues an institution card after OTP')
+assert.equal(publicCard.registrationSource, 'public-intake')
+assert.ok(session.cardDelivery?.cardId === publicCard.id, 'new public card opens a delivery simulation state')
+assert.ok(A.db.notifications.some((item) => item.personId === publicPerson.id && item.status === 'simulasi-terkirim' && item.cardImageMarkup?.includes('muzakki-id-card-qr')), 'public registration creates a simulated message containing the QR card image')
+assert.ok(elements.app.innerHTML.includes('pi-card-delivery-overlay'), 'public card delivery simulation appears as an in-browser popup')
+
+// A returning member can scan their institution card in the public form, but OTP remains mandatory.
+const publicCardToken = window.__SIZISNUR_MUZAKKI_CARDS.token(publicCard)
+const publicContext = portal.currentPublicContext()
+session.stage = 'identity'; session.identity = null; session.cardPrefill = null; session.cardDelivery = null
+session.scannedCardPersonId = null; session.scannedCardToken = null
+portal.applyPublicCardToken(publicCardToken, publicContext, session)
+assert.equal(session.scannedCardPersonId, publicPerson.id)
+assert.ok(elements.app.innerHTML.includes('OTP tetap wajib'), 'scanning a card does not bypass public OTP')
+portal.beginIdentity(newForm('identity', {
+  name: publicPerson.name, phone: publicPerson.phone, email: publicPerson.email, address: publicPerson.address,
+  domicileStatus: publicPerson.domicileStatus, areaId: publicPerson.areaId, rwId: publicPerson.rwId, rtId: publicPerson.rtId,
+  otpChannel: 'whatsapp', consent: 'yes',
+}), session, publicContext)
+assert.equal(session.stage, 'otp', 'card scan still routes the public form to OTP stage')
+const cardOtp = session.otpChallenges.find((item) => item.channel === 'whatsapp').code
+const cardEmailOtp = session.otpChallenges.find((item) => item.channel === 'email').code
+portal.verifyIdentityOtp(newForm('otp', { otp: cardOtp, otp_email: cardEmailOtp }), session, publicContext)
+assert.equal(session.stage, 'match')
+assert.equal(session.personId, publicPerson.id, 'verified card holder is matched to the same tenant identity')
+assert.throws(() => window.__SIZISNUR_MUZAKKI_CARDS.lookup(publicCardToken, 'TN-ALHIKMAH'), /lembaga lain/i, 'a card QR is rejected by another institution')
 assert.ok(elements.app.innerHTML.includes('Rencana pembayaran zakat'))
 assert.ok(elements.app.innerHTML.includes('Batas verifikasi Amil: 2 jam'), 'public transaction form must clearly show the two-hour Amil deadline')
 assert.ok(elements.app.innerHTML.includes('meja Amil'), 'public transaction form must instruct the Muzakki to present the QR at the Amil desk')
@@ -230,5 +260,5 @@ A.state.publicIntakeToken = secondLink.token
 assert.match(portal.currentPublicContext().error, /telah dicabut/i)
 
 Promise.resolve(window.__SIZISNUR_AUTH?.ready).then(() => {
-  console.log('PASS — Portal Zakat Publik: tautan per Lembaga, OTP demo, domisili RW/RT, transaksi multi-jenis/media, konfirmasi kelebihan, struk bersama, privasi, pembatalan, dan pencabutan tautan')
+  console.log('PASS — Portal Zakat Publik: tautan per Lembaga, OTP demo, scan QR kartu tanpa melewati OTP, kartu otomatis dan simulasi pesan, domisili RW/RT, transaksi multi-jenis/media, konfirmasi kelebihan, struk bersama, privasi, pembatalan, dan pencabutan tautan')
 }).catch((error) => { console.error(error); process.exitCode = 1 })

@@ -34,10 +34,10 @@ const createPage = new Function(
 const expectedMenus = {
   Admin: [
     'Profil Lembaga & UPZ', 'Akun & Peran', 'Periode Zakat', 'Pelacakan Shift Amil', 'Tarif & Rumus',
-    'Mustahik & Kelayakan', 'Acuan Workbook 1447H', 'Evaluasi Prototype'
+    'Data Muzakki · Kartu Digital', 'Mustahik & Kelayakan', 'Acuan Workbook 1447H', 'Evaluasi Prototype'
   ],
   Muzakki: [
-    'Layanan Mandiri · Data Keluarga Tanggungan', 'Layanan Mandiri · Kalkulator Zakat',
+    'Layanan Mandiri · Kartu Muzakki', 'Layanan Mandiri · Data Keluarga Tanggungan', 'Layanan Mandiri · Kalkulator Zakat',
     'Rencana Bayar Zakat', 'Riwayat dan Bukti Transaksi', 'Evaluasi Prototype'
   ],
   Operator: [
@@ -82,6 +82,18 @@ for (const [role, menus] of Object.entries(expectedMenus)) {
   assert.ok(visible.includes('Alur kerja'), `${role}: workflow diagram is missing`)
   assert.ok(visible.includes('Sebelum mulai menggunakan aplikasi'), `${role}: preparation checklist is missing`)
   assert.ok(visible.includes('Bantuan, dukungan dan umpan balik'), `${role}: feedback form is missing`)
+  if (role === 'Admin') {
+    assert.ok(visible.includes('Kartu Digital') && visible.includes('WhatsApp dan email'), 'Admin guide explains tenant card issue and simulated delivery')
+  }
+  if (role === 'Muzakki') {
+    assert.ok(visible.includes('Unduh kartu PNG') && visible.includes('OTP tetap wajib'), 'Muzakki guide explains card download and public OTP')
+  }
+  if (role === 'Operator') {
+    assert.ok(visible.includes('ID person/Muzakki') && visible.includes('tempel token QR'), 'Operator guide explains search keys and manual QR input')
+  }
+  if (role === 'Amil') {
+    assert.ok(visible.includes('QR kartu tidak sama dengan QR transaksi'), 'Amil guide distinguishes card QR and transaction QR')
+  }
 
   const detailCount = (html.match(/<details class="manual-module"/g) || []).length
   const stepCount = (html.match(/class="manual-step-no"/g) || []).length

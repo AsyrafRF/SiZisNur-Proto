@@ -125,3 +125,37 @@ Seluruh kanal input menggunakan tombol **Konfirmasi Zakat**. Keterangan di bawah
 10. **Pengujian pra-rilis:** uji integrasi dan concurrency untuk input lintas kanal, perubahan tarif, transaksi ganda, pembatalan vs verifikasi yang bersamaan, QR lintas Lembaga, dan ekspor/cetak struk.
 
 Untuk Portal Publik, rujuk juga `docs/PORTAL_ZAKAT_PUBLIK_EVALUASI.md` yang berisi checklist keamanan terperinci.
+
+## 11. Pencarian Muzakki, kartu QR per Lembaga, dan simulasi pengiriman — 1 Desember 2026
+
+### Pencarian identitas pada Input Transaksi Konter
+
+Pilihan **Muzakki terdaftar** dan **Input data baru** tetap dipertahankan. Di samping pilihan tersebut, form konter menyediakan pencarian langsung dengan kunci nama, nomor HP, email, ID person/Muzakki, atau kode kartu. Daftar hasil hanya berasal dari `persons` pada tenant aktif. Pemilihan hasil mengisi identitas ke form; Operator/Amil harus tetap mencocokkan nama dan kontak sebelum menyimpan transaksi.
+
+Input konter juga menerima QR kartu melalui kamera perangkat atau token QR yang ditempel secara manual. QR diverifikasi menggunakan kombinasi tenant, person, dan kode kartu. Token kartu dari Lembaga lain, kartu tidak aktif, atau data yang tidak cocok ditolak. QR kartu berbeda dari QR transaksi: yang pertama mengidentifikasi membership Muzakki, sedangkan QR transaksi mengidentifikasi rencana pembayaran Pending.
+
+### Identitas kontak dan batas keunikan
+
+Nomor HP dinormalisasi menjadi format digit Indonesia untuk pemeriksaan duplikasi dan email dibandingkan tanpa membedakan huruf besar/kecil. Setiap nomor HP/email yang diisi pada satu person harus unik terhadap person lain dalam **Lembaga yang sama**. Jika kontak sudah digunakan, pendaftaran atau pembaruan ditolak dan petugas harus memeriksa apakah warga sudah memiliki data. Sistem tidak otomatis menggabungkan person lama atau mengklaim data walk-in berdasarkan kontak saja.
+
+Keunikan tersebut bersifat tenant-scoped. Satu akun global Muzakki dapat mendaftar pada lebih dari satu Lembaga; tiap membership memiliki person, kartu, kode, dan QR terpisah. Kontak yang sama antar-Lembaga tidak dianggap duplikasi lintas tenant pada prototype. Penanganan keluarga yang memang berbagi satu nomor HP/email masih merupakan keputusan kebijakan stakeholder dan harus dirancang sebelum produksi; aturan prototype saat ini sengaja ketat untuk menjaga pencarian tetap tidak ambigu.
+
+### Penerbitan dan pemakaian kartu digital
+
+Kartu diterbitkan satu kali saat identitas baru tercatat sebagai anggota Lembaga melalui salah satu jalur berikut:
+
+1. Operator/Amil membuat person baru pada Input Transaksi Konter atau Admin/Operator/Amil menambahkan person melalui Data Muzakki.
+2. Warga mengisi Formulir Publik dan menyelesaikan OTP; person dan kartu dibuat setelah OTP berhasil, sebelum rencana transaksi dibuat.
+3. Akun Muzakki mandiri menyelesaikan persetujuan dan memilih Gabung Lembaga. Akun global yang belum bergabung tidak memiliki kartu lembaga.
+
+Admin lembaga dapat membuka kartu dari Data Muzakki dan menerbitkan kartu untuk record legacy yang belum memilikinya. Muzakki mandiri dapat membuka kartu dari Layanan Mandiri pada membership lembaga aktif. Kartu dapat diunduh sebagai PNG dan dicetak/disimpan sebagai PDF melalui dialog cetak browser. Setiap file memuat QR yang sama dengan token `SIZISNUR|MUZAKKI|tenantId|personId|cardCode`; token bukan QR transaksi dan hanya diterima pada tenant yang sama.
+
+### Simulasi pesan otomatis
+
+Ketika kartu pertama kali dibuat dan person mempunyai kontak, aplikasi mencatat simulasi notifikasi pada kanal WhatsApp untuk nomor HP dan/atau email untuk alamat email. Modal/popup menampilkan kanal tujuan, pesan, serta pratinjau kartu sebagai gambar dengan QR. Tombol PNG dan Cetak / Simpan PDF tersedia dari tampilan itu. Simulasi juga muncul pada receipt konter atau popup publik sesuai kanal pendaftaran.
+
+Tidak ada provider, email, WhatsApp, transport attachment, atau pesan yang benar-benar dikirim. Status `simulasi-terkirim` hanya menyatakan alur UI dan record lokal dibuat. Gambar kartu yang disimpan pada notifikasi adalah markup pratinjau lokal, bukan bukti lampiran telah dikirim ke perangkat penerima.
+
+### Batas keamanan dan keputusan yang perlu disahkan
+
+Token saat ini memuat ID tenant/person dan kode kartu yang dapat dibaca setelah QR didekode. Pada produksi, gunakan token opaque atau signed yang dibuat server, masa berlaku/rotasi dan pencabutan kartu, validasi server-side, rate limit, log pemindaian, serta prosedur kartu hilang/pergantian kontak. Stakeholder harus menyepakati apakah satu orang dapat memakai kontak keluarga bersama melalui verifikasi wali/alternatif, siapa yang berwenang mencetak ulang atau menonaktifkan kartu, masa berlaku, persetujuan pemrosesan, retensi, serta kanal notifikasi yang disetujui.
