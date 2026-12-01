@@ -99,6 +99,14 @@ assert.ok(html.includes('id="kontak"'), 'dedicated About/Contact page should con
 assert.ok(html.includes('SroftStudio'))
 assert.ok(html.includes('Yayasan Masjid An-Nur'))
 assert.ok(html.includes('sizisnur.official@gmail.com'))
+assert.ok(html.includes('src="assets/sizisnur-banner.avif"'), 'information hero should use the supplied SiZisNur banner')
+assert.ok(html.includes('src="assets/yayasan-annur.avif"'), 'Yayasan contact card should show its logo')
+assert.ok(html.includes('src="assets/masjid-annur.avif"'), 'Yayasan contact card should show the Masjid An-Nur logo')
+assert.ok(html.includes('src="assets/sroftstudio.avif"'), 'SroftStudio contact card should show its logo')
+assert.ok(html.includes('src="assets/sizisnur-brand.avif"'), 'SiZisNur contact card should show its brand image')
+assert.ok(html.includes('href="https://www.instagram.com/sroftstudio/"'), 'SroftStudio Instagram should be linked')
+assert.ok(html.includes('href="https://x.com/sroftstudio"'), 'SroftStudio X should be linked')
+assert.ok(html.includes('class="lp-contact-card lp-contact-official"'), 'SiZisNur contact card should retain its centered card class')
 assert.ok(html.includes('data-site-contact-form'))
 
 A.state.page = 'privacy-policy'

@@ -1,9 +1,11 @@
 /* Local-first shell cache only. Transaction sync still requires an authenticated API. */
-const CACHE_NAME = 'sizisnur-shell-v5-20261201-muzakki-card-qr'
+const CACHE_NAME = 'sizisnur-shell-v5-20261201-information-page-visuals'
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './css/style.css', './css/public-portal.css',
   './js/app.js', './js/revision-v5.js', './js/platform-admin.js', './js/site-contact.js', './js/public-portal.js', './js/prototype-settings.js', './js/authentication.js', './js/public-intake.js', './js/site-pages.js', './js/qrcode.js',
-  './assets/favicon.png', './assets/sizisnur-logo-mark.png'
+  './assets/favicon.png', './assets/sizisnur-logo-mark.png',
+  './assets/sizisnur-banner.avif', './assets/yayasan-annur.avif', './assets/masjid-annur.avif',
+  './assets/sroftstudio.avif', './assets/sizisnur-brand.avif'
 ]
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting()))

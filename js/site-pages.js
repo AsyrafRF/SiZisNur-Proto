@@ -25,7 +25,10 @@
     return `<div class="landing-page lp-information-page">
       ${header()}
       <main>
-        <section class="lp-page-hero"><div class="lp-container"><span class="lp-section-kicker">INFORMASI SiZisNur</span><h1>Tentang platform &amp; hubungi kami.</h1><p>Kenali konteks pengembangan SiZisNur, pihak yang terlibat dalam kolaborasi, dan jalur komunikasi yang sesuai untuk kebutuhan Anda.</p></div></section>
+        <section class="lp-page-hero lp-information-hero"><div class="lp-container lp-information-hero-inner">
+          <div class="lp-information-hero-copy"><span class="lp-section-kicker">INFORMASI SiZisNur</span><h1>Tentang platform &amp; hubungi kami.</h1><p>Kenali konteks pengembangan SiZisNur, pihak yang terlibat dalam kolaborasi, dan jalur komunikasi yang sesuai untuk kebutuhan Anda.</p></div>
+          <div class="lp-information-hero-art"><img src="assets/sizisnur-banner.avif" alt="SiZisNur — Sistem Informasi Pengelolaan Zakat, Infak dan Sedekah untuk Masjid dan Komunitas Perumahan" width="2128" height="704" fetchpriority="high" decoding="async"></div>
+        </div></section>
         <section class="lp-section lp-about" id="tentang"><div class="lp-container">
           <div class="lp-section-intro"><span class="lp-section-kicker">Tentang SiZisNur</span><h2>Berangkat dari kebutuhan masjid, dikembangkan bersama mitra.</h2><p>SiZisNur adalah nama platform digital yang sedang dikembangkan untuk membantu administrasi zakat tingkat masjid, perumahan, dan komunitas. Gagasan awalnya dibahas bersama SroftStudio dan Yayasan Masjid An-Nur Villa Pesona Asri &amp; Marbella 2 Batam.</p></div>
           <div class="lp-partner-grid">
@@ -39,20 +42,26 @@
         <section class="lp-section lp-contact" id="kontak"><div class="lp-container">
           <div class="lp-section-intro"><span class="lp-section-kicker">Contact &amp; About Us</span><h2>Hubungi pihak yang tepat.</h2><p>Jalur kontak dipisahkan antara urusan operasional kelembagaan, pengembangan teknologi, dan pertanyaan umum mengenai platform.</p></div>
           <div class="lp-contact-grid">
-            <article class="lp-contact-card"><span class="lp-contact-kicker">Operasional &amp; kelembagaan</span><h3>Yayasan Masjid An-Nur Villa Pesona Asri &amp; Marbella 2 Batam</h3>
+            <article class="lp-contact-card"><div class="lp-contact-logo-box" role="group" aria-label="Identitas Yayasan dan Masjid An-Nur">
+                <div class="lp-contact-logo-item"><img src="assets/yayasan-annur.avif" alt="Logo Yayasan An-Nur Villa Pesona Asri Batam" width="500" height="500" loading="lazy" decoding="async"><span>Yayasan An-Nur</span></div>
+                <div class="lp-contact-logo-item"><img src="assets/masjid-annur.avif" alt="Logo Masjid An-Nur Villa Pesona Asri" width="600" height="600" loading="lazy" decoding="async"><span>Masjid An-Nur</span></div>
+              </div><span class="lp-contact-kicker">Operasional &amp; kelembagaan</span><h3>Yayasan Masjid An-Nur Villa Pesona Asri &amp; Marbella 2 Batam</h3>
               <dl><dt>Email resmi</dt><dd><a href="mailto:admin@masjidannur.or.id">admin@masjidannur.or.id</a><br><a href="mailto:masjidannurvpamarbel2@gmail.com">masjidannurvpamarbel2@gmail.com</a><br><a href="mailto:info@masjidannur.or.id">info@masjidannur.or.id</a></dd>
               <dt>Telepon</dt><dd>+62 … <span class="lp-contact-muted">(nomor resmi menunggu konfirmasi)</span></dd>
               <dt>Jam operasional</dt><dd>24 jam · Senin–Minggu <span class="lp-contact-muted">(sesuai informasi kontak yang diberikan)</span></dd>
               <dt>Alamat</dt><dd>Villa Pesona Asri – Marbella 2, RW 10, Kelurahan Belian, Kecamatan Batam Kota, Kota Batam, Kepulauan Riau, Indonesia</dd></dl>
               <div class="lp-social-links"><a href="https://www.masjidannur.or.id" target="_blank" rel="noopener noreferrer">Website</a><a href="https://www.youtube.com/@MasjidAnnurVPAMarbella2" target="_blank" rel="noopener noreferrer">YouTube</a><a href="https://www.facebook.com/masjid_annur.villapesonaasri/" target="_blank" rel="noopener noreferrer">Facebook</a></div>
             </article>
-            <article class="lp-contact-card"><span class="lp-contact-kicker">Pengembangan &amp; dukungan teknis</span><h3>SroftStudio</h3>
+            <article class="lp-contact-card"><div class="lp-contact-logo-box lp-contact-logo-box-single"><div class="lp-contact-logo-item"><img src="assets/sroftstudio.avif" alt="Logo SroftStudio" width="800" height="800" loading="lazy" decoding="async"><span>SroftStudio</span></div></div>
+              <span class="lp-contact-kicker">Pengembangan &amp; dukungan teknis</span><h3>SroftStudio</h3>
               <dl><dt>Email</dt><dd><a href="mailto:sroftstudio@sroft.my.id">sroftstudio@sroft.my.id</a><br><a href="mailto:sroftstudio@gmail.com">sroftstudio@gmail.com</a></dd>
               <dt>Telepon / WhatsApp</dt><dd><a href="tel:082172437617">0821 7243 7617</a></dd>
               <dt>Website</dt><dd><a href="https://s.id/sroftstudio" target="_blank" rel="noopener noreferrer">s.id/sroftstudio ↗</a></dd></dl>
+              <div class="lp-social-links" aria-label="Media sosial SroftStudio"><a href="https://www.instagram.com/sroftstudio/" target="_blank" rel="noopener noreferrer" aria-label="Instagram SroftStudio">Instagram</a><a href="https://x.com/sroftstudio" target="_blank" rel="noopener noreferrer" aria-label="X SroftStudio">X</a></div>
               <p class="lp-contact-muted">Untuk pertanyaan pengembangan, kendala teknis, atau pembahasan kerja sama teknologi.</p>
             </article>
-            <article class="lp-contact-card lp-contact-official"><span class="lp-contact-kicker">Kanal resmi platform</span><h3>SiZisNur</h3>
+            <article class="lp-contact-card lp-contact-official"><div class="lp-contact-logo-box lp-contact-logo-box-single"><div class="lp-contact-logo-item"><img src="assets/sizisnur-brand.avif" alt="Logo brand SiZisNur" width="894" height="894" loading="lazy" decoding="async"><span>SiZisNur</span></div></div>
+              <span class="lp-contact-kicker">Kanal resmi platform</span><h3>SiZisNur</h3>
               <dl><dt>Email</dt><dd><a href="mailto:sizisnur.official@gmail.com">sizisnur.official@gmail.com</a></dd>
               <dt>Telepon</dt><dd>Belum ditetapkan</dd>
               <dt>YouTube · Instagram · Facebook</dt><dd>Segera diumumkan</dd>

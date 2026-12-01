@@ -1,5 +1,13 @@
 # Changelog SiZisNur Prototype
 
+## Penguatan visual halaman Informasi SiZisNur — 1 Desember 2026
+
+- Menambahkan banner SiZisNur pada hero halaman **Tentang platform & hubungi kami** menggunakan asset `assets/sizisnur-banner.avif`.
+- Menambahkan box-logo Yayasan An-Nur dan Masjid An-Nur pada kartu kontak kelembagaan, logo SroftStudio pada kartu dukungan teknologi, serta brand SiZisNur pada kartu kanal resmi.
+- Menambahkan tautan Instagram dan X SroftStudio melalui komponen `lp-social-links`. Kartu SiZisNur ditempatkan di bawah dua kartu kontak pertama dan dipusatkan agar komposisi seimbang.
+- Memasukkan seluruh asset visual halaman informasi ke shell cache PWA dan menaikkan versi cache; tidak ada perubahan pada alur navigasi halaman, validasi formulir kontak, tiket `supportTickets`, autentikasi, transaksi, atau aturan bisnis ZIS.
+- Memperluas tes `site-contact.test.cjs` untuk memeriksa asset, tautan sosial, dan struktur kartu informasi.
+
 ## Kartu Muzakki QR per Lembaga, pencarian konter, dan simulasi delivery — 1 Desember 2026
 
 - Menambahkan pencarian Muzakki terdaftar pada Input Transaksi Konter berdasarkan nama, nomor HP, email, ID Muzakki/person, dan kode kartu, tetap dibatasi pada Lembaga aktif; pilihan lama antara memilih data terdaftar atau input data baru dipertahankan.
