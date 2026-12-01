@@ -267,7 +267,6 @@ CHANGELOG_V3.md
 README.md
 ```
 
-
 ## Portal Publik multi-lembaga dan verifikasi QR
 
 - Buka **Portal Publik** dari landing page atau layar masuk; login lembaga tidak diperlukan.

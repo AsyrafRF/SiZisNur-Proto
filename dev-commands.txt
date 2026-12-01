@@ -1,0 +1,9 @@
+node -v
+
+node --test tests/*.test.cjs
+
+node --test tests/authentication.test.cjs
+
+npx serve .
+
+node --test --watch tests/*.test.cjs
