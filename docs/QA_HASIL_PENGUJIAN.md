@@ -183,6 +183,14 @@ Lihat `docs/TRANSAKSI_TERPADU_MULTI_JENIS.md` untuk rincian alur transaksi bersa
 - Seluruh 22 berkas `tests/*.test.cjs` lulus pada verifikasi 27 November 2026; `node --check` juga lulus untuk `js/revision-v5.js` dan `js/platform-admin.js`.
 - Hasil di atas adalah pengujian otomatis prototype lokal, bukan uji otorisasi backend atau pengujian multi-perangkat produksi.
 
+## Opsi unggah gambar untuk scan QR — 1 Desember 2026
+
+- `node tests/qr-image-upload.test.cjs` — Lulus: validasi tipe file, batas 10 MB, resolusi maksimum, satu QR per gambar, isi QR, pelepasan bitmap, pemicu file picker, serta cakupan seluruh lima area scan kamera.
+- Pembacaan gambar tetap menggunakan pemeriksaan token/tenant/status/OTP/batch dari masing-masing modul; tes struktural memastikan handler upload meneruskan hasil decode ke jalur validasi lama.
+- Seluruh file diproses lokal pada browser. Tidak ada upload backend atau penyimpanan gambar.
+
+Batas: test menggunakan mock `BarcodeDetector` dan `createImageBitmap`; UAT gambar nyata (foto, screenshot, crop, pencahayaan, ukuran file) harus dilakukan pada browser target. Browser tanpa `BarcodeDetector` tetap dapat memakai input token manual.
+
 ## Identitas Muzakki dan Kartu QR per Lembaga — 1 Desember 2026
 
 - `node tests/muzakki-registration.test.cjs` — Lulus: akun global tidak membuat person/kartu/membership; kontak duplikat pada tenant ditolak; setelah record walk-in diperbaiki ke kontak unik, membership, kartu tenant-scoped dan simulasi pesan berisi QR dibuat.

@@ -132,7 +132,7 @@ Untuk Portal Publik, rujuk juga `docs/PORTAL_ZAKAT_PUBLIK_EVALUASI.md` yang beri
 
 Pilihan **Muzakki terdaftar** dan **Input data baru** tetap dipertahankan. Di samping pilihan tersebut, form konter menyediakan pencarian langsung dengan kunci nama, nomor HP, email, ID person/Muzakki, atau kode kartu. Daftar hasil hanya berasal dari `persons` pada tenant aktif. Pemilihan hasil mengisi identitas ke form; Operator/Amil harus tetap mencocokkan nama dan kontak sebelum menyimpan transaksi.
 
-Input konter juga menerima QR kartu melalui kamera perangkat atau token QR yang ditempel secara manual. QR diverifikasi menggunakan kombinasi tenant, person, dan kode kartu. Token kartu dari Lembaga lain, kartu tidak aktif, atau data yang tidak cocok ditolak. QR kartu berbeda dari QR transaksi: yang pertama mengidentifikasi membership Muzakki, sedangkan QR transaksi mengidentifikasi rencana pembayaran Pending.
+Input konter juga menerima QR kartu melalui kamera perangkat, unggah gambar PNG/JPG/WebP/AVIF, atau token QR yang ditempel secara manual. Gambar dibaca lokal di browser dengan batas ukuran dan resolusi frontend; hasilnya tetap melewati validasi tenant/person/kode kartu yang sama. QR diverifikasi menggunakan kombinasi tenant, person, dan kode kartu. Token kartu dari Lembaga lain, kartu tidak aktif, atau data yang tidak cocok ditolak. QR kartu berbeda dari QR transaksi: yang pertama mengidentifikasi membership Muzakki, sedangkan QR transaksi mengidentifikasi rencana pembayaran Pending.
 
 ### Identitas kontak dan batas keunikan
 

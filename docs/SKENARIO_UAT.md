@@ -4,7 +4,7 @@ Semua data pada prototype adalah data demo lokal. Jangan memakai identitas warga
 
 ## Persiapan
 
-1. Jalankan `index.html` melalui server lokal untuk menguji PWA dan kamera. Kamera hanya tersedia pada browser/perangkat yang mendukung izin kamera dan BarcodeDetector.
+1. Jalankan `index.html` melalui server lokal untuk menguji PWA, kamera, dan unggah gambar QR. Kamera memerlukan izin perangkat dan secure context; pembacaan gambar juga memerlukan `BarcodeDetector`.
 2. Pilih **Masuk / Coba Demo**, lalu masuk sesuai role.
 3. Dataset awal adalah **Dataset Masjid An-Nur** (satu lembaga dengan acuan workbook). Untuk mengulang skenario ini, login sebagai **Admin SiZisNur** lalu buka **Pengaturan Prototype → Kembali ke data default An-Nur**. Untuk uji multi-tenant pilih **Dataset Multi-Lembaga**; untuk uji satu lembaga pilih **Dataset Masjid An-Nur**. Ekspor cadangan terlebih dahulu bila perubahan sebelumnya masih diperlukan.
 4. Sebelum skenario transaksi mandiri, login sebagai Admin untuk memeriksa tarif fitrah, fidyah, biaya makan kafarat, nisab maal, harga emas, nisab profesi, dan kadar zakat pada menu Tarif & Konfigurasi Perhitungan. Ubah hanya lembaga uji, lalu kembali login sebagai role yang sedang diuji.
@@ -30,6 +30,7 @@ Semua data pada prototype adalah data demo lokal. Jangan memakai identitas warga
 16. Unduh PNG, cetak atau simpan PDF dari dialog browser, lalu uji layout thermal 80 mm.
 17. Coba membuat transaksi kedua pada lembaga dan periode yang sama. Sistem harus menolak selama transaksi pertama masih aktif.
 18. Hubungkan akun ke lembaga lain, pindah lembaga, lalu pastikan transaksi/QR lembaga pertama tidak dapat diverifikasi pada lembaga kedua.
+19. Pada Portal Publik, unggah gambar QR transaksi untuk memverifikasi status; pastikan hasil identik dengan scan kamera/input manual, dan QR salah atau gambar tanpa QR tetap ditolak.
 19. Buat transaksi pada lembaga kedua dan pastikan akun masih dibatasi satu transaksi aktif untuk lembaga dan periodenya masing-masing.
 
 ## B. Jalur Operator dan verifikasi Amil
@@ -42,7 +43,7 @@ Semua data pada prototype adalah data demo lokal. Jangan memakai identitas warga
 6. Simpan dan pastikan status transaksi `Pending` serta QR/struk tersedia.
 7. Pastikan Operator tidak memiliki tombol verifikasi, penerimaan kas atau akses shift.
 8. Masuk sebagai Amil. Buka shift.
-9. Scan QR Operator atau Muzakki mandiri. Pastikan identitas Muzakki, lembaga, nilai, rincian jenis zakat dan identitas Amil terlihat.
+9. Scan QR Operator atau Muzakki mandiri melalui kamera dan unggah gambar QR. Pastikan kedua jalur menghasilkan pemeriksaan yang sama: identitas Muzakki, lembaga, nilai, rincian jenis zakat dan identitas Amil terlihat.
 10. Coba sahkan tanpa menandai penerimaan fisik atau akad. Sistem harus menolak.
 11. Konfirmasi penerimaan uang/beras dan akad, sahkan transaksi, lalu pastikan bukti setor zakat muncul.
 12. Tutup shift dan pastikan ringkasan jumlah transaksi, uang, dan beras tersimpan.
@@ -80,7 +81,7 @@ Semua data pada prototype adalah data demo lokal. Jangan memakai identitas warga
 5. Pastikan Pengurus tidak dapat mengubah transaksi, setoran, jurnal, data Mustahik atau master lembaga.
 6. Masuk Bendahara, buat Batch 1 dengan sebagian penerima dan tetapkan Relawan.
 7. Buat Batch 2 dari penerima yang tersisa. Penerima tidak boleh dimasukkan ke batch lain bila sudah dialokasikan atau telah disalurkan.
-8. Masuk Relawan pada perangkat mobile. Uji kamera dan input kode manual.
+8. Masuk Relawan pada perangkat mobile. Uji kamera, unggah satu gambar QR PNG/JPG, dan input kode manual. Gambar tanpa QR, gambar lebih dari 10 MB, serta gambar berisi beberapa QR harus ditolak tanpa membuat distribusi.
 9. Pastikan Relawan hanya melihat batch yang ditugaskan kepadanya.
 10. Konfirmasi satu penerima. Pastikan progres batch berubah dan penerima tidak dapat dicatat dua kali.
 
@@ -199,12 +200,12 @@ UAT ini perlu dijalankan bersama perwakilan Admin, Operator, Amil, Bendahara, Re
 2. Buka kartu anggota yang sudah memiliki kartu. Pastikan nama, lembaga penerbit, kode, status, dan QR tampil. Unduh PNG; pastikan QR tercetak di gambar. Gunakan Cetak / Simpan PDF dan pilih Save as PDF; pastikan QR juga tampil.
 3. Pilih record legacy yang belum memiliki kartu (atau buat record uji). Terbitkan kartu dari Data Muzakki. Pastikan satu kartu saja dibuat dan modal simulasi pesan muncul; kanal WhatsApp dan email mengikuti kontak yang tersedia dan pratinjau pesan memuat kartu QR.
 4. Login sebagai Operator. Buka Input transaksi konter. Pastikan selector Muzakki terdaftar dan Input data baru tetap tersedia, sementara search tambahan dapat menemukan orang berdasarkan semua kunci yang didukung.
-5. Tempel token QR kartu tenant aktif dan tekan Cari QR. Pastikan person yang benar dipilih. Uji kamera pada HTTPS bila `BarcodeDetector` tersedia. Masukkan token dari tenant lain; sistem harus menolaknya.
+5. Tempel token QR kartu tenant aktif dan tekan Cari QR. Pastikan person yang benar dipilih. Uji kamera pada HTTPS bila `BarcodeDetector` tersedia, lalu unggah gambar QR PNG/JPG. Gambar tanpa QR dan gambar berisi beberapa QR harus ditolak. Masukkan token dari tenant lain; sistem harus menolaknya.
 6. Daftarkan person baru di konter dengan kontak sintetis. Pastikan pendaftaran menolak nomor HP atau email yang sudah dipakai person lain pada tenant sama. Gunakan kontak unik; simpan transaksi. Pastikan kartu baru dan simulasi pesan disiapkan serta QR transaksi tetap berstatus Pending.
 7. Login sebagai Amil dan ulangi pencarian serta bantuan input konter. Pastikan hak verifikasi tetap hanya di alur Scan QR/shift Amil, bukan pada Operator.
 8. Login sebagai Muzakki mandiri yang belum memilih lembaga. Pastikan akun global belum memiliki kartu. Gabung ke tenant pertama dengan kontak yang belum dipakai; pastikan person, membership, kartu, dan simulasi pesan dibuat. Gabung tenant kedua; pastikan kartu berbeda diterbitkan untuk tenant kedua.
 9. Buka Layanan Mandiri untuk setiap tenant dan periksa kartu yang cocok dengan tenant aktif. Unduh PNG dan PDF. Pastikan QR tenant pertama tidak diterima pada tenant kedua.
-10. Buka Formulir Publik tenant yang sama. Scan/masukkan QR kartu, periksa identitas terisi, lalu lanjutkan. Pastikan OTP tetap diwajibkan dan hanya setelah OTP benar form beralih ke tahap transaksi. Uji OTP salah/kedaluwarsa tetap ditolak.
+10. Buka Formulir Publik tenant yang sama. Scan, unggah gambar, atau masukkan QR kartu, periksa identitas terisi, lalu lanjutkan. Pastikan OTP tetap diwajibkan dan hanya setelah OTP benar form beralih ke tahap transaksi. Uji OTP salah/kedaluwarsa tetap ditolak.
 11. Pada Formulir Publik, daftarkan identitas baru dengan kontak unik. Pastikan setelah OTP sukses person dan kartu dibuat sebelum transaksi, popup simulasi pesan berisi image/QR tampil, dan provider eksternal tidak diklaim terkirim.
 12. Uji kontak duplikat: gunakan HP atau email milik person lain dalam tenant yang sama; simpan/join harus ditolak. Setelah mengganti data fixture menjadi kontak unik, alur lanjut. Gunakan kontak sama pada tenant berbeda; membership dan kartu masing-masing boleh terbentuk.
 13. Jalankan `node tests/muzakki-registration.test.cjs`, `node tests/public-intake.test.cjs`, `node tests/role-guides.test.cjs`, lalu seluruh suite `for f in tests/*.test.cjs; do node "$f"; done`.

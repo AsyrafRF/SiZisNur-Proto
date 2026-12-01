@@ -34,7 +34,7 @@ Amil memulai shift dari tombol **Mulai Shift** pada Penerimaan & Verifikasi; cat
 
 ## Batasan prototype
 
-Panduan menjelaskan kemampuan prototype, bukan menjanjikan layanan produksi. Akun dan data masih berjalan pada lingkungan prototype berbasis browser. Pengiriman email dan WhatsApp, autentikasi produksi, isolasi lembaga server-side, sinkronisasi cloud, serta integrasi resmi BAZNAS tetap memerlukan backend dan konfigurasi tahap rilis. Kamera pemindai memerlukan konteks HTTPS dan izin perangkat.
+Panduan menjelaskan kemampuan prototype, bukan menjanjikan layanan produksi. Akun dan data masih berjalan pada lingkungan prototype berbasis browser. Pengiriman email dan WhatsApp, autentikasi produksi, isolasi lembaga server-side, sinkronisasi cloud, serta integrasi resmi BAZNAS tetap memerlukan backend dan konfigurasi tahap rilis. Kamera pemindai memerlukan konteks HTTPS dan izin perangkat. Seluruh titik scan QR yang mendukung kamera juga menyediakan unggah gambar PNG/JPG/WebP/AVIF; file diproses lokal di browser dan hasil decode tetap masuk ke validasi bisnis yang sama. Pembacaan gambar memerlukan dukungan `BarcodeDetector`; input manual tetap tersedia.
 
 ## Pengujian
 
@@ -54,7 +54,7 @@ Panduan in-app pada menu **Panduan Penggunaan** diperbarui untuk empat role yang
 
 - **Admin:** modul Data Muzakki · Kartu Digital menjelaskan pencarian seluruh identitas pada tenant aktif, pembukaan/penerbitan kartu untuk record legacy, serta opsi PNG/PDF dan simulasi pesan.
 - **Muzakki:** modul Layanan Mandiri · Kartu Muzakki menjelaskan prasyarat membership, kartu terpisah per lembaga, PNG/PDF, dan scan QR publik yang tetap melewati OTP.
-- **Operator:** modul Input Konter menjelaskan pencarian berdasarkan nama/HP/email/ID/kode, kamera/token QR, pemilihan person terdaftar atau input data baru, keunikan kontak, serta simulasi delivery kartu.
+- **Operator:** modul Input Konter menjelaskan pencarian berdasarkan nama/HP/email/ID/kode, kamera/unggah gambar/token QR, pemilihan person terdaftar atau input data baru, keunikan kontak, serta simulasi delivery kartu.
 - **Amil:** modul Bantuan Input Konter memuat cakupan pencarian dan scan yang sama, penerbitan kartu baru, perbedaan QR kartu dan QR transaksi, serta larangan mengesahkan transaksi sebagai Operator.
 
 Tes `node tests/role-guides.test.cjs` memeriksa seluruh panduan tujuh role, langkah, ilustrasi dan tautan navigasi internal. Detail teknis dan batas prototype dijelaskan di `docs/INPUT_TRANSAKSI_TERPADU.md`.

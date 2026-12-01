@@ -197,7 +197,7 @@
       ? window.__SIZISNUR_DOMICILE_FIELDS(domicilePerson, tenantId)
       : '<div class="alert warn">Master wilayah lembaga belum tersedia. Hubungi Admin lembaga.</div>'
     return `<section class="card pi-form-card"><div class="pi-step-label">LANGKAH 1 DARI 3 · IDENTITAS</div><h2>Isi data diri Anda</h2><p>Anda tidak perlu mendaftar akun atau login SiZisNur. Gunakan kontak aktif untuk menerima kode verifikasi simulasi.</p><form data-public-intake-form="identity" data-tenant-id="${esc(tenantId)}">
-      <div class="pi-card-scan"><b>Sudah memiliki Kartu Muzakki lembaga ini?</b><p>Scan QR pada kartu atau tempel token QR untuk mengisi identitas lebih cepat. Verifikasi OTP tetap wajib setelah pemindaian.</p><div class="scan-inline"><input id="pi-card-token" name="cardToken" type="text" autocomplete="off" placeholder="Tempel token QR kartu Muzakki (opsional)"><button type="button" class="btn" data-public-intake-action="lookup-card">Gunakan QR</button><button type="button" class="btn" data-public-intake-action="scan-card">Kamera</button></div><video id="pi-card-camera" class="pi-card-camera" playsinline muted hidden></video>${session.scannedCardPersonId ? '<small class="tag ok">Kartu dikenali. Lanjutkan verifikasi OTP untuk memastikan kontak pemilik kartu.</small>' : ''}</div>
+      <div class="pi-card-scan"><b>Sudah memiliki Kartu Muzakki lembaga ini?</b><p>Scan QR pada kartu atau tempel token QR untuk mengisi identitas lebih cepat. Verifikasi OTP tetap wajib setelah pemindaian.</p><div class="scan-inline"><input id="pi-card-token" name="cardToken" type="text" autocomplete="off" placeholder="Tempel token QR kartu Muzakki (opsional)"><button type="button" class="btn" data-public-intake-action="lookup-card">Gunakan QR</button><button type="button" class="btn" data-public-intake-action="scan-card">Kamera</button><button type="button" class="btn" data-qr-image-trigger="pi-card-qr-image">Unggah gambar QR</button><input id="pi-card-qr-image" class="qr-image-input" type="file" accept="image/png,image/jpeg,image/webp,image/avif" data-qr-image-scan="public-card" hidden></div><video id="pi-card-camera" class="pi-card-camera" playsinline muted hidden></video>${session.scannedCardPersonId ? '<small class="tag ok">Kartu dikenali. Lanjutkan verifikasi OTP untuk memastikan kontak pemilik kartu.</small>' : ''}</div>
       <div class="grid-form"><div class="field"><label for="pi-name">Nama lengkap *</label><input id="pi-name" name="name" required autocomplete="name" value="${esc(identityDraft?.name || '')}"></div><div class="field"><label for="pi-phone">Nomor WhatsApp / HP *</label><input id="pi-phone" name="phone" type="tel" required autocomplete="tel" placeholder="08xxxxxxxxxx" value="${esc(identityDraft?.phone || '')}"></div><div class="field"><label for="pi-email">Email (opsional)</label><input id="pi-email" name="email" type="email" autocomplete="email" placeholder="nama@email.com" value="${esc(identityDraft?.email || '')}"></div><div class="full" data-domicile-fields>${domicileFields}</div><div class="field full"><label for="pi-address">Alamat lengkap *</label><textarea id="pi-address" name="address" rows="3" required>${esc(identityDraft?.address || '')}</textarea></div><div class="field"><label for="pi-otp-channel">Kirim OTP simulasi ke *</label><select id="pi-otp-channel" name="otpChannel"><option value="whatsapp" ${identityDraft?.otpChannel !== 'email' ? 'selected' : ''}>Nomor WhatsApp</option><option value="email" ${identityDraft?.otpChannel === 'email' ? 'selected' : ''}>Email (isi email terlebih dahulu)</option></select></div></div>
       <div class="alert light">Jika memilih warga daerah, pilih RW dan RT sesuai Master Wilayah yang diatur Admin lembaga. Warga dari luar daerah tidak perlu memilih RW/RT lembaga. Sistem akan memeriksa transaksi pada lembaga dan periode ini setelah kode diverifikasi.</div>
       <label class="check pi-consent"><input type="checkbox" name="consent" value="yes" required> Saya memahami bahwa ini formulir evaluasi simulasi, data disimpan lokal pada browser, dan saya tidak boleh memasukkan data pribadi atau pembayaran nyata.</label>
@@ -660,6 +660,26 @@
       else publicAction(button)
     } catch (error) { A.toast(error.message || String(error), 'error') }
   }
+  async function onChange(event) {
+    const fileInput = event.target
+    if (fileInput?.dataset?.qrImageScan !== 'public-card' || !fileInput.files?.[0]) return
+    try {
+      stopPublicCardCamera()
+      const ctx = currentPublicContext()
+      if (!ctx.link) throw new Error(ctx.error || 'Tautan formulir tidak tersedia.')
+      const session = sessionFor(ctx.token)
+      const token = await window.SiZisNurQRImage.decode(fileInput.files[0])
+      const tokenInput = $('pi-card-token')
+      if (tokenInput) tokenInput.value = token
+      // Keep the existing tenant-bound card lookup and mandatory OTP flow.
+      applyPublicCardToken(token, ctx, session)
+    } catch (error) {
+      A.toast(error.message || 'Gambar QR kartu tidak dapat dibaca.', 'error')
+    } finally {
+      fileInput.value = ''
+    }
+  }
+
   function onSubmit(event) {
     const form = event.target.closest?.('[data-public-intake-form]')
     if (!form) return
@@ -691,6 +711,7 @@
     get DEMO_NOTICE() { return DEMO_NOTICE },
   }
   document.addEventListener('click', onClick)
+  document.addEventListener('change', onChange)
   document.addEventListener('submit', onSubmit)
 
   const previousRender = A.render

@@ -1,5 +1,13 @@
 # Changelog SiZisNur Prototype
 
+## Opsi unggah gambar untuk seluruh alur scan QR — 1 Desember 2026
+
+- Menambahkan pembaca gambar QR bersama di `js/qr-image.js`; PNG/JPG/WebP/AVIF diproses lokal dengan batas 10 MB, 8192 px per sisi, 24 megapiksel, satu QR per gambar, dan panjang payload maksimal 2048 karakter.
+- Menambahkan opsi **Unggah gambar QR** pada Portal Publik/verifikasi struk, Formulir Publik/kartu Muzakki, Input Konter/kartu Muzakki, Scan QR transaksi Amil, dan scan penerima Relawan.
+- Nilai hasil decode selalu diteruskan ke fungsi validasi domain yang sudah ada. Pemeriksaan tenant, transaksi, status Pending/kedaluwarsa, pemilik kartu, OTP publik, batch penugasan, dan pencegahan distribusi ganda tetap menjadi otoritas alur prototype.
+- File gambar tidak dikirim ke backend atau disimpan. `service-worker.js` memasukkan helper ke shell cache dan menaikkan versi cache agar modul baru tersedia saat offline.
+- Tidak mengubah state machine, kalkulator, transaksi, shift, setoran, jurnal, alokasi, distribusi, role, maupun skema data. Keterbatasan: pembacaan gambar membutuhkan dukungan `BarcodeDetector`; input manual tetap disediakan untuk browser yang belum mendukungnya.
+
 ## Penguatan visual halaman Informasi SiZisNur — 1 Desember 2026
 
 - Menambahkan banner SiZisNur pada hero halaman **Tentang platform & hubungi kami** menggunakan asset `assets/sizisnur-banner.avif`.

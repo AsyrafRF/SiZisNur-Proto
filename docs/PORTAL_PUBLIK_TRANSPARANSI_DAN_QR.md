@@ -33,7 +33,9 @@ Hasil tidak pernah mengungkap identitas pembayar atau nilai transaksi individual
 
 ## Kamera
 
-Pemindaian kamera menggunakan `getUserMedia` dan `BarcodeDetector` bawaan browser. Kamera memerlukan izin pengguna serta HTTPS atau localhost. Dukungan `BarcodeDetector` belum merata pada semua browser/perangkat; bila tidak tersedia, tombol kamera menampilkan penjelasan dan input token manual tetap dapat digunakan. Stream dihentikan setelah QR terbaca, tombol stop ditekan, atau halaman ditinggalkan.
+Pemindaian tersedia melalui kamera, unggah gambar, atau input token manual. Kamera menggunakan `getUserMedia` dan `BarcodeDetector` bawaan browser, sehingga memerlukan izin pengguna serta HTTPS atau localhost. Opsi **Unggah gambar QR** menerima PNG, JPG/JPEG, WebP, atau AVIF maksimal 10 MB; validasi frontend membatasi resolusi hingga 8192 px per sisi dan 24 megapiksel, menolak gambar tanpa QR atau dengan lebih dari satu QR, dan membatasi isi QR hingga 2048 karakter. Pembacaan gambar dilakukan lokal di browser menggunakan `BarcodeDetector`; file tidak dikirim ke backend dan tidak disimpan.
+
+Dukungan `BarcodeDetector` belum merata pada semua browser/perangkat. Jika API tidak tersedia, pemindaian gambar dan kamera tidak dapat dijalankan pada browser tersebut; input token manual tetap tersedia. File gambar hanya merupakan masukan pemindai, bukan bukti keabsahan: token tetap melewati pemeriksaan empat bagian (lembaga, transaksi, nomor seri, dan status) yang sama dengan input manual. Stream kamera dihentikan setelah QR terbaca, tombol stop ditekan, atau halaman ditinggalkan.
 
 ## Batas produksi
 

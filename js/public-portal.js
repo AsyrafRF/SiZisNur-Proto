@@ -132,9 +132,9 @@
 
   function verificationPanel() {
     return `<div class="public-verify-layout"><div class="public-camera-panel">
-        <div class="public-camera-actions"><button type="button" class="btn primary" data-public-action="camera-start"> <span aria-hidden="true">▣</span> Scan QR dengan kamera</button><button type="button" class="btn" data-public-action="camera-stop" hidden>Hentikan kamera</button></div>
+        <div class="public-camera-actions"><button type="button" class="btn primary" data-public-action="camera-start"> <span aria-hidden="true">▣</span> Scan QR dengan kamera</button><button type="button" class="btn" data-qr-image-trigger="public-qr-image">Unggah gambar QR</button><button type="button" class="btn" data-public-action="camera-stop" hidden>Hentikan kamera</button><input id="public-qr-image" class="qr-image-input" type="file" accept="image/png,image/jpeg,image/webp,image/avif" data-qr-image-scan="public-portal" hidden></div>
         <video id="public-camera" class="camera-preview public-camera-preview" playsinline muted hidden aria-label="Pratinjau kamera pemindai QR"></video>
-        <p id="public-camera-status" class="caption" aria-live="polite">Kamera memerlukan izin perangkat dan koneksi HTTPS atau localhost. Jika browser tidak mendukung pemindai QR, masukkan token secara manual.</p>
+        <p id="public-camera-status" class="caption" aria-live="polite">Scan memakai kamera atau unggah gambar PNG/JPG/WebP/AVIF maksimal 10 MB. Token manual tetap tersedia bila diperlukan.</p>
       </div><div class="public-manual-panel"><form data-form="verify-public" class="public-verify-form"><div class="field"><label for="public-scan-token">Nomor seri / ID transaksi / token QR</label><input id="public-scan-token" name="token" type="text" placeholder="Contoh: SIZISNUR|ID_LEMBAGA|ID_TRANSAKSI|NOMOR_SERI" autocomplete="off" required value="${esc(state.filters.verify || '')}"></div><button class="btn primary" type="submit">Verifikasi struk</button></form></div></div>
       <div id="verify-result" class="public-verify-result" aria-live="polite"></div>`
   }
@@ -311,6 +311,29 @@
     } catch (error) { A.toast(error.message || String(error), 'error') }
   }
 
+  async function onPublicChange(event) {
+    const fileInput = event.target
+    if (fileInput?.dataset?.qrImageScan !== 'public-portal' || !fileInput.files?.[0]) return
+    const status = $('public-camera-status')
+    try {
+      stopCamera()
+      if (status) status.textContent = 'Memeriksa file dan membaca QR dari gambar secara lokal…'
+      const value = await window.SiZisNurQRImage.decode(fileInput.files[0])
+      const tokenInput = $('public-scan-token')
+      const output = $('verify-result')
+      if (!tokenInput || !output) throw new Error('Form verifikasi tidak tersedia. Muat ulang Portal Publik.')
+      tokenInput.value = value
+      output.innerHTML = verifyPublicToken(value)
+      state.filters.verify = value
+      if (status) status.textContent = 'QR dari gambar terbaca. Hasil verifikasi ditampilkan di bawah.'
+    } catch (error) {
+      if (status) status.textContent = error.message || 'Gambar QR tidak dapat dibaca.'
+      A.toast(error.message || 'Gambar QR tidak dapat dibaca.', 'error')
+    } finally {
+      fileInput.value = ''
+    }
+  }
+
   function onPublicInput(event) {
     const input = event.target
     if (input?.id !== 'public-tenant-search') return
@@ -330,6 +353,7 @@
   A.set('verifiedResult', verifyPublicToken)
   document.addEventListener('click', onPublicClick)
   document.addEventListener('input', onPublicInput)
+  document.addEventListener('change', onPublicChange)
   window.addEventListener('pagehide', stopCamera)
   window.__SIZISNUR_PUBLIC_PORTAL = {
     publicTenants,

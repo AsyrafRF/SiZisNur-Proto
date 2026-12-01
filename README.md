@@ -243,6 +243,7 @@ js/site-contact.js
 js/public-portal.js
 js/public-intake.js
 js/qrcode.js
+js/qr-image.js
 assets/
 docs/
   ADMIN_SIZISNUR_ROOT.md
@@ -272,8 +273,8 @@ README.md
 - Buka **Portal Publik** dari landing page atau layar masuk; login lembaga tidak diperlukan.
 - Direktori menampilkan lembaga dengan status `aktif` dan opsi tampil publik diaktifkan. Admin SiZisNur dapat mengatur visibilitas melalui **Lembaga Terdaftar → Detail → Tampilkan lembaga pada Portal Publik**.
 - Setiap lembaga menampilkan angka agregat penghimpunan dan penyaluran. Nama Muzakki/Mustahik, kontak, alamat rumah, identitas petugas, dan nominal transaksi individual tidak ditampilkan.
-- Untuk memeriksa struk fisik, tekan **Scan QR dengan kamera** dan izinkan akses kamera. Hasil valid berarti pembayaran telah disahkan Amil; hasil Pending masih belum tervalidasi. Token/nomor seri juga dapat dimasukkan secara manual.
-- Kamera memerlukan HTTPS atau localhost dan dukungan `BarcodeDetector`. Browser yang belum mendukung API pemindai harus memakai input manual.
+- Untuk memeriksa struk fisik, gunakan **Scan QR dengan kamera**, **Unggah gambar QR**, atau masukkan nomor seri/token secara manual. Hasil valid berarti pembayaran telah disahkan Amil; hasil Pending masih belum tervalidasi.
+- Unggah gambar mendukung PNG/JPG/WebP/AVIF maksimal 10 MB dan diproses lokal di browser. Pembacaan kamera maupun gambar memerlukan dukungan `BarcodeDetector`; pada browser yang belum mendukung API ini, gunakan input manual.
 - Untuk penjelasan aturan status, privasi, dan batasan produksi, baca `docs/PORTAL_PUBLIK_TRANSPARANSI_DAN_QR.md`.
 
 ## 16. Struk thermal 80 mm
@@ -291,7 +292,7 @@ README.md
 | Arsitektur      | Script modular berbasis IIFE dan global bridge  |
 | Penyimpanan     | `localStorage`                                  |
 | Autentikasi     | Simulasi browser-side, PBKDF2                   |
-| QR Code         | Library JavaScript lokal                        |
+| QR Code         | Generator JavaScript lokal; pembaca gambar memakai `BarcodeDetector` browser dan file diproses lokal |
 | PWA             | Manifest dan Service Worker                     |
 | Sinkronisasi    | Struktur antrean lokal dan kontrak API opsional |
 | PDF             | Browser print dialog                            |
@@ -310,7 +311,7 @@ Model data ini merupakan referensi yang cukup baik untuk merancang schema databa
 
 Data akun Muzakki tetap bersifat global. Kartu Muzakki baru dibuat ketika identitas terdaftar sebagai anggota pada suatu Lembaga: melalui input konter (termasuk pendaftaran orang baru), Formulir Publik setelah OTP berhasil, atau ketika akun mandiri bergabung ke Lembaga. Akun yang bergabung ke beberapa Lembaga memiliki membership, person, kode kartu, dan QR yang berbeda untuk masing-masing Lembaga. Pendaftaran akun global saja tidak menerbitkan kartu.
 
-Pada **Input transaksi konter**, daftar Muzakki terdaftar tetap tersedia dan dilengkapi pencarian nama, nomor HP, email, ID person/Muzakki, serta kode kartu. QR kartu dapat dipindai melalui kamera atau token dimasukkan manual. QR hanya diterima pada Lembaga penerbit. Formulir publik juga menyediakan pemindaian QR kartu, tetapi OTP kontak tetap wajib; scan kartu tidak menjadi bypass verifikasi.
+Pada **Input transaksi konter**, daftar Muzakki terdaftar tetap tersedia dan dilengkapi pencarian nama, nomor HP, email, ID person/Muzakki, serta kode kartu. QR kartu dapat dipindai melalui kamera, gambar yang diunggah, atau token manual. QR hanya diterima pada Lembaga penerbit. Formulir publik juga menyediakan pemindaian QR kartu melalui kamera/gambar, tetapi OTP kontak tetap wajib; scan kartu tidak menjadi bypass verifikasi.
 
 Admin Lembaga dapat membuka kartu dari halaman Data Muzakki, sedangkan akun Muzakki dapat melihat kartu membership lembaga aktif dari Layanan Mandiri. Kartu dapat diunduh sebagai PNG atau dicetak/disimpan ke PDF dari dialog cetak browser. Pendaftaran baru menyiapkan simulasi pesan WhatsApp dan/atau email yang menampilkan kartu QR. Prototype tidak mengirim pesan atau lampiran ke provider eksternal; seluruh simulasi dan data kartu masih berada di browser.
 
