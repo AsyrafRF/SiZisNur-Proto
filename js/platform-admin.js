@@ -624,23 +624,6 @@
     } catch (error) { A.toast(error.message || String(error), 'error') }
   }
 
-  // A closed registration switch is enforced when a public tenant application is submitted.
-  document.addEventListener('click', (event) => {
-    const trigger = event.target.closest('[data-action="lembaga-apply"]')
-    if (trigger && rootSetting().publicRegistrationOpen === false) {
-      event.preventDefault()
-      event.stopImmediatePropagation()
-      A.toast('Pendaftaran lembaga sedang ditutup oleh Admin SiZisNur.', 'error')
-    }
-  }, true)
-  document.addEventListener('submit', (event) => {
-    const form = event.target.closest('form[data-form="lembaga-application"]')
-    if (form && rootSetting().publicRegistrationOpen === false) {
-      event.preventDefault()
-      event.stopImmediatePropagation()
-      A.toast('Pendaftaran lembaga sedang ditutup oleh Admin SiZisNur.', 'error')
-    }
-  }, true)
   document.addEventListener('click', onRootClick)
   document.addEventListener('submit', onRootSubmit)
 

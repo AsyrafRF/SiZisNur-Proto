@@ -86,19 +86,29 @@ async function completeOtpFlow() {
   assert.ok(html.includes('Login sebagai Panitia'))
   assert.ok(html.includes('Akses Demo Langsung'))
   assert.ok(!html.includes('data-auth-demo='), 'quick demo account tiles must not appear in the normal login choice screen')
+  bridge.state.authView = 'demo'
+  bridge.render()
+  assert.ok(elements.app.innerHTML.includes('Admin SiZisNur'), 'the separate demo access screen still includes the root platform account')
+  assert.ok(elements.app.innerHTML.includes('Konsol platform'), 'root demo access is clearly distinguished from tenant accounts')
+  bridge.state.authView = 'choose'
   bridge.state.page = 'landing'
   bridge.render()
   assert.ok(!elements.app.innerHTML.includes('data-action=\"tenant-apply\"'), 'landing page does not expose a direct institution registration form')
   assert.ok(elements.app.innerHTML.includes('Login / ajukan lembaga melalui jalur Panitia'))
+  assert.ok(elements.app.innerHTML.includes('Satu platform untuk banyak lembaga'))
+  assert.ok(!elements.app.innerHTML.includes('Dari An-Nur VPA, untuk kebutuhan yang lebih luas'))
   bridge.state.page = 'login'
   bridge.state.authView = 'choose'
   bridge.render()
-  const anonymousTenantApply = {
-    target: { closest(selector) { return selector.includes('tenant-apply') ? { dataset: { action: 'tenant-apply' } } : null } },
-    preventDefault() {}, stopImmediatePropagation() {},
+  bridge.state.authView = 'login-panitia'
+  bridge.render()
+  assert.ok(elements.app.innerHTML.includes('data-auth-view="register-institution"'), 'institution registration is entered from the Panitia login flow')
+  const institutionEntry = {
+    target: { closest(selector) { return selector.includes('data-auth-view') ? { dataset: { authView: 'register-institution' } } : null } },
+    preventDefault() {},
   }
-  listeners.click[listeners.click.length - 2](anonymousTenantApply)
-  assert.equal(bridge.state.authView, 'login-panitia', 'public institution application entry routes through Panitia login before register')
+  listeners.click[listeners.click.length - 1](institutionEntry)
+  assert.equal(bridge.state.authView, 'register-institution', 'institution application opens from the dedicated Panitia registration link')
 
   bridge.state.authView = 'login-muzakki'
   bridge.render()

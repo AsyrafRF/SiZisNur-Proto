@@ -834,38 +834,9 @@
     A.render()
     A.toast(`Lembaga ${tenant.name} dan akun Admin awal berhasil dibuat.`)
   }
-  async function legacyTenantReview(form, data) {
-    const application = db.applications.find((item) => item.id === form.dataset.id && item.status === 'menunggu')
-    if (!application) throw new Error('Pengajuan tidak ditemukan atau sudah ditinjau.')
-    if (data.decision === 'ditolak') {
-      if (!String(data.note || '').trim()) throw new Error('Penolakan membutuhkan alasan.')
-      application.status = 'ditolak'; application.note = data.note.trim(); application.reviewedAt = A.now()
-      A.persist(); state.modal = null; A.render(); A.toast('Pengajuan lembaga ditolak.')
-      return
-    }
-    const platform = window.__SIZISNUR_PLATFORM_ADMIN
-    if (!platform?.rootUser?.()) throw new Error('Hanya Admin SiZisNur yang dapat mengaktifkan pengajuan lembaga.')
-    const adminName = application.contact || 'Admin Lembaga'
-    const adminEmail = fmtEmail(application.email)
-    const password = temporaryPassword()
-    const credential = await hashPassword(password)
-    const tenant = platform.makeTenant({ name: application.name, email: application.email, phone: application.phone || '', address: application.address, adminName, adminEmail, adminPhone: application.phone || '', status: db.platformSettings?.defaultTenantStatus || 'aktif' })
-    const admin = db.users.find((item) => item.tenantId === tenant.id && fmtEmail(item.email) === adminEmail)
-    admin.passwordAuth = credential
-    admin.mustChangePassword = true
-    application.tenantId = tenant.id; application.status = 'disetujui'; application.reviewedAt = A.now(); application.note = String(data.note || 'Disetujui melalui simulasi platform.')
-    A.persist(); state.modal = null; A.render(); showInitialAdminCredentials(application.name, adminEmail, password)
-  }
-
   document.addEventListener('click', (event) => {
     const go = event.target.closest('[data-action="go-login"], [data-action="back-login"]')
     if (go && !A.user()) state.authView = 'choose'
-    const institution = event.target.closest('[data-action="tenant-apply"]')
-    if (institution && !A.user()) {
-      event.preventDefault()
-      event.stopImmediatePropagation()
-      switchView('login-panitia')
-    }
   }, true)
   document.addEventListener('click', (event) => {
     const view = event.target.closest('[data-auth-view]')
@@ -911,7 +882,7 @@
     if (close) { A.saveModalDrafts?.(); state.modal = null; A.render(); return }
   })
   document.addEventListener('submit', async (event) => {
-    const form = event.target.closest('form[data-auth-form], form[data-form="user"], form[data-root-form="application-review"], form[data-root-form="tenant-create"], form[data-form="tenant-application"], form[data-form="tenant-review"]')
+    const form = event.target.closest('form[data-auth-form], form[data-form="user"], form[data-root-form="application-review"], form[data-root-form="tenant-create"]')
     if (!form) return
     event.preventDefault()
     event.stopImmediatePropagation()
@@ -947,8 +918,6 @@
       else if (form.dataset.form === 'user') await savePanitiaAccount(form, data)
       else if (form.dataset.rootForm === 'application-review') await reviewInstitutionApplication(form, data)
       else if (form.dataset.rootForm === 'tenant-create') await createTenantFromRootForm(form, data)
-      else if (form.dataset.form === 'tenant-application') await submitInstitutionApplication({ ...data, terms: form.elements.terms?.checked ? 'yes' : '' })
-      else if (form.dataset.form === 'tenant-review') await legacyTenantReview(form, data)
       A.clearModalDraft?.(form)
     } catch (error) {
       A.toast(error.message || String(error), 'error')
