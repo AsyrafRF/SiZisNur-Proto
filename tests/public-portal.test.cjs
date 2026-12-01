@@ -45,7 +45,7 @@ assert.ok(publicPortal, 'public portal module should register')
 A.state.page = 'public'
 A.render()
 assert.ok(elements.app.innerHTML.includes('Portal Publik SiZisNur'))
-assert.ok(elements.app.innerHTML.includes('Masjid An-Nur Villa Pesona Asri'))
+assert.ok(elements.app.innerHTML.includes('Masjid An-Nur Villa Pesona Asri &amp; Marbella 2'))
 assert.ok(elements.app.innerHTML.includes('Masjid Al-Hikmah'))
 assert.ok(elements.app.innerHTML.includes('Verifikasi struk publik'))
 assert.ok(elements.app.innerHTML.includes('public-camera'), 'public camera scanner should be available')
@@ -79,7 +79,7 @@ assert.equal(annurAggregate.distributed.money, baselineAnnur.distributed.money +
 const token = 'SIZISNUR|TN-ANNUR|TR-PUBLIC-001|AM-001-PUBLIC'
 const verified = publicPortal.verifyPublicToken(token)
 assert.match(verified, /STRUK VALID/)
-assert.match(verified, /Masjid An-Nur Villa Pesona Asri/)
+assert.match(verified, /Masjid An-Nur Villa Pesona Asri &amp; Marbella 2/)
 assert.match(verified, /AM-001-PUBLIC/)
 assert.doesNotMatch(verified, /PRIVATE-PERSON-001/)
 assert.doesNotMatch(verified, /100\.000/)
