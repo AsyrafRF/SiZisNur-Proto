@@ -2642,22 +2642,175 @@
       ${A.textarea('URL foto lembaga (satu foto per baris)', 'galleryUrls', galleryUrls)}
     </div><p class="caption">Format galeri: tempel URL gambar HTTPS pada setiap baris. Keterangan opsional dapat ditulis setelah tanda |, misalnya https://contoh.id/foto-masjid.jpg | Tampak depan. Gunakan foto yang memang dimiliki atau diizinkan oleh lembaga.</p><div class="alert light">Koordinat hanya diperlukan untuk membuat tautan peta luar menuju titik tertentu. Peta ilustrasi di bawah tetap tampil sebagai simulasi jika koordinat belum diisi. ID unik tidak berubah saat nama lembaga diedit.</div>${formButton('Simpan profil, lokasi & galeri')}</form></section><section class="card"><h3>Pratinjau informasi publik</h3><div class="mini-list"><div class="mini-item"><span>ID lembaga</span><b class="mono">${esc(t.publicCode || t.id)}</b></div><div class="mini-item"><span>Daerah</span><b>${esc(area?.name || 'Belum ditetapkan')}</b></div><div class="mini-item"><span>Jumlah RW</span><b>${rwsFor(t.id, area?.id).length}</b></div><div class="mini-item"><span>Jumlah RT</span><b>${db.rts.filter((x) => x.tenantId === t.id && x.active !== false).length}</b></div></div>${tenantMapMarkup(t)}${tenantGalleryMarkup(t)}<div class="alert light">Informasi ini akan ditampilkan pada pilihan lembaga di akun Muzakki. Periksa kembali nama, ID unik dan alamat agar Muzakki dapat membedakan lembaga yang namanya mirip.</div><div class="alert warn">Prototype masih menyimpan data di browser. Otorisasi pengelolaan galeri dan profil harus ditegakkan kembali pada API/server sebelum produksi.</div></section></div>${territoryTreeHtml(t.id, true)}${territoryRecapHtml()}`
   }
-  function muzakkiPageV5() {
-    // Gabungkan kartu yang sudah ada dan membership lama yang belum memiliki record kartu.
-    // Ini membuat Admin tetap dapat menerbitkan kartu untuk anggota lembaga yang legacy.
-    const tenantId = currentTenantId()
+  // Directory filters are presentation-only. They read tenant-scoped identities and
+  // master territory references without mutating survey, eligibility, or transaction data.
+  function directoryFilterState(name, tenantId = currentTenantId()) {
+    state.filters ||= {}
+    const key = `${name}:${tenantId}`
+    if (!state.filters[key]) {
+      state.filters[key] = {
+        domicile: 'all', rwId: '', rtId: '', search: '',
+        asnaf: 'all', verification: 'all',
+      }
+    }
+    return state.filters[key]
+  }
+  function resetDirectoryFilterState(name, tenantId = currentTenantId()) {
+    state.filters ||= {}
+    state.filters[`${name}:${tenantId}`] = {
+      domicile: 'all', rwId: '', rtId: '', search: '',
+      asnaf: 'all', verification: 'all',
+    }
+  }
+  function directoryDomicileFilterMarkup(prefix, filters, tenantId = currentTenantId()) {
+    const area = areaFor(tenantId)
+    const rws = rwsFor(tenantId, area?.id)
+    const domicileOptions = [
+      ['all', 'Semua domisili'],
+      ['warga_daerah', `Warga ${area?.name || 'daerah lembaga'}`],
+      ['non_daerah', `Non-${area?.name || 'daerah'}`],
+    ]
+    if (!['all', 'warga_daerah', 'non_daerah'].includes(filters.domicile)) filters.domicile = 'all'
+    const rwIds = new Set(rws.map((rw) => rw.id))
+    if (!rwIds.has(filters.rwId) || filters.domicile === 'non_daerah') filters.rwId = ''
+    const selectedRw = filters.rwId
+    const rtRows = selectedRw
+      ? rtsFor(tenantId, selectedRw).map((rt) => ({ ...rt, rwName: rws.find((rw) => rw.id === selectedRw)?.name || '' }))
+      : rws.flatMap((rw) => rtsFor(tenantId, rw.id).map((rt) => ({ ...rt, rwName: rw.name })))
+    if (!rtRows.some((rt) => rt.id === filters.rtId) || filters.domicile === 'non_daerah') filters.rtId = ''
+    const disabled = filters.domicile === 'non_daerah' ? 'disabled' : ''
+    const rwOptions = [['', 'Semua RW'], ...rws.map((rw) => [rw.id, rw.name])]
+    const rtOptions = [['', 'Semua RT'], ...rtRows.map((rt) => [rt.id, `${rt.rwName} · ${rt.name}`])]
+    return `<div class="grid-form cols3 directory-filter-grid">
+      ${A.sel('Domisili', `${prefix}-domicile-filter`, domicileOptions, filters.domicile)}
+      ${A.sel('RW', `${prefix}-rw-filter`, rwOptions, filters.rwId, disabled)}
+      ${A.sel('RT', `${prefix}-rt-filter`, rtOptions, filters.rtId, disabled)}
+    </div>`
+  }
+  function personMatchesDirectoryFilters(person, filters, tenantId = currentTenantId()) {
+    const domicile = domicileParts(person, tenantId)
+    if (filters.domicile === 'warga_daerah' && domicile.status !== 'warga_daerah') return false
+    if (filters.domicile === 'non_daerah' && domicile.status !== 'non_daerah') return false
+    if (filters.rwId && domicile.rw?.id !== filters.rwId) return false
+    if (filters.rtId && domicile.rt?.id !== filters.rtId) return false
+    return true
+  }
+  function muzakkiDirectoryItems(tenantId = currentTenantId()) {
     const personIds = new Set([
-      ...A.scoped('muzakki').map((item) => item.personId),
+      ...db.muzakki.filter((item) => item.tenantId === tenantId).map((item) => item.personId),
       ...db.muzakkiMemberships.filter((item) => item.tenantId === tenantId).map((item) => item.personId),
     ].filter(Boolean))
-    const list = [...personIds].map((personId) => ({
+    return [...personIds].map((personId) => ({
       card: cardRecordForPerson(tenantId, personId),
       p: db.persons.find((person) => person.id === personId && person.tenantId === tenantId),
     })).filter((item) => item.p)
+  }
+  function filteredMuzakkiDirectoryItems(tenantId = currentTenantId()) {
+    const filters = directoryFilterState('muzakkiList', tenantId)
+    const term = normalize(filters.search)
+    return muzakkiDirectoryItems(tenantId).filter(({ p, card }) => {
+      if (!personMatchesDirectoryFilters(p, filters, tenantId)) return false
+      if (!term) return true
+      const domicile = domicileParts(p, tenantId)
+      const haystack = [
+        p.name, p.phone, p.email, p.address, p.id, card?.cardCode, card?.id,
+        domicile.status === 'warga_daerah' ? 'warga daerah' : 'non-daerah',
+        domicile.area?.name, domicile.rw?.name, domicile.rt?.name,
+      ].filter(Boolean).join(' ').toLowerCase()
+      return haystack.includes(term)
+    })
+  }
+  function muzakkiDirectoryTableMarkup(tenantId = currentTenantId()) {
+    const items = filteredMuzakkiDirectoryItems(tenantId)
+    const total = muzakkiDirectoryItems(tenantId).length
+    return `<p class="caption">Menampilkan ${items.length.toLocaleString('id-ID')} dari ${total.toLocaleString('id-ID')} Muzakki pada Lembaga aktif.</p>${A.table(
+      ['Nama / kontak', 'Status domisili · Daerah / RW / RT', 'Alamat', 'Kode', 'Kartu / riwayat'],
+      items.map((x) => [
+        `<b>${esc(x.p.name)}</b><div class="tiny">${esc([x.p.phone, x.p.email].filter(Boolean).join(' · '))}</div>`,
+        `${esc(domicileParts(x.p, tenantId).status === 'warga_daerah' ? 'Warga daerah' : 'Non-daerah')}<div class="tiny">${esc(domicileLabel(x.p, tenantId))}</div>`,
+        esc(x.p.address || ''),
+        `<span class="mono">${esc(x.card?.cardCode || 'Belum ada kartu')}</span><div class="tiny">ID ${esc(x.p.id)}</div>`,
+        `<div class="actions"><button type="button" class="btn sm" data-v5-action="muzakki-card-view" data-id="${esc(x.p.id)}">Kartu QR</button><button type="button" class="btn sm" data-v5-action="muzakki-history" data-id="${esc(x.p.id)}">Riwayat</button></div>`,
+      ]),
+      'Tidak ada Muzakki yang sesuai dengan filter.',
+    )}`
+  }
+  function renderMuzakkiDirectoryTable() {
+    const target = $('muzakki-table')
+    if (target) target.innerHTML = muzakkiDirectoryTableMarkup(currentTenantId())
+  }
+  const MUSTAHIK_ASNAF_FILTER_OPTIONS = [
+    ['FAKIR', 'FAKIR'], ['MISKIN', 'MISKIN'], ['MUALAF', 'MUALAF'],
+    ['IBNU SABIL', 'IBNU SABIL'], ['FISABILILLAH', 'FISABILILLAH'],
+    ['GHARIMIN', 'GHARIMIN'], ['RIQAB', 'RIQAB'], ['AMIL', 'AMIL'],
+    ['CUKUP LAYAK', 'CUKUP LAYAK'], ['__UNCLASSIFIED__', 'Belum diklasifikasi'],
+  ]
+  const MUSTAHIK_VERIFICATION_LABELS = {
+    calon: 'Calon / belum diverifikasi',
+    terverifikasi: 'Terverifikasi',
+    ditolak: 'Ditolak',
+  }
+  function mustahikDirectoryAsnafValue(mustahik) {
+    return String(mustahik?.finalStatus || mustahik?.asnaf || '').trim().toUpperCase() || '__UNCLASSIFIED__'
+  }
+  function mustahikDirectoryItems(tenantId = currentTenantId()) {
+    return db.mustahiks.filter((mustahik) => mustahik.tenantId === tenantId).map((mustahik) => ({
+      m: mustahik,
+      p: db.persons.find((person) => person.id === mustahik.personId && person.tenantId === tenantId) || null,
+    }))
+  }
+  function filteredMustahikDirectoryItems(tenantId = currentTenantId()) {
+    const filters = directoryFilterState('mustahikList', tenantId)
+    const term = normalize(filters.search)
+    return mustahikDirectoryItems(tenantId).filter(({ m, p }) => {
+      if (!personMatchesDirectoryFilters(p, filters, tenantId)) return false
+      if (filters.asnaf !== 'all' && mustahikDirectoryAsnafValue(m) !== filters.asnaf) return false
+      if (filters.verification !== 'all' && String(m.status || '') !== filters.verification) return false
+      if (!term) return true
+      const haystack = [
+        p?.name, p?.address, p?.phone, p?.email, p?.id,
+        m.id, m.registrationNo, m.finalStatus, m.asnaf, m.asnafRoute,
+        m.region, m.rt, m.status,
+      ].filter(Boolean).join(' ').toLowerCase()
+      return haystack.includes(term)
+    })
+  }
+  function mustahikDirectoryTableMarkup(tenantId = currentTenantId()) {
+    const items = filteredMustahikDirectoryItems(tenantId)
+    const total = mustahikDirectoryItems(tenantId).length
+    const rows = items.map(({ m, p }) => {
+      const label = domicileLabel(p, tenantId)
+      const domicileStatus = domicileParts(p, tenantId).status
+      return [
+        `<b>${esc(p?.name || '—')}</b><div class="tiny">${esc(p?.address || '')}</div>`,
+        `${esc(domicileStatus === 'warga_daerah' ? 'Warga daerah' : 'Non-daerah')}<div class="tiny">${esc(label)}</div>`,
+        esc(mustahikRegionLabel(m.region, tenantId)),
+        `<span class="tiny">${esc(m.incomeBand || 'Belum diisi')} · ${esc(m.housing || '—')} · ${esc(m.marital || '—')}</span><div class="tiny">${esc(m.dependents || 'Belum diisi')} tanggungan</div>`,
+        `<b>${Number(m.score || 0)}</b> / 500<div class="tiny">R: ${esc(m.finalStatus || m.asnaf || 'Belum diklasifikasi')} · Q: ${esc(m.asnafRoute || (m.mualafRoute ? 'MUALAF' : '—'))}</div>`,
+        statusPill(m.status),
+        `${actionFor('Edit survei', 'mustahik-edit-v5', m.id, 'sm')}${m.status !== 'terverifikasi' ? actionFor('Verifikasi', 'mustahik-verify-v5', m.id, 'sm primary') : ''}`,
+      ]
+    })
+    return `<p class="caption">Menampilkan ${items.length.toLocaleString('id-ID')} dari ${total.toLocaleString('id-ID')} data pada Lembaga aktif.</p>${A.table(
+      ['Nama', 'Domisili administratif', 'Wilayah penilaian (kolom H)', 'Input penilaian', 'Skor / asnaf · Q', 'Status verifikasi', 'Aksi'],
+      rows,
+      'Tidak ada calon / penerima Mustahik yang sesuai dengan filter.',
+    )}`
+  }
+  function renderMustahikDirectoryTable() {
+    const target = $('mustahik-directory-table')
+    if (target) target.innerHTML = mustahikDirectoryTableMarkup(currentTenantId())
+  }
+
+  function muzakkiPageV5() {
+    const tenantId = currentTenantId()
+    const filters = directoryFilterState('muzakkiList', tenantId)
+    // Preserve the existing per-tenant membership/card source; filters only narrow this view.
+    const list = muzakkiDirectoryItems(tenantId)
     const residents = list.filter((x) => domicileParts(x.p, tenantId).status === 'warga_daerah').length
     const nonResidents = list.length - residents
     const territoryRows = territoryReportRows().filter((x) => x.muzakki > 0)
-    return `${A.boxhead('Data Muzakki Walk-in', 'Admin lembaga mengelola identitas dan kartu. Operator / Amil membantu pendataan warga; QR kartu selalu terikat pada lembaga aktif.', action('Tambah Muzakki', 'operator-person-new', 'primary'))}<div class="cards">${A.stat('Muzakki lembaga', list.length, 'Data lembaga aktif')}${A.stat('Warga daerah', residents, 'Memiliki relasi RW dan RT')}${A.stat('Non-daerah', nonResidents, 'Di luar daerah lembaga')}${A.stat('RT berisi Muzakki', new Set(list.map((x) => x.p.rtId).filter(Boolean)).size, 'Untuk rekap wilayah')}</div><section class="card"><h3>Rekap Muzakki per Daerah / RW / RT</h3>${A.table(['Tingkat', 'Daerah', 'RW', 'RT', 'Jumlah Muzakki'], territoryRows.map((x) => [esc(x.level), esc(x.areaName), esc(x.rwName || '—'), esc(x.rtName || '—'), x.muzakki]))}</section><section class="card"><div class="card-top"><h3>Daftar Muzakki</h3><input class="search" id="search-muzakki" placeholder="Cari nama, HP, email, ID atau kode kartu"></div><div id="muzakki-table">${A.table(['Nama / kontak', 'Status domisili · Daerah / RW / RT', 'Alamat', 'Kode', 'Kartu / riwayat'], list.map((x) => [`<b>${esc(x.p.name)}</b><div class="tiny">${esc([x.p.phone, x.p.email].filter(Boolean).join(' · '))}</div>`, `${esc(x.p.domicileStatus === 'warga_daerah' ? 'Warga daerah' : 'Non-daerah')}<div class="tiny">${esc(domicileLabel(x.p, currentTenantId()))}</div>`, esc(x.p.address || ''), `<span class="mono">${esc(x.card?.cardCode || 'Belum ada kartu')}</span><div class="tiny">ID ${esc(x.p.id)}</div>`, `<div class="actions"><button type="button" class="btn sm" data-v5-action="muzakki-card-view" data-id="${esc(x.p.id)}">Kartu QR</button><button type="button" class="btn sm" data-v5-action="muzakki-history" data-id="${esc(x.p.id)}">Riwayat</button></div>`]))}</div></section>`
+    return `${A.boxhead('Data Muzakki Walk-in', 'Admin lembaga mengelola identitas dan kartu. Operator / Amil membantu pendataan warga; QR kartu selalu terikat pada lembaga aktif.', action('Tambah Muzakki', 'operator-person-new', 'primary'))}<div class="cards">${A.stat('Muzakki lembaga', list.length, 'Data lembaga aktif')}${A.stat('Warga daerah', residents, 'Memiliki relasi RW dan RT')}${A.stat('Non-daerah', nonResidents, 'Di luar daerah lembaga')}${A.stat('RT berisi Muzakki', new Set(list.map((x) => x.p.rtId).filter(Boolean)).size, 'Untuk rekap wilayah')}</div><section class="card"><h3>Rekap Muzakki per Daerah / RW / RT</h3>${A.table(['Tingkat', 'Daerah', 'RW', 'RT', 'Jumlah Muzakki'], territoryRows.map((x) => [esc(x.level), esc(x.areaName), esc(x.rwName || '—'), esc(x.rtName || '—'), x.muzakki]))}</section><section class="card directory-list-card"><div class="card-top"><div><h3>Daftar Muzakki</h3><p class="caption">Pilah domisili dan wilayah dari master Lembaga aktif, atau cari identitas/kartu.</p></div><input class="search" id="muzakki-list-search" aria-label="Cari Muzakki" placeholder="Cari nama, HP, email, ID atau kode kartu" value="${esc(filters.search)}"></div>${directoryDomicileFilterMarkup('muzakki-list', filters, tenantId)}<div class="form-actions">${action('Reset filter', 'muzakki-list-filter-reset', 'sm')}</div><div id="muzakki-table">${muzakkiDirectoryTableMarkup(tenantId)}</div></section>`
   }
   function muzakkiRegisterModal() {
     A.modal('Daftar akun Muzakki', `<form data-v5-form="muzakki-register"><div class="grid-form">
@@ -2855,10 +3008,23 @@
   }
 
   function mustahikPageV5() {
+    const tenantId = currentTenantId()
     const list = A.scoped('mustahiks')
+    const filters = directoryFilterState('mustahikList', tenantId)
     const count = (status) => list.filter((x) => (x.finalStatus || x.asnaf) === status).length
     const territoryRows = territoryReportRows().filter((x) => x.mustahik > 0)
-    return `${A.boxhead('Mustahik, Survei & Kelayakan', 'Kolom H memakai master Daerah/RW/RT tenant aktif: kosong = 0, Non-[Daerah] = 50, dan Daerah dengan RT = 100. Domisili administratif tetap tersimpan terpisah.', action('Tambah survei mustahik', 'mustahik-new', 'primary'))}<div class="cards">${A.stat('Data mustahik', list.length, 'Identitas tersimpan per lembaga')}${A.stat('Fakir', count('FAKIR'), 'Sesuai formula skor')}${A.stat('Miskin', count('MISKIN'), 'Sesuai formula skor')}${A.stat('Jalur asnaf lain', list.filter((x) => x.asnafRoute || x.mualafRoute).length, 'Mualaf, Ibnu Sabil, Fisabilillah, Gharimin, Riqab, Amil')}</div><section class="card"><h3>Rekap Mustahik per Daerah / RW / RT</h3>${A.table(['Tingkat', 'Daerah', 'RW', 'RT', 'Jumlah Mustahik'], territoryRows.map((x) => [esc(x.level), esc(x.areaName), esc(x.rwName || '—'), esc(x.rtName || '—'), x.mustahik]))}</section><section class="card"><h3>Daftar calon / penerima Mustahik</h3>${A.table(['Nama', 'Domisili administratif', 'Wilayah penilaian (kolom H)', 'Input penilaian', 'Skor / asnaf · Q', 'Status', 'Aksi'], list.map((m) => { const p = A.person(m.personId); const label = domicileLabel(p, currentTenantId()); return [`<b>${esc(p?.name || '—')}</b><div class="tiny">${esc(p?.address || '')}</div>`, `${esc(p?.domicileStatus === 'warga_daerah' ? 'Warga daerah' : 'Non-daerah')}<div class="tiny">${esc(label)}</div>`, esc(mustahikRegionLabel(m.region, currentTenantId())), `<span class="tiny">${esc(m.incomeBand || 'Belum diisi')} · ${esc(m.housing || '—')} · ${esc(m.marital || '—')}</span><div class="tiny">${esc(m.dependents || 'Belum diisi')} tanggungan</div>`, `<b>${Number(m.score || 0)}</b> / 500<div class="tiny">R: ${esc(m.finalStatus || m.asnaf || 'Belum diklasifikasi')} · Q: ${esc(m.asnafRoute || (m.mualafRoute ? 'MUALAF' : '—'))}</div>`, statusPill(m.status), `${actionFor('Edit survei', 'mustahik-edit-v5', m.id, 'sm')}${m.status !== 'terverifikasi' ? actionFor('Verifikasi', 'mustahik-verify-v5', m.id, 'sm primary') : ''}`] }))}</section><div class="alert light">Pilihan H disimpan sebagai ID Daerah/RW/RT tenant aktif; RT dari tenant lain tidak dapat dipakai. Bila data lama tidak cocok dengan master wilayah, periksa dan pilih ulang sebelum menyimpan.</div>`
+    const verificationStatuses = [...new Set([
+      ...Object.keys(MUSTAHIK_VERIFICATION_LABELS),
+      ...list.map((item) => String(item.status || '')).filter(Boolean),
+    ])]
+    const verificationOptions = [
+      ['all', 'Semua status verifikasi'],
+      ...verificationStatuses.map((status) => [status, MUSTAHIK_VERIFICATION_LABELS[status] || status.replaceAll('_', ' ')]),
+    ]
+    const asnafOptions = [['all', 'Semua asnaf'], ...MUSTAHIK_ASNAF_FILTER_OPTIONS]
+    if (!verificationStatuses.includes(filters.verification)) filters.verification = 'all'
+    if (!['all', ...MUSTAHIK_ASNAF_FILTER_OPTIONS.map(([value]) => value)].includes(filters.asnaf)) filters.asnaf = 'all'
+    return `${A.boxhead('Mustahik, Survei & Kelayakan', 'Kolom H memakai master Daerah/RW/RT tenant aktif: kosong = 0, Non-[Daerah] = 50, dan Daerah dengan RT = 100. Domisili administratif tetap tersimpan terpisah.', action('Tambah survei mustahik', 'mustahik-new', 'primary'))}<div class="cards">${A.stat('Data mustahik', list.length, 'Identitas tersimpan per lembaga')}${A.stat('Fakir', count('FAKIR'), 'Sesuai formula skor')}${A.stat('Miskin', count('MISKIN'), 'Sesuai formula skor')}${A.stat('Jalur asnaf lain', list.filter((x) => x.asnafRoute || x.mualafRoute).length, 'Mualaf, Ibnu Sabil, Fisabilillah, Gharimin, Riqab, Amil')}</div><section class="card"><h3>Rekap Mustahik per Daerah / RW / RT</h3>${A.table(['Tingkat', 'Daerah', 'RW', 'RT', 'Jumlah Mustahik'], territoryRows.map((x) => [esc(x.level), esc(x.areaName), esc(x.rwName || '—'), esc(x.rtName || '—'), x.mustahik]))}</section><section class="card directory-list-card"><div class="card-top"><div><h3>Daftar calon / penerima Mustahik</h3><p class="caption">Pilah domisili, wilayah administratif, asnaf hasil klasifikasi, dan status verifikasi.</p></div><input class="search" id="mustahik-list-search" aria-label="Cari calon atau penerima Mustahik" placeholder="Cari nama, nomor pendaftaran, ID…" value="${esc(filters.search)}"></div>${directoryDomicileFilterMarkup('mustahik-list', filters, tenantId)}<div class="grid-form cols2 directory-filter-grid">${A.sel('Asnaf (hasil klasifikasi)', 'mustahik-list-asnaf-filter', asnafOptions, filters.asnaf)}${A.sel('Status verifikasi', 'mustahik-list-verification-filter', verificationOptions, filters.verification)}</div><div class="form-actions">${action('Reset filter', 'mustahik-list-filter-reset', 'sm')}</div><div id="mustahik-directory-table">${mustahikDirectoryTableMarkup(tenantId)}</div></section><div class="alert light">Pilihan H disimpan sebagai ID Daerah/RW/RT tenant aktif; RT dari tenant lain tidak dapat dipakai. Bila data lama tidak cocok dengan master wilayah, periksa dan pilih ulang sebelum menyimpan.</div>`
   }
   A.set('mustahikPage', mustahikPageV5)
 
@@ -3449,6 +3615,10 @@
         case 'mustahik-new': if (activeUser()?.role !== 'Admin') throw new Error('Hanya Admin yang dapat membuat survei Mustahik'); A.mustahikModal?.(null); break
         case 'mustahik-edit-v5': { if (activeUser()?.role !== 'Admin') throw new Error('Hanya Admin yang dapat mengubah survei Mustahik'); const m = A.scoped('mustahiks').find((x) => x.id === id); if (!m) throw new Error('Mustahik tidak ditemukan'); A.mustahikModal?.(m); break }
         case 'mustahik-verify-v5': { if (activeUser()?.role !== 'Admin') throw new Error('Hanya Admin yang dapat memverifikasi Mustahik'); const m = A.scoped('mustahiks').find((x) => x.id === id); if (!m) throw new Error('Mustahik tidak ditemukan'); m.status = 'terverifikasi'; m.verifiedBy = activeUser().id; m.verifiedAt = timestamp(); A.aud('MUSTAHIK_VERIFIKASI', `Verifikasi ${m.id}`); A.persist(); A.render(); break }
+        case 'muzakki-list-filter-reset':
+          resetDirectoryFilterState('muzakkiList'); A.render(); break
+        case 'mustahik-list-filter-reset':
+          resetDirectoryFilterState('mustahikList'); A.render(); break
         case 'tenant-switch-button': switchTenant(id, state.page); break
         case 'household-add': $('household-rows')?.insertAdjacentHTML('beforeend', '<div class="household-row"><input name="memberName" placeholder="Nama anggota" required><input name="relation" placeholder="Hubungan"><button type="button" class="btn sm danger" data-v5-action="household-remove">Hapus</button></div>'); break
         case 'household-remove': button.closest('.household-row')?.remove(); break
@@ -3565,6 +3735,16 @@
   }
   document.addEventListener('input', (event) => {
     const field = event.target
+    if (field?.id === 'muzakki-list-search') {
+      directoryFilterState('muzakkiList').search = field.value
+      renderMuzakkiDirectoryTable()
+      return
+    }
+    if (field?.id === 'mustahik-list-search') {
+      directoryFilterState('mustahikList').search = field.value
+      renderMustahikDirectoryTable()
+      return
+    }
     if (field?.id === 'counter-muzakki-search') renderCounterMuzakkiSearch(field.value)
     if (field?.dataset?.format) formatInputValue(field)
     const shared = field?.closest?.('[data-shared-transaction="yes"]')
@@ -3611,6 +3791,39 @@
   document.addEventListener('change', (event) => {
     const field = event.target
     if (field?.dataset?.qrImageScan) { handleQrImageUpload(field); return }
+    const directoryFilterIds = {
+      'muzakki-list-domicile-filter': 'muzakkiList',
+      'muzakki-list-rw-filter': 'muzakkiList',
+      'muzakki-list-rt-filter': 'muzakkiList',
+      'mustahik-list-domicile-filter': 'mustahikList',
+      'mustahik-list-rw-filter': 'mustahikList',
+      'mustahik-list-rt-filter': 'mustahikList',
+      'mustahik-list-asnaf-filter': 'mustahikList',
+      'mustahik-list-verification-filter': 'mustahikList',
+    }
+    const directoryName = directoryFilterIds[field?.id]
+    if (directoryName) {
+      const filters = directoryFilterState(directoryName)
+      if (field.id.endsWith('-domicile-filter')) {
+        filters.domicile = ['warga_daerah', 'non_daerah'].includes(field.value) ? field.value : 'all'
+        if (filters.domicile === 'non_daerah') { filters.rwId = ''; filters.rtId = '' }
+      } else if (field.id.endsWith('-rw-filter')) {
+        filters.rwId = field.value || ''
+        filters.rtId = ''
+      } else if (field.id.endsWith('-rt-filter')) {
+        filters.rtId = field.value || ''
+        if (filters.rtId) {
+          const rt = db.rts.find((item) => item.id === filters.rtId && item.tenantId === currentTenantId() && item.active !== false)
+          if (rt) filters.rwId = rt.rwId
+        }
+      } else if (field.id === 'mustahik-list-asnaf-filter') {
+        filters.asnaf = field.value || 'all'
+      } else if (field.id === 'mustahik-list-verification-filter') {
+        filters.verification = field.value || 'all'
+      }
+      A.render()
+      return
+    }
     const shared = field?.closest?.('[data-shared-transaction="yes"]')
     if (shared) {
       const parentForm = shared.closest('form')

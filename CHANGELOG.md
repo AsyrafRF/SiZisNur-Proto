@@ -1,5 +1,14 @@
 # Changelog SiZisNur Prototype
 
+## Filter direktori Muzakki dan calon/penerima Mustahik — 2 Desember 2026
+
+- Menambahkan pencarian dan filter tampilan pada **Daftar Muzakki** berdasarkan domisili Warga daerah/Non-daerah serta RW dan RT dari Master Wilayah Lembaga aktif. Pilihan RT mengikuti RW yang dipilih.
+- Menambahkan filter domisili, RW, RT, asnaf hasil klasifikasi, dan status verifikasi pada **Daftar calon / penerima Mustahik**. Opsi asnaf mencakup kategori yang tersedia pada model penilaian, Cukup Layak, serta data yang belum diklasifikasikan; status verifikasi mengikuti status record yang tersedia.
+- Filter dan pencarian diterapkan sebelum helper paginasi bersama, menyediakan aksi reset, dan menyimpan state terpisah per Lembaga. Data baris tetap dibatasi pada tenant aktif.
+- Filter bersifat presentation-only: tidak mengubah identitas/membership Muzakki, skor atau hasil asnaf Mustahik, status verifikasi, data survei, transaksi, role, alokasi, maupun penyaluran. Menghindari benturan ID pencarian V5 dengan listener pencarian legacy.
+- Menambahkan tes regresi direktori yang mencakup domisili, RW/RT, asnaf, verifikasi, pencarian, reset, paginasi, dan isolasi dua tenant. Cache service worker dinaikkan.
+- Batas prototype tetap berlaku: data demo berada di `localStorage`; filter antarmuka bukan kontrol akses server dan belum menggantikan otorisasi/backend produksi.
+
 ## Opsi unggah gambar untuk seluruh alur scan QR — 1 Desember 2026
 
 - Menambahkan pembaca gambar QR bersama di `js/qr-image.js`; PNG/JPG/WebP/AVIF diproses lokal dengan batas 10 MB, 8192 px per sisi, 24 megapiksel, satu QR per gambar, dan panjang payload maksimal 2048 karakter.

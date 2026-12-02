@@ -10,7 +10,17 @@ Semua data pada prototype adalah data demo lokal. Jangan memakai identitas warga
 4. Sebelum skenario transaksi mandiri, login sebagai Admin untuk memeriksa tarif fitrah, fidyah, biaya makan kafarat, nisab maal, harga emas, nisab profesi, dan kadar zakat pada menu Tarif & Konfigurasi Perhitungan. Ubah hanya lembaga uji, lalu kembali login sebagai role yang sedang diuji.
 5. Catat hasil, browser, perangkat, tanggal, dan temuan yang memerlukan keputusan stakeholder.
 
-## A. Registrasi dan transaksi mandiri Muzakki
+## A. Filter direktori Muzakki dan calon/penerima Mustahik
+
+1. Masuk sebagai Admin Lembaga pada Dataset Masjid An-Nur. Buka **Daftar Muzakki** dan pastikan tersedia pencarian serta filter Domisili, RW, dan RT.
+2. Pilih **Warga daerah**. Pastikan hanya identitas yang memiliki relasi Daerah/RW/RT valid pada Master Wilayah An-Nur yang muncul. Pilih salah satu RW, lalu RT; pastikan hasil hanya berasal dari RT terpilih.
+3. Pilih **Non-daerah**. Pastikan RW/RT dinonaktifkan dan hasil hanya menampilkan identitas Non-daerah. Reset filter dan pastikan seluruh data lembaga aktif kembali ditampilkan.
+4. Buka **Mustahik, Survei & Kelayakan → Daftar calon / penerima Mustahik**. Ulangi filter Warga daerah/Non-daerah, RW, dan RT.
+5. Pilih masing-masing opsi asnaf dan status verifikasi (Calon/belum diverifikasi, Terverifikasi, atau Ditolak bila tersedia). Pastikan hasil memenuhi seluruh filter secara bersamaan. Uji pencarian nama/nomor pendaftaran dan reset filter.
+6. Pilih Dataset Multi-Lembaga dan ulangi pada An-Nur serta Al-Hikmah. Pastikan pilihan RW/RT, daftar, dan state filter tidak bocor antar-Lembaga. Uji hasil dengan lebih dari 10 data untuk memastikan paginasi mengikuti hasil filter.
+7. Pastikan seluruh aksi di atas hanya mengubah tampilan daftar. Skor, asnaf, status verifikasi, data identitas/membership, transaksi, alokasi, dan penyaluran harus tetap sama.
+
+## B. Registrasi dan transaksi mandiri Muzakki
 
 1. Dari halaman masuk, buka pendaftaran akun Muzakki.
 2. Isi hanya empat data akun: nama lengkap, nomor HP, email, dan alamat lengkap. Pastikan form tidak meminta pilihan lembaga, Daerah, RW/RT, atau persetujuan tambahan.
@@ -33,7 +43,7 @@ Semua data pada prototype adalah data demo lokal. Jangan memakai identitas warga
 19. Pada Portal Publik, unggah gambar QR transaksi untuk memverifikasi status; pastikan hasil identik dengan scan kamera/input manual, dan QR salah atau gambar tanpa QR tetap ditolak.
 19. Buat transaksi pada lembaga kedua dan pastikan akun masih dibatasi satu transaksi aktif untuk lembaga dan periodenya masing-masing.
 
-## B. Jalur Operator dan verifikasi Amil
+## C. Jalur Operator dan verifikasi Amil
 
 1. Masuk sebagai Operator.
 2. Buka transaksi dan pilih input konter.
@@ -49,7 +59,7 @@ Semua data pada prototype adalah data demo lokal. Jangan memakai identitas warga
 12. Tutup shift dan pastikan ringkasan jumlah transaksi, uang, dan beras tersimpan.
 13. Coba scan ulang QR yang telah dibayar. Sistem tidak boleh memproses ulang.
 
-## C. Serah terima dan rekonsiliasi Bendahara
+## D. Serah terima dan rekonsiliasi Bendahara
 
 1. Masuk sebagai Bendahara sebelum shift Amil ditutup. Pastikan transaksi dari shift terbuka belum dapat dibuatkan berita acara.
 2. Setelah shift ditutup Amil, buat berita acara untuk shift tersebut.
@@ -62,7 +72,7 @@ Semua data pada prototype adalah data demo lokal. Jangan memakai identitas warga
 9. Ulangi dengan selisih bank dan pastikan dana belum dihitung sebagai saldo terverifikasi sampai selisih ditangani.
 10. Periksa bahwa saldo alokasi fleksibel tidak menghitung transaksi yang baru Paid atau hanya selesai tahap satu.
 
-## D. Koreksi terkendali dan audit
+## E. Koreksi terkendali dan audit
 
 1. Masuk sebagai Amil atau Operator. Ajukan koreksi pada transaksi yang sudah dibayar.
 2. Isi nilai usulan uang dan beras serta alasan. Pastikan transaksi asal tidak berubah.
@@ -72,7 +82,7 @@ Semua data pada prototype adalah data demo lokal. Jangan memakai identitas warga
 6. Buka Audit dan periksa status rantai SHA-256.
 7. Untuk uji teknis di lingkungan terisolasi, ubah satu detail entri audit melalui DevTools lalu periksa bahwa validasi rantai mendeteksi perubahan. Pulihkan data demo sesudah uji.
 
-## E. Persetujuan alokasi dan distribusi batch
+## F. Persetujuan alokasi dan distribusi batch
 
 1. Pastikan terdapat saldo yang sudah direkonsiliasi dan Mustahik terverifikasi.
 2. Masuk Bendahara dan buat alokasi fleksibel sebagai draf. Periksa bahwa jumlah uang dan kg tidak melampaui saldo sesudah seluruh draf dan alokasi aktif dikurangkan.
@@ -85,7 +95,7 @@ Semua data pada prototype adalah data demo lokal. Jangan memakai identitas warga
 9. Pastikan Relawan hanya melihat batch yang ditugaskan kepadanya.
 10. Konfirmasi satu penerima. Pastikan progres batch berubah dan penerima tidak dapat dicatat dua kali.
 
-## F. Shift Amil otomatis dan pelacakan
+## G. Shift Amil otomatis dan pelacakan
 
 1. Login sebagai Amil dan buka **Penerimaan & Verifikasi**. Pastikan tombol **Mulai Shift** tersedia dan tidak ada form untuk mengisi waktu atau membuat shift manual.
 2. Tekan **Mulai Shift**. Pastikan satu record baru dibuat pada `shiftSessions` dengan `amilId`, `tenantId`, `openedAt`, dan status `open`.
@@ -97,7 +107,7 @@ Semua data pada prototype adalah data demo lokal. Jangan memakai identitas warga
 8. Pastikan Admin/Pengurus tidak mendapatkan tombol untuk memulai, menutup, mengubah, atau membuat shift secara manual; hak aksesnya hanya peninjauan.
 9. Uji penutupan saat tab/browser ditutup pada browser aktual. Catat bahwa event `pagehide` adalah mekanisme best-effort prototype; penutupan server-side tetap wajib pada implementasi produksi.
 
-## G. Role dan pembatasan akses
+## H. Role dan pembatasan akses
 
 | Role | Yang perlu diuji | Batas akses yang diharapkan |
 |---|---|---|
@@ -109,7 +119,7 @@ Semua data pada prototype adalah data demo lokal. Jangan memakai identitas warga
 | Relawan | Batch dan QR penerima | Tidak melihat kas, daftar transaksi Muzakki atau alokasi yang tidak ditugaskan |
 | Pengurus | Laporan, audit, koreksi dan approval | Read-only untuk data operasional. Hanya aksi persetujuan program tersedia |
 
-## H. Laporan, dukungan dan kesiapan offline
+## I. Laporan, dukungan dan kesiapan offline
 
 1. Ubah filter periode dan jenis laporan. Pastikan ringkasan serta ekspor mengikuti filter.
 2. Unduh CSV dan XLSX. Periksa bahwa data uang dan beras mempunyai kolom/satuan masing-masing.
@@ -123,7 +133,7 @@ Semua data pada prototype adalah data demo lokal. Jangan memakai identitas warga
 10. Pulihkan koneksi. Tanpa endpoint API tidak ada sync cloud. Dengan endpoint uji khusus, validasi autentikasi, idempotensi, konflik, dan penerimaan event di server.
 11. Periksa dashboard, panduan role, diagram alur dan halaman Evaluasi Prototype.
 
-## I. Acuan Workbook 1447H/2026M
+## J. Acuan Workbook 1447H/2026M
 
 1. Buka menu Acuan Workbook 1447H menggunakan Admin, Bendahara atau Pengurus.
 2. Cocokkan penerimaan Rp175.240.500, 3.114 jiwa, 980 blanko, beras zakat 1.882,6 kg, beras infak 71,5 kg, serta komposisi cached Mustahik 21/103/5.
@@ -138,7 +148,7 @@ Semua data pada prototype adalah data demo lokal. Jangan memakai identitas warga
 UAT ini perlu dijalankan bersama perwakilan Admin, Operator, Amil, Bendahara, Relawan, Pengurus, dan Muzakki. Hasil akhir memerlukan persetujuan tertulis stakeholder, pemeriksaan syariah dan hukum, serta uji keamanan sistem produksi.
 
 
-## J. Reset data, preset dataset, dan pemulihan fitur
+## K. Reset data, preset dataset, dan pemulihan fitur
 
 1. Login sebagai Admin SiZisNur (Root) dan buka Pengaturan Prototype. Pastikan tersedia ekspor cadangan, impor cadangan, reset ke dataset default, hapus semua data, Dataset Multi-Lembaga, dan Dataset Masjid An-Nur.
 2. Pilih **Dataset Masjid An-Nur**. Pastikan hanya satu profil lembaga (Masjid An-Nur) dan akun lembaganya tersedia. Pastikan data Muzakki tetap ada, 129 record Mustahik sintetis tidak berubah, dan menu Acuan Workbook 1447H tetap memuat catatan anomali, angka agregat, tahap alokasi, serta temuan sumber. Pastikan periode, transaksi, setoran, alokasi, penyaluran, jadwal, tautan publik, dan catatan workspace kosong.
@@ -151,7 +161,7 @@ UAT ini perlu dijalankan bersama perwakilan Admin, Operator, Amil, Bendahara, Re
 
 
 
-## K. Portal Zakat Publik & Pendataan Mandiri (evaluasi simulasi)
+## L. Portal Zakat Publik & Pendataan Mandiri (evaluasi simulasi)
 
 > Jalankan hanya menggunakan data sintetis dan satu browser/profil yang sama. OTP yang ditampilkan di layar bukan OTP sungguhan; data tidak tersinkron ke perangkat lain. Fitur ini bukan kanal pembayaran nyata.
 
@@ -170,7 +180,7 @@ UAT ini perlu dijalankan bersama perwakilan Admin, Operator, Amil, Bendahara, Re
 13. Jalankan `node tests/public-intake.test.cjs` dan seluruh tes `for f in tests/*.test.cjs; do node "$f"; done`.
 14. Baca `docs/PORTAL_ZAKAT_PUBLIK_EVALUASI.md`, khususnya bagian batasan prototype dan checklist produksi. Jangan publikasikan banner kepada warga untuk penggunaan riil sebelum backend, OTP provider, isolasi tenant, audit, dan seluruh gate keamanan dipenuhi.
 
-## L. OTP akun, lupa password, dan pengaturan keamanan
+## M. OTP akun, lupa password, dan pengaturan keamanan
 
 > Seluruh kode OTP pada skenario ini adalah kode demo yang ditampilkan pada browser. Gunakan hanya akun/kontak sintetis. Jangan menganggapnya sebagai email/SMS/WhatsApp yang benar-benar dikirim.
 
@@ -192,7 +202,7 @@ UAT ini perlu dijalankan bersama perwakilan Admin, Operator, Amil, Bendahara, Re
 
 **Kriteria penerimaan:** tidak ada akun baru/aksi sensitif yang melewati OTP sesuai kanal yang diwajibkan dalam jalur normal; password tidak berubah sebelum verifikasi selesai; kontak baru tidak disimpan sebelum diverifikasi; dan alur tenant, role, membership, transaksi, serta akses Demo tidak berubah. Semua temuan keamanan produksi tetap harus ditutup di backend, termasuk pengiriman provider nyata, rate limit server-side, anti-enumeration, validasi atomik, pencabutan sesi, dan audit server.
 
-## M. Kartu Muzakki per Lembaga, pencarian konter, dan simulasi pengiriman — 1 Desember 2026
+## N. Kartu Muzakki per Lembaga, pencarian konter, dan simulasi pengiriman — 1 Desember 2026
 
 > Jalankan dengan dataset sintetis. Kartu QR Muzakki berbeda dari QR transaksi dan bukan bukti pembayaran. Pengiriman WhatsApp/email hanya simulasi lokal.
 
