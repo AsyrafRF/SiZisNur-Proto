@@ -4,7 +4,7 @@ Tanggal pembaruan: 2 Desember 2026
 
 ## Pemeriksaan statis
 
-Pada verifikasi 2 Desember 2026, seluruh 25 suite otomatis dan pemeriksaan sintaks untuk 13 file JavaScript (`js/*.js` serta `service-worker.js`) lulus setelah penambahan filter daftar Muzakki dan calon/penerima Mustahik. Pengujian baru mencakup domisili Warga daerah/Non-daerah, RW/RT tenant aktif, filter asnaf dan status verifikasi, pencarian, reset, paginasi tabel bersama, serta isolasi data dan state dua Lembaga. Verifikasi 1 Desember 2026 sebelumnya mencakup registrasi multi-jalur, pembatasan kontak per Lembaga, kartu tenant-scoped, alur QR publik yang tetap mensyaratkan OTP, dan panduan per role.
+Pada verifikasi 2 Desember 2026, seluruh 26 suite otomatis dan pemeriksaan sintaks untuk 13 file JavaScript (`js/*.js` serta `service-worker.js`) lulus setelah filter direktori dan audit pembersihan arsitektur. Suite tambahan memeriksa helper mati, renderer halaman yang sudah digantikan V5, dependensi aset/offline, serta sinkronisasi antar-tab pada schema V5 hingga referensi database renderer ikut diperbarui. Pengujian baru mencakup domisili Warga daerah/Non-daerah, RW/RT tenant aktif, filter asnaf dan status verifikasi, pencarian, reset, paginasi tabel bersama, serta isolasi data dan state dua Lembaga. Verifikasi 1 Desember 2026 sebelumnya mencakup registrasi multi-jalur, pembatasan kontak per Lembaga, kartu tenant-scoped, alur QR publik yang tetap mensyaratkan OTP, dan panduan per role.
 
 | Perintah | Hasil |
 |---|---|
@@ -13,7 +13,7 @@ Pada verifikasi 2 Desember 2026, seluruh 25 suite otomatis dan pemeriksaan sinta
 | `node --check js/authentication.js` | Lulus |
 | `node --check js/public-intake.js` | Lulus |
 | `node tests/authentication.test.cjs` | Lulus — login per role, registrasi dan login OTP, pemulihan password dari login/pengaturan akun, verifikasi kontak, lockout 5 percobaan, kedaluwarsa 5 menit, cooldown 30 detik, maksimum 3 kirim ulang, serta akses Akun & Keamanan seluruh role dan root |
-| `for f in tests/*.test.cjs; do node "$f"; done` | Lulus — 25 suite, 25/25 (2 Desember 2026); verifikasi 1 Desember 2026 sebelumnya 23/23 |
+| `for f in tests/*.test.cjs; do node "$f"; done` | Lulus — 26 suite, 26/26 (2 Desember 2026); verifikasi sebelumnya 25/25 |
 | `for f in js/*.js service-worker.js; do node --check "$f"; done` | Lulus — 13 file JavaScript dan service worker (2 Desember 2026) |
 | `node tests/workbook-rules.test.cjs` | Lulus |
 | `node tests/dataset-role-reset.test.cjs` | Lulus — default An-Nur, preset multi-lembaga, hapus hanya menyisakan Root, tidak membuat ulang Relawan orphan, alert Muzakki tanpa lembaga, master wilayah tenant baru, dan menu role konsisten |
@@ -23,6 +23,7 @@ Pada verifikasi 2 Desember 2026, seluruh 25 suite otomatis dan pemeriksaan sinta
 | `node tests/dark-ui-theme.test.cjs` | Lulus — badge status, panel hasil panduan, preview, aksen teks, label form, kontrol berbahaya, dan indikator langkah memenuhi token/kontras tema |
 | `node tests/pagination.test.cjs` | Lulus — render 10 baris per halaman, navigasi dan batas halaman, tabel pendek/kosong, lembaga Muzakki, audit penuh, serta PDF laporan lengkap |
 | `node tests/directory-filters.test.cjs` | Lulus — filter domisili/RW/RT per Lembaga pada Muzakki dan Mustahik, filter asnaf/verifikasi, pencarian, reset, paginasi bersama, serta isolasi tenant |
+| `node tests/architecture-cleanup.test.cjs` | Lulus — tidak ada helper mati yang diuji, renderer V5 tetap terhubung, script/aset shell dan fallback QR tersedia, sinkronisasi menerima schema V5, menolak V4, dan memperbarui referensi data renderer |
 | `node tests/tenant-territories.test.cjs` | Lulus — master wilayah per Lembaga, filter RT mengikuti RW, Non-daerah tanpa RW/RT, dan validasi relasi |
 | `node tests/muzakki-dashboard.test.cjs` | Lulus — dashboard personal Muzakki, status verifikasi dan histori lintas lembaga/periode |
 | `node tests/muzakki-registration.test.cjs` | Lulus — registrasi empat data tanpa lembaga, akun tanpa person/kartu/membership, persetujuan per lembaga, penolakan kontak ganda dalam satu lembaga, penerbitan kartu QR dan simulasi pesan saat join mandiri |
@@ -32,6 +33,15 @@ Pada verifikasi 2 Desember 2026, seluruh 25 suite otomatis dan pemeriksaan sinta
 | `node tests/transaction-calculator.test.cjs` | Lulus — modul bersama Operator/Muzakki/Publik, transaksi multi-baris dan media campuran, kalkulasi uang/beras, format Rupiah bertitik, konfirmasi kelebihan, dan struk seragam |
 | `node tests/transaction-line-adaptivity.test.cjs` | Lulus — visibilitas dan status aktif field per kategori, label Maal/Profesi, validasi input kondisional, dan normalisasi nilai yang tidak relevan |
 | `node tests/amil-shifts.test.cjs` | Lulus — pembukaan shift dari tombol Mulai Shift, relasi `shiftId`, status transaksi yang dihitung, koreksi disetujui, akses personal Amil, cakupan Admin/Pengurus, filter tanggal lokal dan sortir, validasi struktur XLSX/Office Open XML, ekspor CSV, penutupan logout/pergantian akun/pagehide |
+
+## Audit pembersihan arsitektur — 2 Desember 2026
+
+- Renderer HTML lama yang sudah digantikan V5 dipangkas menjadi fallback ringan; renderer V5 dan halaman core yang masih aktif tetap dipertahankan.
+- Helper tanpa pemanggil, fungsi placeholder kosong, dan variabel yang tidak digunakan dihapus.
+- Sinkronisasi antar-tab diperbaiki agar menerima schema database V5 dan mengabaikan payload schema V4 yang sudah usang. Hook `onDatabaseReplace` memperbarui referensi objek database di renderer V5, konsol platform, portal publik, dan autentikasi.
+- Tidak ada modul JavaScript atau aset utuh yang dihapus: seluruh script terhubung ke `index.html`, dependensi shell/offline atau fallback QR, dan gambar PWA masih dirujuk manifest. Purge selector CSS tidak dilakukan karena class dapat dibangkitkan dari template dan komponen dinamis.
+- `node tests/architecture-cleanup.test.cjs` — Lulus. Seluruh 26 suite dan pemeriksaan sintaks 13 file JavaScript juga lulus.
+- Batas audit: pengujian dilakukan pada source prototype dan harness otomatis; belum mencakup pengukuran coverage browser nyata atau analisis visual seluruh kombinasi halaman/role.
 
 ## Cakupan yang diperiksa oleh test otomatis
 

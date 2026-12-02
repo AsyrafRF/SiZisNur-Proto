@@ -57,6 +57,7 @@
     db.supportTickets ||= []
     db.platformSettings ||= { platformName: 'SiZisNur', supportEmail: 'support@sizisnur.demo', publicRegistrationOpen: true, maintenanceMode: false, maintenanceMessage: 'Sistem sedang dalam pemeliharaan.', publicNotice: '', defaultTenantStatus: 'aktif', updatedAt: null, updatedBy: null }
   }
+  A.onDatabaseReplace(refreshDatabaseReference)
 
   function writeRootAudit(type, detail) {
     const actor = rootUser()

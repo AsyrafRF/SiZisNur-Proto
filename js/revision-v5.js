@@ -5,6 +5,7 @@
   const A = window.__SiZisNurBridge
   if (!A) throw new Error('SiZisNur core bridge is missing')
   let db = A.db
+  A.onDatabaseReplace((nextDatabase) => { if (nextDatabase?.version === 5) db = nextDatabase })
   const state = A.state
   const nav = typeof navigator !== 'undefined' ? navigator : { onLine: true, userAgent: 'prototype-test' }
   const $ = (id) => document.getElementById(id)
@@ -20,7 +21,6 @@
   const activeUser = () => A.user()
   const currentTenantId = () => A.tenantId()
   const currentPeriod = () => A.activePeriod()
-  const allCurrent = (name) => A.scoped(name)
   const add = (tag, body, extra = '') => `<section class="card ${extra}"><h3>${tag}</h3>${body}</section>`
   const action = (label, key, extra = '') => `<button type="button" class="btn ${extra}" data-v5-action="${key}">${label}</button>`
   const actionFor = (label, key, id, extra = '') => `<button type="button" class="btn ${extra}" data-v5-action="${key}" data-id="${esc(id)}">${label}</button>`
@@ -4225,8 +4225,6 @@
     } catch (error) { console.error(error); A.toast(error.message || String(error), 'error') }
   })
 
-  function openDepositBatchModalIfNeeded() {}
-
   // Existing workbook-stage functions are retained and remain available to authorized treasury users.
   window.addEventListener('sizisnur-v5-workbook', (event) => {
     if (activeUser()?.role !== 'Bendahara') return A.toast('Hanya Bendahara yang dapat menyiapkan rencana alokasi', 'error')
@@ -4271,7 +4269,6 @@
   A.set('receiptHtml', receiptPrintHtmlV5)
 
   // Keep the old legacy action for receipt printing compatible while upgrading its output.
-  const legacyShowReceipt = A.showReceipt
   A.showReceipt = showReceiptV5
 
   // Local-first storage status and opt-in network synchronization.

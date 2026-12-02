@@ -8,7 +8,8 @@
   if (!A) throw new Error('SiZisNur core bridge is missing')
 
   const state = A.state
-  const db = A.db
+  let db = A.db
+  A.onDatabaseReplace((nextDatabase) => { if (nextDatabase?.version === 5) db = nextDatabase })
   const encoder = new TextEncoder()
   const ITERATIONS = 100000
   const AUTH_ALGORITHM = 'PBKDF2-SHA256'

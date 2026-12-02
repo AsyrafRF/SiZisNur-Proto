@@ -1,5 +1,14 @@
 # Changelog SiZisNur Prototype
 
+## Audit arsitektur dan pembersihan kode tidak terpakai — 2 Desember 2026
+
+- Mengganti isi HTML renderer lama yang sudah digantikan V5 pada 11 halaman dengan fallback pemuatan yang ringan. Renderer aktif tetap berada pada modul V5; halaman yang masih dirender oleh core tetap dipertahankan.
+- Menghapus helper `periodName()`, `countOf()`, dan alias `allCurrent` yang tidak memiliki pemanggil, fungsi no-op `openDepositBatchModalIfNeeded()`, serta variabel `legacyShowReceipt` yang tidak pernah digunakan.
+- Memperbaiki sinkronisasi antar-tab agar menerima database schema V5. Listener sebelumnya memeriksa versi 4 sehingga perubahan data dari tab lain dengan schema aktif dapat terlewat; payload versi lama tetap ditolak. Saat objek database diganti, core kini memberi notifikasi melalui hook `onDatabaseReplace` kepada renderer V5, konsol platform, portal publik, dan modul autentikasi agar tidak ada closure yang terus membaca objek lama.
+- Mempertahankan seluruh modul JavaScript, stylesheet, dan aset yang dimuat langsung, digunakan secara dinamis, dirujuk manifest PWA, atau menjadi fallback QR/offline. `js/jsqr.js` tetap diperlukan untuk pembacaan gambar QR pada browser tanpa `BarcodeDetector`; data `schedule` lama tetap dipertahankan untuk kompatibilitas arsip.
+- Menambahkan `tests/architecture-cleanup.test.cjs` untuk memeriksa penghapusan kode mati, pengikatan renderer V5, keberadaan dependensi shell/QR, sinkronisasi schema antar-tab, dan hasil render V5 setelah objek database diganti. Tidak ada aturan transaksi, verifikasi, skor/asnaf, alokasi, penyaluran, atau hak akses yang diubah.
+- Cache service worker dinaikkan ke `sizisnur-shell-v5-20261202-architecture-cleanup`.
+
 ## Pembersihan renderer daftar Muzakki legacy — 2 Desember 2026
 
 - Menghapus `muzakkiPage()` dan `muzakkiTable()` dari `js/app.js`; halaman **Data Muzakki** sekarang hanya dirender oleh `muzakkiPageV5()` pada `js/revision-v5.js`. Fallback core sebelum lapisan V5 dimuat menampilkan pesan pemuatan, bukan daftar legacy.

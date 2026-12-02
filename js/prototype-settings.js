@@ -67,7 +67,6 @@
   function clone(value) { return JSON.parse(JSON.stringify(value)) }
   function activeDb() { return A.db }
   function bytes(value) { return typeof TextEncoder !== 'undefined' ? new TextEncoder().encode(value).length : unescape(encodeURIComponent(value)).length }
-  function countOf(name) { return Array.isArray(activeDb()[name]) ? activeDb()[name].length : 0 }
   function storedDatabaseBytes() {
     // Read the already-persisted JSON length instead of serializing the full
     // database every time the settings view renders. This keeps large imports

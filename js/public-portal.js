@@ -8,7 +8,8 @@
 
   const $ = (id) => document.getElementById(id)
   const esc = A.e
-  const db = A.db
+  let db = A.db
+  A.onDatabaseReplace((nextDatabase) => { if (nextDatabase?.version === 5) db = nextDatabase })
   const state = A.state
   const money = A.rup
   const kilos = A.kg
