@@ -1,11 +1,18 @@
 # Changelog SiZisNur Prototype
 
+## Pembersihan renderer daftar Muzakki legacy — 2 Desember 2026
+
+- Menghapus `muzakkiPage()` dan `muzakkiTable()` dari `js/app.js`; halaman **Data Muzakki** sekarang hanya dirender oleh `muzakkiPageV5()` pada `js/revision-v5.js`. Fallback core sebelum lapisan V5 dimuat menampilkan pesan pemuatan, bukan daftar legacy.
+- Menghapus listener input `search-muzakki`, state pencarian global yang hanya dipakai renderer lama, dan hook bridge khusus renderer tersebut. Pencarian aktif tetap menggunakan `muzakki-list-search` serta filter state per Lembaga pada V5.
+- Mempertahankan `muzakkiModal()` dan alur penyimpanan identitas/domisili yang masih dipakai oleh tes serta jalur form terkait; pembersihan ini tidak menghapus business logic atau data Muzakki.
+- Menambahkan assertion regresi agar renderer dan ID pencarian legacy tidak muncul kembali. Cache service worker dinaikkan agar browser mengambil JS yang dibersihkan.
+
 ## Filter direktori Muzakki dan calon/penerima Mustahik — 2 Desember 2026
 
 - Menambahkan pencarian dan filter tampilan pada **Daftar Muzakki** berdasarkan domisili Warga daerah/Non-daerah serta RW dan RT dari Master Wilayah Lembaga aktif. Pilihan RT mengikuti RW yang dipilih.
 - Menambahkan filter domisili, RW, RT, asnaf hasil klasifikasi, dan status verifikasi pada **Daftar calon / penerima Mustahik**. Opsi asnaf mencakup kategori yang tersedia pada model penilaian, Cukup Layak, serta data yang belum diklasifikasikan; status verifikasi mengikuti status record yang tersedia.
 - Filter dan pencarian diterapkan sebelum helper paginasi bersama, menyediakan aksi reset, dan menyimpan state terpisah per Lembaga. Data baris tetap dibatasi pada tenant aktif.
-- Filter bersifat presentation-only: tidak mengubah identitas/membership Muzakki, skor atau hasil asnaf Mustahik, status verifikasi, data survei, transaksi, role, alokasi, maupun penyaluran. Menghindari benturan ID pencarian V5 dengan listener pencarian legacy.
+- Filter bersifat presentation-only: tidak mengubah identitas/membership Muzakki, skor atau hasil asnaf Mustahik, status verifikasi, data survei, transaksi, role, alokasi, maupun penyaluran. Pencarian V5 memakai ID khusus yang terpisah dari ID legacy; handler lama kemudian dibersihkan pada entri changelog berikutnya.
 - Menambahkan tes regresi direktori yang mencakup domisili, RW/RT, asnaf, verifikasi, pencarian, reset, paginasi, dan isolasi dua tenant. Cache service worker dinaikkan.
 - Batas prototype tetap berlaku: data demo berada di `localStorage`; filter antarmuka bukan kontrol akses server dan belum menggantikan otorisasi/backend produksi.
 

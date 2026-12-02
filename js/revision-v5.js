@@ -3281,7 +3281,6 @@
   const baseRenderPage = A.renderPage
   A.set('renderPage', renderPageV5)
   A.set('tenantPage', tenantPageV5)
-  A.set('muzakkiPage', muzakkiPageV5)
   A.set('auditPage', auditPageV5)
   A.set('reportsPage', reportsPageV5)
 

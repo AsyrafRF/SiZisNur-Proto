@@ -6,7 +6,15 @@ const crypto = require('node:crypto');
 
 const appPath = path.join(__dirname, '..', 'js', 'app.js');
 const revisionPath = path.join(__dirname, '..', 'js', 'revision-v5.js');
-let source = fs.readFileSync(appPath, 'utf8').replace(/\r\n/g, '\n');
+const coreSource = fs.readFileSync(appPath, 'utf8').replace(/\r\n/g, '\n');
+const revisionSource = fs.readFileSync(revisionPath, 'utf8').replace(/\r\n/g, '\n');
+assert.doesNotMatch(coreSource, /function muzakkiPage\s*\(/, 'legacy Muzakki page renderer must stay removed');
+assert.doesNotMatch(coreSource, /function muzakkiTable\s*\(/, 'legacy Muzakki table renderer must stay removed');
+assert.doesNotMatch(coreSource, /search-muzakki/, 'legacy Muzakki search ID and listener must stay removed');
+assert.doesNotMatch(coreSource, /get muzakkiPage|name==='muzakkiPage'/, 'legacy renderer must not remain exposed through the core bridge');
+assert.doesNotMatch(revisionSource, /A\.set\('muzakkiPage'/, 'V5 renderer must not be redundantly re-exported through the bridge');
+assert.match(revisionSource, /case 'muzakki': return muzakkiPageV5\(\)/, 'V5 must remain the active Muzakki page renderer');
+let source = coreSource;
 source = source.replace(
   'render();\n})();',
   'window.__SiZisNurTest={loginRef:login,html:()=>elements.app.innerHTML};\nrender();\n})();'
