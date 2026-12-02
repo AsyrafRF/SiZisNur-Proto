@@ -1175,3 +1175,5 @@ body.dark .decision-no {
 .counter-muzakki-lookup .scan-inline{align-items:stretch}
 .counter-muzakki-lookup .scan-inline input{min-width:0;flex:1}
 @media(max-width:620px){.muzakki-id-card{padding:16px}.muzakki-id-card-body{align-items:flex-start;gap:12px}.muzakki-id-card-qr{width:148px}.muzakki-id-card-info b{font-size:.88rem}.muzakki-id-card-foot{font-size:.62rem}.counter-muzakki-lookup .scan-inline{flex-wrap:wrap}.counter-muzakki-lookup .scan-inline input{flex-basis:100%}}
+
+.rw-header{display:flex;align-items:center;gap:8px}.badge-rt{display:inline-block;padding:2px 10px;font-size:12px;font-weight:500;line-height:1.4;color:var(--muted);background-color:#f1f5f9;border:1px solid #e2e8f0;border-radius:9999px}
