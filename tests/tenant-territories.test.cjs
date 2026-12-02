@@ -43,7 +43,7 @@ const db = bridge.db;
 // Master data examples and lembaga-specific foreign-key boundaries.
 const annurArea = db.areas.find((x) => x.tenantId === 'TN-ANNUR');
 const alhikmahArea = db.areas.find((x) => x.tenantId === 'TN-ALHIKMAH');
-assert.equal(annurArea.name, 'Perumahan Villa Pesona Asri');
+assert.equal(annurArea.name, 'Perumahan VPA - Marbella 2');
 assert.equal(alhikmahArea.name, 'Kompleks Buana Citra');
 
 // Column H is now a tenant-scoped master reference rather than a hard-coded NON RW 10 label.
@@ -61,16 +61,16 @@ assert.equal(window.__SIZISNUR_SCORE_MUSTAHIK_REGION(`AREA_RT|${alhikmahRtForSco
 const annurAssessmentField = window.__SIZISNUR_MUSTAHIK_REGION_FIELD({ region: '' }, 'TN-ANNUR');
 assert.ok(annurAssessmentField.includes(`NON_AREA|${annurArea.id}`));
 assert.ok(annurAssessmentField.includes(`AREA_RT|${annurRtForScore.id}`));
-assert.ok(annurAssessmentField.includes('Non-Perumahan Villa Pesona Asri'));
+assert.ok(annurAssessmentField.includes('Non-Perumahan VPA - Marbella 2'));
 assert.ok(!annurAssessmentField.includes('Kompleks Buana Citra'));
 const alhikmahAssessmentField = window.__SIZISNUR_MUSTAHIK_REGION_FIELD({ region: '' }, 'TN-ALHIKMAH');
 assert.ok(alhikmahAssessmentField.includes(`NON_AREA|${alhikmahArea.id}`));
 assert.ok(alhikmahAssessmentField.includes('Non-Kompleks Buana Citra'));
-assert.ok(!alhikmahAssessmentField.includes('Perumahan Villa Pesona Asri'));
+assert.ok(!alhikmahAssessmentField.includes('Perumahan VPA - Marbella 2'));
 const annurRws = db.rws.filter((x) => x.tenantId === 'TN-ANNUR');
 const alhikmahRws = db.rws.filter((x) => x.tenantId === 'TN-ALHIKMAH');
 assert.equal(annurRws.length, 1);
-assert.equal(annurRws[0].name, 'RW 11');
+assert.equal(annurRws[0].name, 'RW 10');
 assert.equal(db.rts.filter((x) => x.tenantId === 'TN-ANNUR' && x.rwId === annurRws[0].id).length, 6);
 assert.equal(alhikmahRws.length, 2);
 assert.equal(JSON.stringify(alhikmahRws.map((rw) => db.rts.filter((x) => x.tenantId === 'TN-ALHIKMAH' && x.rwId === rw.id).length).sort((a, b) => a - b)), '[5,10]');
@@ -84,14 +84,14 @@ assert.ok(annurPerson, 'Annur demo person should exist');
 assert.ok(alhikmahPerson, 'Al-Hikmah demo person should exist');
 assert.equal(annurPerson.domicileStatus, 'warga_daerah');
 assert.equal(annurPerson.areaId, annurArea.id);
-assert.equal(db.rws.find((x) => x.id === annurPerson.rwId).name, 'RW 11');
+assert.equal(db.rws.find((x) => x.id === annurPerson.rwId).name, 'RW 10');
 assert.equal(alhikmahPerson.domicileStatus, 'non_daerah');
 assert.equal(alhikmahPerson.areaId, null);
 
 // Form fields are dropdowns backed by lembaga master data; free-typed RT is absent.
 const annurForm = window.__SIZISNUR_DOMICILE_FIELDS(null, 'TN-ANNUR');
-assert.ok(annurForm.includes('Warga Perumahan Villa Pesona Asri'));
-assert.ok(annurForm.includes('Non-Perumahan Villa Pesona Asri'));
+assert.ok(annurForm.includes('Warga Perumahan VPA - Marbella 2'));
+assert.ok(annurForm.includes('Non-Perumahan VPA - Marbella 2'));
 assert.ok(annurForm.includes('name="rwId"'));
 assert.ok(annurForm.includes('name="rtId"'));
 assert.ok(!annurForm.includes('name="rt"'));
@@ -185,8 +185,8 @@ assert.ok(modal.indexOf('name="domicileStatus"') < modal.indexOf('name="address"
 // Lembaga admin pages and recaps render the hierarchy for the selected tenant.
 app.navigateRef('tenant');
 assert.ok(app.html().includes('Master wilayah administratif'));
-assert.ok(app.html().includes('Perumahan Villa Pesona Asri'));
-assert.ok(app.html().includes('RW 11'));
+assert.ok(app.html().includes('Perumahan VPA - Marbella 2'));
+assert.ok(app.html().includes('RW 10'));
 assert.ok(app.html().includes('RT 06'));
 assert.ok(app.html().includes('Rekap identitas Daerah / RW / RT'));
 assert.ok(app.html().includes('Mustahik'));

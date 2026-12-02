@@ -31,7 +31,7 @@ Reset dan hapus data memerlukan frasa konfirmasi `RESET DEFAULT` atau `HAPUS SEM
 - Setelah **Hapus semua data simulasi**, koleksi pengguna lembaga kosong. Tidak ada akun Relawan, Muzakki, Admin lembaga, atau akun demo lain yang dibuat ulang otomatis saat browser dimuat ulang. Satu-satunya akun yang dipertahankan adalah Admin SiZisNur (Root).
 - Penghapusan tidak menghapus kode aplikasi, matriks hak akses, komponen Master Wilayah, konfigurasi form, ataupun fungsi halaman. Jika belum ada lembaga, halaman Muzakki menampilkan pesan **“Belum ada Lembaga yang terdaftar”** dan menjelaskan bahwa akun tetap aktif tetapi perlu menunggu lembaga dibuat/disetujui. Fitur memilih lembaga, profil keanggotaan, keluarga, kalkulator, dan rencana bayar baru aktif sesuai prasyarat setelah lembaga tersedia.
 - Ketika Root membuat lembaga baru atau menyetujui pengajuan lembaga, sistem otomatis membuat satu record induk **Daerah** untuk tenant baru. RW dan RT sengaja belum diisi; Admin lembaga mengaturnya melalui **Profil Lembaga → Master wilayah administratif**. Dengan demikian reset tidak menghilangkan fitur, tetapi hanya menghapus record data wilayah lama.
-- Master wilayah seed An-Nur berisi Perumahan Villa Pesona Asri, RW 11, RT 01–06. Pada preset Multi-Lembaga, Al-Hikmah juga memiliki Kompleks Buana Citra, RW 1 (RT 01–10) dan RW 2 (RT 01–05). Tenant lain memulai dari Daerah induk dan mengatur RW/RT sendiri.
+- Master wilayah seed An-Nur berisi Perumahan VPA - Marbella 2, RW 10, RT 01–06. Pada preset Multi-Lembaga, Al-Hikmah juga memiliki Kompleks Buana Citra, RW 1 (RT 01–10) dan RW 2 (RT 01–05). Tenant lain memulai dari Daerah induk dan mengatur RW/RT sendiri.
 
 ## Dataset dan hak akses role
 

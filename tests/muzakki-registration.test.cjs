@@ -152,7 +152,7 @@ assert.ok(joinMarkup.includes('ID UNIK LEMBAGA'));
 assert.ok(joinMarkup.includes('MAN-06426'));
 assert.ok(joinMarkup.includes('AH-6482'), 'the institution selector distinguishes the second similar-name institution by its public code');
 assert.ok(joinMarkup.includes('Alamat lengkap lembaga'));
-assert.ok(joinMarkup.includes('Perumahan Villa Pesona Asri'));
+assert.ok(joinMarkup.includes('Perumahan VPA - Marbella 2'));
 assert.ok(joinMarkup.includes('PETA SIMULASI'));
 assert.ok(joinMarkup.includes('Belum ada foto lembaga'));
 assert.ok(joinMarkup.includes('Jl. Contoh Nomor 10, Takokak'));
