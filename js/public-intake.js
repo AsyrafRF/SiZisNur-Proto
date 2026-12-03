@@ -554,7 +554,7 @@
       id: A.id('TR'), tenantId: ctx.link.tenantId, periodId: period.id, serial, personId: person.id,
       recordedBy: null, handledBy: null, operatorId: null, assignedAmilId: null, jiwa: units,
       lines: payment.lines, paymentEstimate: { due: payment.estimate.dueMoney, dueRice: payment.estimate.dueRice, paid: payment.paidMoney, paidRice: payment.paidRice, excessAllocated: payment.excessAllocatedMoney, excessAllocatedRice: payment.excessAllocatedRice, method: 'shared-multi-line-calculator', breakdown: payment.breakdown },
-      source: 'public-intake', publicIntakeLinkId: ctx.link.id, contactVerifiedChannel: session.identity.otpChannel,
+      source: 'public-intake', sourceLabel: window.__SIZISNUR_TRANSACTION_SOURCE_LABEL?.({ source: 'public-intake', tenantId: ctx.link.tenantId, personId: person.id }) || 'Publik (—)', publicIntakeLinkId: ctx.link.id, contactVerifiedChannel: session.identity.otpChannel,
       contactVerifiedAt: createdAt, createdAt, expiresAt: transactionExpiresAt(createdAt),
       status: 'pending', note: String(data.note || '').trim(),
     }

@@ -210,7 +210,25 @@ assert.match(publicSource, /Lembaga/);
 
 // Counter entry opens the exact same multi-line calculator used by Muzakki and public intake.
 const bridge = window.__SiZisNurBridge;
+assert.equal(window.__SIZISNUR_FORMAT_TRANSACTION_SOURCE_LABEL('amil', 'Amil Konter 01'), 'Amil (AK)');
+assert.equal(window.__SIZISNUR_FORMAT_TRANSACTION_SOURCE_LABEL('operator', 'Operator Penerimaan'), 'Konter (OP)');
+assert.equal(window.__SIZISNUR_FORMAT_TRANSACTION_SOURCE_LABEL('self-service', 'Ahmad Fadli Ramadhan'), 'Mandiri (AFR)');
+assert.equal(window.__SIZISNUR_FORMAT_TRANSACTION_SOURCE_LABEL('public-intake', 'Siti Nur Aisyah'), 'Publik (SNA)');
+assert.equal(window.__SIZISNUR_TRANSACTION_SOURCE_LABEL({ source: 'self-service', tenantId: 'TN-ANNUR', personId: 'PS-01' }), 'Mandiri (MD)', 'legacy self-service transactions derive initials from the Muzakki name');
+const sourceTestAmil = bridge.db.users.find((user) => user.id === 'US-AML' && user.tenantId === 'TN-ANNUR');
+const sourceTestOperator = bridge.db.users.find((user) => user.id === 'US-OPR' && user.tenantId === 'TN-ANNUR');
+const testInitials = (name) => String(name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').match(/[A-Za-z]+/g)?.map((word) => word[0]).join('').toUpperCase() || '—';
+assert.ok(sourceTestAmil && sourceTestOperator, 'seed includes tenant-scoped Amil and Operator actors');
+assert.equal(window.__SIZISNUR_TRANSACTION_SOURCE_LABEL({ source: 'counter', tenantId: 'TN-ANNUR', recordedBy: sourceTestAmil.id, serial: 'AM-TEST' }), `Amil (${testInitials(sourceTestAmil.name)})`, 'counter entry recorded by an Amil is labeled with Amil initials');
+assert.equal(window.__SIZISNUR_TRANSACTION_SOURCE_LABEL({ source: 'counter', tenantId: 'TN-ANNUR', recordedBy: sourceTestOperator.id, serial: 'OP-TEST' }), `Konter (${testInitials(sourceTestOperator.name)})`, 'counter entry recorded by an Operator is labeled with Operator initials');
+assert.equal(window.__SIZISNUR_TRANSACTION_SOURCE_LABEL({ source: 'counter', tenantId: 'TN-ANNUR', recordedBy: sourceTestOperator.id, serial: 'AM-LEGACY' }), `Konter (${testInitials(sourceTestOperator.name)})`, 'a known Operator role takes precedence over an old serial prefix');
+assert.equal(window.__SIZISNUR_TRANSACTION_SOURCE_LABEL({ source: 'counter', tenantId: 'TN-ANNUR', recordedBy: 'US-ADM', operatorId: sourceTestOperator.id, serial: 'OP-LEGACY' }), `Konter (${testInitials(sourceTestOperator.name)})`, 'the recorded operator attribution is used when an older record has a separate administrator reference');
+assert.equal(window.__SIZISNUR_TRANSACTION_SOURCE_LABEL({ tenantId: 'TN-ANNUR', serial: 'T2-000001' }), 'Sumber lama (—)', 'legacy transactions without reliable source attribution are not assigned a guessed actor');
 assert.match(bridge.fld('Nominal uji', 'sampleMoney', 1234567890, 'text', 'inputmode="numeric" data-format="idr"'), /value="1\.234\.567\.890"/);
+bridge.login('US-OPR');
+assert.match(bridge.transactionsPage(), /Sumber Input/, 'Operator transaction list displays the standardized source column');
+bridge.login('US-PGR');
+assert.match(bridge.transactionsPage(), /Sumber Input/, 'Pengurus transaction list displays the standardized source column');
 bridge.login('US-OPR');
 window.__SIZISNUR_OPEN_OPERATOR_TRANSACTION();
 const operatorModal = elements['modal-root'].innerHTML;

@@ -1,5 +1,12 @@
 # Changelog SiZisNur Prototype
 
+## Penyelarasan label Sumber Input transaksi zakat — 3 Desember 2026
+
+- Menyamakan label sumber menjadi `Amil (INISIAL)`, `Konter (INISIAL)`, `Mandiri (INISIAL)`, dan `Publik (INISIAL)` berdasarkan kanal pencatatan dan nama pelaku/pemilik transaksi.
+- Menerapkan label pada struk layar/PDF, thermal, PNG, daftar transaksi, layar verifikasi, riwayat Muzakki, ringkasan/dashboard, rincian shift, serta laporan dan ekspor penerimaan.
+- Menyimpan `sourceLabel` sebagai metadata tampilan pada transaksi baru dan mempertahankan enum `source` beserta aturan izin, filter, state transaksi, dan pembatalannya. Data lama diatribusikan hanya jika enum, nomor seri, atau referensi akun memberikan bukti memadai; data yang tidak dapat ditelusuri diberi label `Sumber lama (—)`.
+- Menambahkan tes format inisial dan atribusi transaksi formulir publik, memperbarui dokumentasi alur transaksi, dan menaikkan cache service worker. Tidak mengubah kalkulasi zakat, status transaksi, QR, verifikasi, setoran, rekonsiliasi, jurnal, alokasi, atau distribusi.
+
 ## Halaman error, akses ditolak, dan Offline / No Connection — 3 Desember 2026
 
 - Menambahkan halaman 400 Bad Request, 401 Unauthorized, 403 Forbidden, 404 Not Found, 429 Too Many Requests, 500 Internal Server Error, 503 Service Unavailable, serta Offline / No Connection. Desain memakai identitas hijau SiZisNur, logo brand, layout responsif, dan preferensi light/dark yang sama dengan aplikasi.

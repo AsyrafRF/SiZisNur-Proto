@@ -780,6 +780,70 @@
     }
   }
   A.set('transactionTotals', effectiveTotals)
+
+  // Keep the stored source enum stable for workflow rules. This display label
+  // records who initiated the transaction without changing cancellation logic.
+  function transactionNameInitials(name) {
+    const words = String(name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').match(/[A-Za-z]+/g) || []
+    return words.map((word) => word[0]).join('').toUpperCase() || '—'
+  }
+  function formatTransactionSourceLabel(channel, name) {
+    const labels = {
+      amil: 'Amil', counter: 'Konter', operator: 'Konter',
+      'self-service': 'Mandiri', mandiri: 'Mandiri',
+      'public-intake': 'Publik', publik: 'Publik',
+    }
+    const label = labels[String(channel || '').toLowerCase()] || 'Sumber lama'
+    return `${label} (${transactionNameInitials(name)})`
+  }
+  function transactionSourceLabel(tx) {
+    if (!tx) return 'Sumber lama (—)'
+    if (String(tx.sourceLabel || '').trim()) return String(tx.sourceLabel).trim()
+
+    const person = db.persons.find((item) => item.id === tx.personId && item.tenantId === tx.tenantId)
+    if (tx.source === 'self-service') return formatTransactionSourceLabel('self-service', person?.name)
+    if (tx.source === 'public-intake') return formatTransactionSourceLabel('public-intake', person?.name)
+
+    const findTenantUser = (id) => db.users.find((item) => item.id === id && item.tenantId === tx.tenantId)
+    const recordedByUser = findTenantUser(tx.recordedBy)
+    const operatorUser = findTenantUser(tx.operatorId)
+    const creator = [recordedByUser, operatorUser].find((item) => ['Amil', 'Operator'].includes(item?.role)) || recordedByUser || operatorUser
+    const serial = String(tx.serial || '')
+
+    // A known creator role takes precedence over legacy serial conventions.
+    if (creator?.role === 'Amil') return formatTransactionSourceLabel('amil', creator.name)
+    if (creator?.role === 'Operator') return formatTransactionSourceLabel('operator', creator.name)
+
+    if (['counter', 'operator'].includes(tx.source)) {
+      if (/^AM-/i.test(serial)) {
+        const actor = findTenantUser(tx.handledBy) || findTenantUser(tx.assignedAmilId)
+        return formatTransactionSourceLabel('amil', actor?.name)
+      }
+      if (/^OP-/i.test(serial)) {
+        const actor = findTenantUser(tx.operatorId) || (creator?.role === 'Operator' ? creator : null)
+        return formatTransactionSourceLabel('operator', actor?.name)
+      }
+      return 'Sumber lama (—)'
+    }
+
+    // Legacy records did not always persist their source enum. Use the old
+    // serial / operator reference when it is conclusive; otherwise don't invent
+    // an actor for historical data that cannot be attributed reliably.
+    if (/^AM-/i.test(serial)) {
+      const actor = findTenantUser(tx.handledBy) || findTenantUser(tx.assignedAmilId)
+      return formatTransactionSourceLabel('amil', actor?.name)
+    }
+    if (tx.operatorId || /^OP-/i.test(serial)) {
+      const actor = findTenantUser(tx.operatorId)
+      return formatTransactionSourceLabel('operator', actor?.name)
+    }
+    if (/^MS-/i.test(serial)) return formatTransactionSourceLabel('self-service', person?.name)
+    if (/^PU-/i.test(serial)) return formatTransactionSourceLabel('public-intake', person?.name)
+    return 'Sumber lama (—)'
+  }
+  window.__SIZISNUR_TRANSACTION_SOURCE_LABEL = transactionSourceLabel
+  window.__SIZISNUR_FORMAT_TRANSACTION_SOURCE_LABEL = formatTransactionSourceLabel
+
   function revisedMetrics() {
     const period = currentPeriod() || A.scoped('periods')[0]
     const transactions = A.scoped('transactions').filter((x) => x.periodId === period?.id && !['batal', 'expired', 'kedaluwarsa'].includes(x.status))
@@ -827,7 +891,7 @@
       const receipt = activeUser()?.role === 'Pengurus' ? '<span class="caption">Baca laporan</span>' : actionFor('Struk / QR', 'receipt-open', tx.id, 'sm')
       const correction = ['paid', 'disetor', 'kas_diterima', 'terverifikasi'].includes(tx.status) && ['Amil', 'Operator'].includes(activeUser()?.role) ? actionFor('Ajukan koreksi', 'correction-new', tx.id, 'sm') : ''
       const verify = activeUser()?.role === 'Amil' && tx.status === 'pending' ? `<span class="caption">Scan QR untuk verifikasi</span>` : ''
-      return [`<b class="mono">${esc(tx.serial)}</b><div class="tiny mono">${esc(tx.id)}</div>`, `<b>${esc(person?.name || 'Muzakki')}</b><div class="tiny">${tx.jiwa || 1} jiwa</div>`, esc(A.who(tx.handledBy)), esc(tx.source === 'self-service' ? 'Mandiri' : 'Konter'), money(total.money), kilos(total.rice), statusPill(tx.status, 'transaction'), `${receipt} ${correction} ${verify}`]
+      return [`<b class="mono">${esc(tx.serial)}</b><div class="tiny mono">${esc(tx.id)}</div>`, `<b>${esc(person?.name || 'Muzakki')}</b><div class="tiny">${tx.jiwa || 1} jiwa</div>`, esc(A.who(tx.handledBy)), esc(transactionSourceLabel(tx)), money(total.money), kilos(total.rice), statusPill(tx.status, 'transaction'), `${receipt} ${correction} ${verify}`]
     })
   }
   function transactionsPageV5() {
@@ -840,7 +904,7 @@
     let shift = amilShift()
     const shiftBar = amil ? `<section class="card shift-status"><div><b>Shift Amil</b><p class="caption">Sesi pelayanan tercatat otomatis. Verifikasi transaksi hanya aktif selama shift berlangsung.</p><div>${shift ? `<span class="tag ok">Shift berlangsung sejak ${esc(shift.openedAtLabel || new Date(shift.openedAt).toLocaleString('id-ID'))}</span>` : '<span class="tag warn">Belum ada shift aktif</span>'}</div></div><div>${shift ? action('Tutup Shift', 'shift-close', 'danger') : action('Mulai Shift', 'shift-open', 'primary')}</div></section>` : ''
     const scanner = amil ? `<section class="card scanner-card"><div class="card-top"><div><h3>Scan QR transaksi</h3><p class="caption">Pindai struk digital Muzakki atau Operator. Detail transaksi dan identitas Amil muncul sebelum akad dan pembayaran divalidasi.</p></div><span class="tag info">Khusus Amil</span></div><div class="scan-inline"><input id="amil-scan-token" type="text" placeholder="Tempel token QR atau nomor seri" autocomplete="off"><button class="btn primary" data-v5-action="amil-scan">Periksa QR</button><button class="btn" data-v5-action="camera-start" data-camera="amil">Buka kamera</button><button class="btn" type="button" data-qr-image-trigger="amil-qr-image">Unggah gambar QR</button><input id="amil-qr-image" class="qr-image-input" type="file" accept="image/png,image/jpeg,image/webp,image/avif" data-qr-image-scan="amil" hidden></div><video id="amil-camera" class="camera-preview" playsinline muted hidden></video><div id="amil-scan-result" class="section-gap"></div></section>` : ''
-    return `${A.boxhead('Penerimaan dan Verifikasi Amil', 'Satu alur untuk transaksi mandiri Muzakki dan input konter Operator. Semua transaksi dimulai sebagai Pending dan hanya Amil yang mengesahkan pembayaran.', canWalkIn ? action('Input transaksi konter', 'operator-new', 'primary') : '')}${shiftBar}${scanner}<div class="cards">${A.stat('Transaksi periode', txs.length, 'Semua sumber')}${A.stat('Menunggu Amil', txs.filter((x) => x.status === 'pending').length, 'Belum dibayar / diverifikasi')}${A.stat('Disahkan Amil (Paid)', txs.filter((x) => ['paid', 'disetor', 'kas_diterima', 'terverifikasi'].includes(x.status)).length, 'Belum berarti lulus rekonsiliasi Bendahara')}${A.stat('Kedaluwarsa', txs.filter((x) => x.status === 'expired').length, 'Pending lebih dari batas waktu')}</div><div class="card">${cardTitle('Daftar transaksi', 'Filter mengikuti periode aktif lembaga')}${A.table(['Nomor / ID', 'Muzakki', 'Amil', 'Sumber', 'Uang', 'Beras', 'Status', 'Aksi'], transactionTableRows(txs))}</div><div class="alert light">Kode QR terikat pada lembaga asal. Lembaga lain tidak dapat memverifikasi transaksi ini. QR Pending berlaku maksimal 2 jam sejak transaksi dibuat atau sampai periode ditutup, mana yang lebih dahulu. Muzakki wajib membawa QR ke meja Amil sebelum batas tersebut. Pemindaian kamera memerlukan HTTPS dan izin perangkat; gambar QR dapat diunggah dari perangkat, sedangkan input token tetap tersedia.</div>`
+    return `${A.boxhead('Penerimaan dan Verifikasi Amil', 'Satu alur untuk transaksi mandiri Muzakki dan input konter Operator. Semua transaksi dimulai sebagai Pending dan hanya Amil yang mengesahkan pembayaran.', canWalkIn ? action('Input transaksi konter', 'operator-new', 'primary') : '')}${shiftBar}${scanner}<div class="cards">${A.stat('Transaksi periode', txs.length, 'Semua sumber')}${A.stat('Menunggu Amil', txs.filter((x) => x.status === 'pending').length, 'Belum dibayar / diverifikasi')}${A.stat('Disahkan Amil (Paid)', txs.filter((x) => ['paid', 'disetor', 'kas_diterima', 'terverifikasi'].includes(x.status)).length, 'Belum berarti lulus rekonsiliasi Bendahara')}${A.stat('Kedaluwarsa', txs.filter((x) => x.status === 'expired').length, 'Pending lebih dari batas waktu')}</div><div class="card">${cardTitle('Daftar transaksi', 'Filter mengikuti periode aktif lembaga')}${A.table(['Nomor / ID', 'Muzakki', 'Amil', 'Sumber Input', 'Uang', 'Beras', 'Status', 'Aksi'], transactionTableRows(txs))}</div><div class="alert light">Kode QR terikat pada lembaga asal. Lembaga lain tidak dapat memverifikasi transaksi ini. QR Pending berlaku maksimal 2 jam sejak transaksi dibuat atau sampai periode ditutup, mana yang lebih dahulu. Muzakki wajib membawa QR ke meja Amil sebelum batas tersebut. Pemindaian kamera memerlukan HTTPS dan izin perangkat; gambar QR dapat diunggah dari perangkat, sedangkan input token tetap tersedia.</div>`
   }
   A.set('transactionsPage', transactionsPageV5)
 
@@ -853,7 +917,7 @@
     const inactive = ['batal', 'expired', 'kedaluwarsa', 'ditolak'].includes(String(tx.status || '').toLowerCase())
     const paid = ['paid', 'disetor', 'kas_diterima', 'terverifikasi'].includes(String(tx.status || '').toLowerCase())
     const heading = tx.status === 'batal' ? 'CATATAN RENCANA DIBATALKAN' : ['expired', 'kedaluwarsa'].includes(tx.status) ? 'CATATAN RENCANA KEDALUWARSA' : paid ? 'BUKTI SETOR ZAKAT · SIMULASI' : 'STRUK RENCANA ZAKAT · SIMULASI'
-    const source = tx.source === 'public-intake' ? 'Formulir publik' : tx.source === 'self-service' ? 'Layanan mandiri' : 'Input petugas / konter'
+    const source = transactionSourceLabel(tx)
     const itemRows = (tx.lines || []).map((line) => {
       const quantity = Number(line.quantity) > 0 && line.unitLabel ? ` · ${Number(line.quantity).toLocaleString('id-ID')} ${esc(line.unitLabel)}` : ''
       const basis = Number(line.assetsValue) > 0 ? `<small class="receipt-line-detail">Dasar perhitungan: ${money(line.assetsValue)}</small>` : ''
@@ -861,7 +925,7 @@
     }).join('')
     const token = transactionToken(tx)
     const qr = inactive ? '<div class="alert danger">QR tidak aktif dan tidak dapat dipindai untuk verifikasi transaksi.</div>' : `<div class="receipt-qr">${A.qr(token)}</div><div class="mono receipt-token">${esc(token)}</div>`
-    return `<div class="receipt-preview"><div class="receipt-brand"><b>${esc(institution?.name || 'SiZisNur')}</b><small>${heading}</small></div><div class="receipt-data"><div><span>Nomor transaksi</span><b>${esc(tx.serial || tx.id)}</b></div><div><span>ID transaksi</span><b class="mono">${esc(tx.id)}</b></div><div><span>Tanggal</span><b>${esc(tx.createdAt ? new Date(tx.createdAt).toLocaleString('id-ID') : '—')}</b></div><div><span>Nama Muzakki</span><b>${esc(person?.name || 'Muzakki')}</b></div><div><span>Jumlah jiwa / unit</span><b>${Number(tx.jiwa || 1).toLocaleString('id-ID')}</b></div><div><span>Sumber input</span><b>${source}</b></div><div><span>Status</span>${statusPill(tx.status, 'transaction')}</div><div><span>Batas verifikasi Amil (2 jam)</span><b>${tx.expiresAt ? esc(new Date(tx.expiresAt).toLocaleString('id-ID')) : '—'}</b></div></div><div class="receipt-lines"><b>Rincian pembayaran</b><div class="mini-list">${itemRows || '<div class="mini-item"><span>Rincian tidak tersedia</span><b>—</b></div>'}</div></div><div class="receipt-totals"><div class="mini-item"><b>Total uang</b><b>${money(totals.money)}</b></div><div class="mini-item"><b>Total beras</b><b>${kilos(totals.rice)}</b></div></div>${qr}<p class="receipt-thanks">${inactive ? `Catatan arsip transaksi berstatus ${esc(tx.status)}. QR tidak berlaku.` : paid ? `Pembayaran telah disahkan Amil pada ${esc(institution?.name || 'lembaga')}.` : `Rencana pembayaran tercatat pada ${esc(institution?.name || 'lembaga')}. Segera tunjukkan QR ini kepada Amil. Verifikasi harus selesai paling lambat 2 jam sejak transaksi dibuat, yaitu ${tx.expiresAt ? esc(new Date(tx.expiresAt).toLocaleString('id-ID')) : '—'}. Setelah itu QR tidak berlaku.`}</p><small>Dokumen simulasi prototype. Struk rencana berstatus Pending bukan bukti pembayaran resmi.</small></div>`
+    return `<div class="receipt-preview"><div class="receipt-brand"><b>${esc(institution?.name || 'SiZisNur')}</b><small>${heading}</small></div><div class="receipt-data"><div><span>Nomor transaksi</span><b>${esc(tx.serial || tx.id)}</b></div><div><span>ID transaksi</span><b class="mono">${esc(tx.id)}</b></div><div><span>Tanggal</span><b>${esc(tx.createdAt ? new Date(tx.createdAt).toLocaleString('id-ID') : '—')}</b></div><div><span>Nama Muzakki</span><b>${esc(person?.name || 'Muzakki')}</b></div><div><span>Jumlah jiwa / unit</span><b>${Number(tx.jiwa || 1).toLocaleString('id-ID')}</b></div><div><span>Sumber Input</span><b>${esc(source)}</b></div><div><span>Status</span>${statusPill(tx.status, 'transaction')}</div><div><span>Batas verifikasi Amil (2 jam)</span><b>${tx.expiresAt ? esc(new Date(tx.expiresAt).toLocaleString('id-ID')) : '—'}</b></div></div><div class="receipt-lines"><b>Rincian pembayaran</b><div class="mini-list">${itemRows || '<div class="mini-item"><span>Rincian tidak tersedia</span><b>—</b></div>'}</div></div><div class="receipt-totals"><div class="mini-item"><b>Total uang</b><b>${money(totals.money)}</b></div><div class="mini-item"><b>Total beras</b><b>${kilos(totals.rice)}</b></div></div>${qr}<p class="receipt-thanks">${inactive ? `Catatan arsip transaksi berstatus ${esc(tx.status)}. QR tidak berlaku.` : paid ? `Pembayaran telah disahkan Amil pada ${esc(institution?.name || 'lembaga')}.` : `Rencana pembayaran tercatat pada ${esc(institution?.name || 'lembaga')}. Segera tunjukkan QR ini kepada Amil. Verifikasi harus selesai paling lambat 2 jam sejak transaksi dibuat, yaitu ${tx.expiresAt ? esc(new Date(tx.expiresAt).toLocaleString('id-ID')) : '—'}. Setelah itu QR tidak berlaku.`}</p><small>Dokumen simulasi prototype. Struk rencana berstatus Pending bukan bukti pembayaran resmi.</small></div>`
   }
   function receiptPrintHtmlV5(tx) {
     return `<style>.receipt{font-family:Arial,sans-serif;max-width:680px;margin:0 auto;padding:24px;color:#182b25}.receipt-preview{border:1px solid #ccd9d3;border-radius:12px;padding:22px}.receipt-brand{text-align:center;border-bottom:1px solid #ccd9d3;padding-bottom:14px;margin-bottom:14px}.receipt-brand b{display:block;font-size:22px}.receipt-brand small{display:block;margin-top:6px;font-weight:700}.receipt-data>div,.receipt .mini-item{display:flex;justify-content:space-between;gap:20px;padding:7px 0;border-bottom:1px solid #e6ece9}.receipt-data span,.receipt .mini-item span{color:#52635c}.receipt-lines{margin-top:16px}.receipt-lines>.mini-list{margin-top:6px}.receipt-totals{border-top:2px solid #52635c;margin-top:14px;padding-top:8px}.receipt-qr{text-align:center;margin:18px auto 8px}.receipt-qr svg{width:180px;height:180px}.receipt-token{font-size:10px;overflow-wrap:anywhere;text-align:center}.receipt-thanks{text-align:center;margin-top:18px}.receipt-preview>small{display:block;text-align:center;color:#64746e;margin-top:12px}</style><div class="receipt">${receiptMarkupV5(tx)}</div>`
@@ -879,7 +943,7 @@
     const inactive = ['batal', 'expired', 'kedaluwarsa', 'ditolak'].includes(status)
     const paid = ['paid', 'disetor', 'kas_diterima', 'terverifikasi'].includes(status)
     const heading = status === 'batal' ? 'RENCANA ZAKAT DIBATALKAN' : ['expired', 'kedaluwarsa'].includes(status) ? 'RENCANA ZAKAT KEDALUWARSA' : paid ? 'BUKTI SETOR ZAKAT - SIMULASI' : 'STRUK RENCANA ZAKAT - SIMULASI'
-    const source = tx.source === 'public-intake' ? 'Formulir publik' : tx.source === 'self-service' ? 'Layanan mandiri' : 'Input petugas / konter'
+    const source = transactionSourceLabel(tx)
     const statusLabels = {
       pending: 'MENUNGGU AMIL', paid: 'PAID - DISAHKAN AMIL', disetor: 'DISERAHKAN BENDAHARA',
       kas_diterima: 'KAS DITERIMA', terverifikasi: 'TERVERIFIKASI', expired: 'KEDALUWARSA',
@@ -1003,7 +1067,7 @@
     const canvas = document.createElement('canvas')
     const lineItems = Array.isArray(tx.lines) ? tx.lines : []
     canvas.width = 900
-    canvas.height = Math.max(1040, 520 + lineItems.length * 54 + (inactive ? 130 : 390))
+    canvas.height = Math.max(1040, 568 + lineItems.length * 54 + (inactive ? 130 : 390))
     const ctx = canvas.getContext('2d')
     if (!ctx) throw new Error('Browser tidak menyediakan Canvas untuk membuat bukti PNG')
     ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, canvas.width, canvas.height)
@@ -1019,7 +1083,7 @@
       ['Nomor transaksi', tx.serial || tx.id], ['ID transaksi', tx.id],
       ['Tanggal', tx.createdAt ? new Date(tx.createdAt).toLocaleString('id-ID') : '—'],
       ['Nama Muzakki', person?.name || 'Muzakki'], ['Jumlah jiwa / unit', `${tx.jiwa || 1}`],
-      ['Status', String(tx.status || '—').toUpperCase()],
+      ['Sumber Input', transactionSourceLabel(tx)], ['Status', String(tx.status || '—').toUpperCase()],
     ]
     ctx.textAlign = 'left'; ctx.fillStyle = '#222222'; ctx.font = '23px Arial'
     let y = 180
@@ -1297,7 +1361,7 @@
       `<b>${esc(periodLabelForTransaction(tx))}</b><div class="tiny">${esc(tenantLabel(tx.tenantId))}</div>`,
       `<b class="mono">${esc(tx.serial || tx.id)}</b>`,
       esc([...new Set(categories)].join(', ') || 'Rincian belum tersedia'),
-      money(totals.money), kilos(totals.rice), personalStatusPill(tx),
+      esc(transactionSourceLabel(tx)), money(totals.money), kilos(totals.rice), personalStatusPill(tx),
       actionFor('Lihat bukti', 'receipt-open', tx.id, 'sm'),
     ]
   }
@@ -1308,7 +1372,7 @@
       esc(new Date(tx.createdAt).toLocaleDateString('id-ID')),
       `<b class="mono">${esc(tx.serial || tx.id)}</b>`,
       esc([...new Set(categories)].join(', ') || 'Rincian belum tersedia'),
-      money(totals.money), kilos(totals.rice), personalStatusPill(tx),
+      esc(transactionSourceLabel(tx)), money(totals.money), kilos(totals.rice), personalStatusPill(tx),
       '<span class="caption">QR tidak aktif</span>',
     ]
   }
@@ -1388,9 +1452,9 @@
         <section class="card my-zis-status-card"><div class="card-top"><h3>Status zakat periode ini</h3>${createAction}</div><div class="my-zis-status-main">${periodStatus}</div>${pending.length ? alert(`Ada ${pending.length} transaksi yang masih menunggu pemeriksaan Amil. Tunjukkan QR transaksi kepada Amil.`, 'warn') : ''}<p class="caption">Catatan: pembayaran berstatus Paid berarti disahkan Amil. Status Terverifikasi hanya diberikan setelah berita acara setoran lulus rekonsiliasi Bendahara.</p></section>
         <section class="card"><h3>Rincian zakat atas nama Anda</h3><div class="my-zis-person-details"><div><span>Nama Muzakki</span><b>${esc(person?.name || account?.displayName || u.name)}</b></div><div><span>Periode</span><b>${esc(period?.name || 'Belum ada periode aktif')}</b></div><div><span>Jumlah transaksi</span><b>${activePeriodTransactions.length}</b></div><div><span>Status verifikasi Bendahara</span><b>${latestProgress?.verified ? '<span class="tag ok">Sudah terverifikasi</span>' : '<span class="tag warn">Belum terverifikasi</span>'}</b></div></div></section>
       </div>
-      <section class="card"><div class="card-top"><div><h3>Jenis zakat yang tercatat periode ini</h3><p class="caption">Tombol Lihat bukti / QR dapat digunakan kembali kapan saja selama transaksi masih tersimpan. Pembatalan hanya tersedia sebelum transaksi diperiksa Amil dan diproses panitia.</p></div></div>${A.table(['Jenis zakat', 'Media', 'Nilai', 'Nomor transaksi', 'Status', 'Bukti / tindakan'], breakdownRows)}</section>
-      ${inactivePeriodTransactions.length ? `<section class="card"><div class="card-top"><div><h3>Transaksi tidak aktif periode ini</h3><p class="caption">Transaksi yang dibatalkan atau kedaluwarsa tetap ditampilkan sebagai riwayat, tetapi tidak dihitung sebagai penerimaan. QR-nya tidak dapat digunakan.</p></div><span class="tag info">${inactivePeriodTransactions.length} transaksi</span></div>${A.table(['Tanggal', 'Nomor transaksi', 'Jenis zakat', 'Uang', 'Beras', 'Status', 'QR'], inactivePeriodTransactions.map(inactivePeriodTransactionRow))}</section>` : ''}
-      <section class="card"><div class="card-top"><div><h3>Riwayat zakat sebelumnya</h3><p class="caption">Riwayat lintas periode dan lembaga yang terhubung ke akun atau identitas Muzakki Anda.</p></div><span class="tag info">${historicalTransactions.length} transaksi</span></div>${historicalTransactions.length ? A.table(['Tanggal', 'Periode / lembaga', 'Nomor', 'Jenis zakat', 'Uang', 'Beras', 'Status', 'Bukti'], historicalTransactions.map(personalHistoryRow)) : alert('Belum ada riwayat zakat dari periode sebelumnya. Transaksi pada periode aktif akan muncul di bagian atas.', 'light')}</section>
+      <section class="card"><div class="card-top"><div><h3>Jenis zakat yang tercatat periode ini</h3><p class="caption">Tombol Lihat bukti / QR dapat digunakan kembali kapan saja selama transaksi masih tersimpan. Pembatalan hanya tersedia sebelum transaksi diperiksa Amil dan diproses panitia.</p></div></div>${A.table(['Jenis zakat', 'Media', 'Nilai', 'Nomor transaksi', 'Sumber Input', 'Status', 'Bukti / tindakan'], breakdownRows)}</section>
+      ${inactivePeriodTransactions.length ? `<section class="card"><div class="card-top"><div><h3>Transaksi tidak aktif periode ini</h3><p class="caption">Transaksi yang dibatalkan atau kedaluwarsa tetap ditampilkan sebagai riwayat, tetapi tidak dihitung sebagai penerimaan. QR-nya tidak dapat digunakan.</p></div><span class="tag info">${inactivePeriodTransactions.length} transaksi</span></div>${A.table(['Tanggal', 'Nomor transaksi', 'Jenis zakat', 'Sumber Input', 'Uang', 'Beras', 'Status', 'QR'], inactivePeriodTransactions.map(inactivePeriodTransactionRow))}</section>` : ''}
+      <section class="card"><div class="card-top"><div><h3>Riwayat zakat sebelumnya</h3><p class="caption">Riwayat lintas periode dan lembaga yang terhubung ke akun atau identitas Muzakki Anda.</p></div><span class="tag info">${historicalTransactions.length} transaksi</span></div>${historicalTransactions.length ? A.table(['Tanggal', 'Periode / lembaga', 'Nomor', 'Jenis zakat', 'Sumber Input', 'Uang', 'Beras', 'Status', 'Bukti'], historicalTransactions.map(personalHistoryRow)) : alert('Belum ada riwayat zakat dari periode sebelumnya. Transaksi pada periode aktif akan muncul di bagian atas.', 'light')}</section>
     </section>`
     return `${A.boxhead('Dashboard Zakat Saya', `Laporan pribadi ${esc(tenantLabel(currentTenantId()))} · ${esc(period?.name || 'Tidak ada periode aktif')}`, '')}${personalDashboard}`
   }
@@ -2004,7 +2068,7 @@
     const tx = {
       id: newId('TR'), tenantId: currentTenantId(), periodId: period.id, serial: `MS-${String(seq).padStart(6, '0')}`,
       personId: person.id, accountId: account.id, accountUserId: activeUser().id, recordedBy: activeUser().id,
-      handledBy: null, operatorId: null, assignedAmilId: null, source: 'self-service', jiwa,
+      handledBy: null, operatorId: null, assignedAmilId: null, source: 'self-service', sourceLabel: formatTransactionSourceLabel('self-service', person.name), jiwa,
       lines: payment.lines, paymentEstimate: { due: payment.estimate.dueMoney, dueRice: payment.estimate.dueRice, paid: payment.paidMoney, paidRice: payment.paidRice, excessAllocated: payment.excessAllocatedMoney, excessAllocatedRice: payment.excessAllocatedRice, method: 'shared-multi-line-calculator', breakdown: payment.breakdown },
       createdAt, expiresAt: transactionExpiryFrom(createdAt),
       status: 'pending', note: d.note || '',
@@ -2028,7 +2092,7 @@
     if (tx.expiresAt && new Date(tx.expiresAt).getTime() <= Date.now()) throw new Error('QR transaksi sudah kedaluwarsa')
     const person = db.persons.find((x) => x.id === tx.personId && x.tenantId === currentTenantId())
     const total = effectiveTotals(tx)
-    A.modal(`Verifikasi dan akad ${tx.serial}`, `<div class="verification-summary"><div class="cards">${A.stat('Muzakki', esc(person?.name || '—'), `${tx.jiwa} jiwa`)}${A.stat('Total uang', money(total.money), 'Diterima langsung oleh Amil')}${A.stat('Total beras', kilos(total.rice), 'Timbang dan cocokkan fisik')}</div><div class="mini-list"><div class="mini-item"><span>Nomor transaksi</span><b class="mono">${esc(tx.serial)}</b></div><div class="mini-item"><span>Sumber</span><b>${tx.source === 'self-service' ? 'Muzakki mandiri' : 'Operator konter'}</b></div><div class="mini-item"><span>Identitas Amil</span><b>${esc(activeUser().name)}</b></div><div class="mini-item"><span>Lembaga</span><b>${esc(A.tenant().name)}</b></div></div>${A.table(['Jenis', 'Media', 'Nominal'], tx.lines.map((line) => [esc(line.category), line.type === 'uang' ? 'Rupiah' : 'Kilogram', line.type === 'uang' ? money(line.value) : kilos(line.value)]))}<div class="akad-panel"><h4>Akad dan doa</h4><p class="arabic">نَوَيْتُ أَنْ أُخْرِجَ زَكَاةَ الْفِطْرِ عَنْ نَفْسِي وَعَنْ مَنْ تَلْزَمُنِي نَفَقَتُهُ لِلّٰهِ تَعَالَى</p><p>Amil memandu niat sesuai jenis zakat, mengonfirmasi ijab kabul dan jumlah yang diserahkan bersama Muzakki.</p><p class="caption">Lafaz ini contoh antarmuka, bukan fatwa. Pengurus perlu memvalidasi teks, dalil, dan praktik akad bersama pembimbing agama setempat.</p></div></div><form data-v5-form="amil-verify" data-id="${esc(tx.id)}"><label class="check"><input type="checkbox" name="paymentReceived" value="yes" required> Uang atau beras fisik telah diterima dan dicocokkan</label><label class="check"><input type="checkbox" name="akadDone" value="yes" required> Akad telah dipandu dan dikonfirmasi</label>${A.textarea('Catatan Amil (opsional)', 'note', '')}${formButton('Sahkan pembayaran dan terbitkan BSZ')}</form>`, true)
+    A.modal(`Verifikasi dan akad ${tx.serial}`, `<div class="verification-summary"><div class="cards">${A.stat('Muzakki', esc(person?.name || '—'), `${tx.jiwa} jiwa`)}${A.stat('Total uang', money(total.money), 'Diterima langsung oleh Amil')}${A.stat('Total beras', kilos(total.rice), 'Timbang dan cocokkan fisik')}</div><div class="mini-list"><div class="mini-item"><span>Nomor transaksi</span><b class="mono">${esc(tx.serial)}</b></div><div class="mini-item"><span>Sumber Input</span><b>${esc(transactionSourceLabel(tx))}</b></div><div class="mini-item"><span>Identitas Amil</span><b>${esc(activeUser().name)}</b></div><div class="mini-item"><span>Lembaga</span><b>${esc(A.tenant().name)}</b></div></div>${A.table(['Jenis', 'Media', 'Nominal'], tx.lines.map((line) => [esc(line.category), line.type === 'uang' ? 'Rupiah' : 'Kilogram', line.type === 'uang' ? money(line.value) : kilos(line.value)]))}<div class="akad-panel"><h4>Akad dan doa</h4><p class="arabic">نَوَيْتُ أَنْ أُخْرِجَ زَكَاةَ الْفِطْرِ عَنْ نَفْسِي وَعَنْ مَنْ تَلْزَمُنِي نَفَقَتُهُ لِلّٰهِ تَعَالَى</p><p>Amil memandu niat sesuai jenis zakat, mengonfirmasi ijab kabul dan jumlah yang diserahkan bersama Muzakki.</p><p class="caption">Lafaz ini contoh antarmuka, bukan fatwa. Pengurus perlu memvalidasi teks, dalil, dan praktik akad bersama pembimbing agama setempat.</p></div></div><form data-v5-form="amil-verify" data-id="${esc(tx.id)}"><label class="check"><input type="checkbox" name="paymentReceived" value="yes" required> Uang atau beras fisik telah diterima dan dicocokkan</label><label class="check"><input type="checkbox" name="akadDone" value="yes" required> Akad telah dipandu dan dikonfirmasi</label>${A.textarea('Catatan Amil (opsional)', 'note', '')}${formButton('Sahkan pembayaran dan terbitkan BSZ')}</form>`, true)
   }
   function parseTransactionToken(raw) {
     const value = String(raw || '').trim()
@@ -2234,9 +2298,9 @@
     const rows = txs.map((tx) => {
       const person = db.persons.find((item) => item.id === tx.personId && item.tenantId === tx.tenantId)
       const totals = effectiveTotals(tx)
-      return [esc(tx.serial || tx.id), esc(person?.name || 'Muzakki'), esc(shiftDateLabel(tx.verifiedAt || tx.createdAt)), money(totals.money), kilos(totals.rice), statusPill(tx.status, 'transaction')]
+      return [esc(tx.serial || tx.id), esc(person?.name || 'Muzakki'), esc(transactionSourceLabel(tx)), esc(shiftDateLabel(tx.verifiedAt || tx.createdAt)), money(totals.money), kilos(totals.rice), statusPill(tx.status, 'transaction')]
     })
-    A.modal(`Aktivitas shift ${shift.id}`, `<div class="mini-list"><div class="mini-item"><span>Amil</span><b>${esc(A.who(shift.amilId))}</b></div><div class="mini-item"><span>Mulai</span><b>${esc(shiftDateLabel(shift.openedAt))}</b></div><div class="mini-item"><span>Selesai</span><b>${esc(shift.closedAt ? shiftDateLabel(shift.closedAt) : 'Sedang berlangsung')}</b></div><div class="mini-item"><span>Jumlah transaksi</span><b>${rows.length}</b></div></div>${rows.length ? A.table(['No. transaksi', 'Muzakki', 'Waktu verifikasi', 'Uang', 'Beras', 'Status'], rows) : '<div class="empty">Belum ada transaksi yang disahkan pada shift ini.</div>'}`, true)
+    A.modal(`Aktivitas shift ${shift.id}`, `<div class="mini-list"><div class="mini-item"><span>Amil</span><b>${esc(A.who(shift.amilId))}</b></div><div class="mini-item"><span>Mulai</span><b>${esc(shiftDateLabel(shift.openedAt))}</b></div><div class="mini-item"><span>Selesai</span><b>${esc(shift.closedAt ? shiftDateLabel(shift.closedAt) : 'Sedang berlangsung')}</b></div><div class="mini-item"><span>Jumlah transaksi</span><b>${rows.length}</b></div></div>${rows.length ? A.table(['No. transaksi', 'Muzakki', 'Sumber Input', 'Waktu verifikasi', 'Uang', 'Beras', 'Status'], rows) : '<div class="empty">Belum ada transaksi yang disahkan pada shift ini.</div>'}`, true)
   }
 
   function depositsPageV5() {
@@ -2526,7 +2590,7 @@
         modules: [
           { menu: 'Ringkasan', goal: 'Memantau status penghimpunan, rekonsiliasi, dan distribusi secara umum.', steps: ['Periksa lembaga dan periode aktif.', 'Baca kartu penerimaan uang, beras, uang diverifikasi Amil, dan uang yang sudah disalurkan.', 'Gunakan grafik kategori untuk melihat komposisi penerimaan.', 'Catat bagian yang memerlukan pemeriksaan lanjutan lalu buka laporan, rekonsiliasi, atau audit.'], preview: [['Penerimaan', 'Uang dan beras tercatat'], ['Verifikasi', 'Pembayaran yang disahkan Amil'], ['Distribusi', 'Realisasi bantuan'], ['Akses', 'Baca saja kecuali persetujuan program']], result: 'Anda memperoleh gambaran proses tanpa mengubah catatan operasional.' },
           { menu: 'Profil Lembaga', goal: 'Memeriksa identitas lembaga dan informasi UPZ tanpa mengubah master lembaga.', steps: ['Buka Profil Lembaga & UPZ.', 'Periksa nama lembaga, Daerah, jenis UPZ, wilayah BAZNAS tujuan, alamat, dan kontak.', 'Bila ada informasi yang salah, catat koreksinya dan sampaikan kepada Admin.'], preview: [['Nama lembaga', 'Identitas lembaga'], ['Daerah', 'Wilayah layanan'], ['Jenis UPZ', 'UPZ Masjid / Perumahan'], ['Wilayah BAZNAS', 'Tujuan pelaporan'], ['Akses', 'Read-only']], result: 'Anda dapat memastikan identitas lembaga yang digunakan pada laporan.' },
-          { menu: 'Penerimaan dan Verifikasi', goal: 'Membaca histori transaksi dan statusnya sebagai bahan pengawasan.', steps: ['Buka Penerimaan & Verifikasi.', 'Periksa nomor transaksi, Muzakki, petugas, sumber mandiri atau konter, jumlah uang, jumlah beras, dan status.', 'Gunakan rincian struk atau laporan terkait untuk menelusuri transaksi tertentu.', 'Bila menemukan kejanggalan, catat nomor transaksi dan koordinasikan dengan Amil atau Bendahara. Anda tidak dapat mengesahkan atau mengubah transaksi.'], preview: [['Nomor', 'Kode transaksi'], ['Sumber', 'Mandiri / Konter'], ['Jumlah', 'Rupiah dan kilogram'], ['Status', 'Pending / Terverifikasi / Setoran'], ['Akses', 'Baca saja']], result: 'Anda dapat menelusuri transaksi tanpa mengubahnya.' },
+          { menu: 'Penerimaan dan Verifikasi', goal: 'Membaca histori transaksi dan statusnya sebagai bahan pengawasan.', steps: ['Buka Penerimaan & Verifikasi.', 'Periksa nomor transaksi, Muzakki, petugas, label Sumber Input beserta inisial pencatat, jumlah uang, jumlah beras, dan status.', 'Gunakan rincian struk atau laporan terkait untuk menelusuri transaksi tertentu.', 'Bila menemukan kejanggalan, catat nomor transaksi dan koordinasikan dengan Amil atau Bendahara. Anda tidak dapat mengesahkan atau mengubah transaksi.'], preview: [['Nomor', 'Kode transaksi'], ['Sumber Input', 'Amil / Konter / Mandiri / Publik + inisial'], ['Jumlah', 'Rupiah dan kilogram'], ['Status', 'Pending / Terverifikasi / Setoran'], ['Akses', 'Baca saja']], result: 'Anda dapat menelusuri transaksi tanpa mengubahnya.' },
           { menu: 'Serah Terima dan Rekonsiliasi', goal: 'Memeriksa berita acara per shift, kas aktual, dan pencocokan rekening.', steps: ['Buka Serah Terima & Rekonsiliasi.', 'Periksa kode setoran, nama Amil, jumlah transaksi, catatan sistem, nilai aktual fisik, dan status.', 'Buka bagian Mutasi rekening untuk melihat nilai yang dicatat Bendahara, pemeriksa, dan status setoran.', 'Bila terdapat selisih, catat kode setoran dan minta penjelasan atau bukti pendukung dari Bendahara.'], preview: [['Berita acara', 'Kode · Amil · Jumlah transaksi'], ['Kas fisik', 'Uang dan beras aktual'], ['Mutasi rekening', 'Nilai dan pemeriksa'], ['Status', 'Menunggu · Selisih · Terverifikasi'], ['Akses', 'Baca saja']], result: 'Anda dapat memantau tahap serah terima dan mengidentifikasi setoran yang belum selesai.' },
           { menu: 'Alokasi dan Persetujuan Program', goal: 'Meninjau rencana pembagian bantuan dan mengambil keputusan resmi pada prototype.', steps: ['Buka Alokasi & Persetujuan.', 'Cari rencana dengan status Diajukan. Rencana berstatus Draf belum meminta persetujuan Anda.', 'Tekan Tinjau pada baris rencana tersebut.', 'Periksa daftar Mustahik, nilai uang, jumlah beras, total penerima, sumber dana, dan catatan dasar pembagian.', 'Pilih Setujui bila rencana sesuai keputusan dan bukti yang tersedia. Pilih Tolak bila belum layak.', 'Isi catatan keputusan. Jika menolak, alasan wajib ditulis agar Bendahara mengetahui hal yang perlu diperbaiki.', 'Tekan Simpan keputusan dan periksa status rencana pada daftar.'], preview: [['Rencana', 'Nama dan sumber alokasi'], ['Penerima', 'Daftar Mustahik'], ['Nominal', 'Uang dan beras'], ['Keputusan', 'Setujui / Tolak'], ['Tombol', 'Simpan keputusan']], result: 'Status rencana menjadi Disetujui atau Ditolak dan keputusan tersimpan pada catatan audit.', caution: 'Persetujuan ini tidak berarti bantuan sudah dibagikan. Bendahara tetap harus membuat batch dan Relawan mencatat serah terima.' },
           { menu: 'Jurnal dan Laporan Keuangan', goal: 'Memeriksa saldo kas, dana zakat, persediaan beras, dan jurnal yang dibuat otomatis.', steps: ['Buka Jurnal & Laporan Keuangan.', 'Periksa neraca uang dan neraca beras secara terpisah.', 'Baca laporan perubahan dana untuk membandingkan penerimaan dengan penyaluran.', 'Periksa jurnal umum berdasarkan tanggal, referensi, keterangan, akun debit, dan akun kredit.', 'Bila ada nilai tidak wajar, catat referensinya dan minta klarifikasi Bendahara.'], preview: [['Neraca', 'Kas / Bank dan Dana Zakat'], ['Persediaan', 'Beras dalam kg'], ['Perubahan dana', 'Penerimaan dan distribusi'], ['Jurnal', 'Debit · Kredit · Referensi'], ['Akses', 'Baca saja']], result: 'Anda dapat melakukan pengawasan atas pencatatan keuangan tanpa mengubah jurnal.' },
@@ -2936,7 +3000,7 @@
       id: newId('TR'), tenantId: currentTenantId(), periodId: period.id, serial, personId: person.id,
       recordedBy: owner.id, handledBy: null, operatorId: owner.id, assignedAmilId: null, jiwa,
       lines: payment.lines, paymentEstimate: { due: payment.estimate.dueMoney, dueRice: payment.estimate.dueRice, paid: payment.paidMoney, paidRice: payment.paidRice, excessAllocated: payment.excessAllocatedMoney, excessAllocatedRice: payment.excessAllocatedRice, method: 'shared-multi-line-calculator', breakdown: payment.breakdown },
-      source: 'counter', createdAt, expiresAt: transactionExpiryFrom(createdAt),
+      source: 'counter', sourceLabel: formatTransactionSourceLabel(owner.role === 'Amil' ? 'amil' : 'operator', owner.name), createdAt, expiresAt: transactionExpiryFrom(createdAt),
       status: 'pending', note: d.note || '', muzakkiCardId: isNewPerson ? issuedCard?.id || null : null,
     }
     db.transactions.push(tx)
@@ -2999,7 +3063,7 @@
     const territoryRows = territoryReportRows()
     const baznas = [ ['Lembaga / UPZ', A.tenant().name], ['Periode pelaporan', m.period?.name || '—'], ['Jumlah transaksi', m.txs.length], ['Jumlah Muzakki', new Set(m.txs.map((x) => x.personId)).size], ['Penerimaan uang', money(m.received)], ['Penerimaan beras', kilos(m.rice)], ['Pembayaran disahkan Amil (Paid)', money(m.verified)], ['Realisasi distribusi', money(m.sent)], ['Mustahik menerima', new Set(m.distributions.map((x) => x.mustahikId)).size], ['Rekonsiliasi selesai', m.deposits.filter((x) => x.status === 'terverifikasi').length] ]
     const type = state.filters.reportType || 'all'
-    const receiptTable = `<section class="card"><h3>Rincian penghimpunan</h3>${A.table(['Nomor', 'Tanggal', 'Muzakki', 'Sumber', 'Status', 'Uang', 'Beras'], m.txs.map((tx) => [esc(tx.serial), esc(new Date(tx.createdAt).toLocaleDateString('id-ID')), esc(A.person(tx.personId)?.name || 'Muzakki'), esc(tx.source === 'self-service' ? 'Mandiri' : 'Konter'), statusPill(tx.status, 'transaction'), money(effectiveTotals(tx).money), kilos(effectiveTotals(tx).rice)]))}</section>`
+    const receiptTable = `<section class="card"><h3>Rincian penghimpunan</h3>${A.table(['Nomor', 'Tanggal', 'Muzakki', 'Sumber Input', 'Status', 'Uang', 'Beras'], m.txs.map((tx) => [esc(tx.serial), esc(new Date(tx.createdAt).toLocaleDateString('id-ID')), esc(A.person(tx.personId)?.name || 'Muzakki'), esc(transactionSourceLabel(tx)), statusPill(tx.status, 'transaction'), money(effectiveTotals(tx).money), kilos(effectiveTotals(tx).rice)]))}</section>`
     const cashTable = `<section class="card"><h3>Rincian serah terima dan rekening</h3>${A.table(['Kode setoran', 'Amil', 'Jumlah transaksi', 'Kas aktual', 'Rekening', 'Status'], m.deposits.map((x) => [esc(x.id), esc(A.who(x.amilId)), x.transactionIds.length, `${money(x.actualMoney ?? x.declaredMoney)} · ${kilos(x.actualRice ?? x.declaredRice)}`, `${money(x.bankMoney || 0)} · ${kilos(x.bankRice || 0)}`, statusPill(x.status, 'deposit')]))}</section>`
     const distributionTable = `<section class="card"><h3>Rincian distribusi</h3>${A.table(['Tanggal', 'Batch', 'Mustahik ID', 'Uang', 'Beras', 'Pelaksana'], m.distributions.map((x) => [esc(new Date(x.deliveredAt).toLocaleDateString('id-ID')), esc(db.batches.find((b) => b.id === x.batchId)?.name || '—'), esc(x.mustahikId), money(x.money), kilos(x.rice), esc(A.who(x.deliveredBy))]))}</section>`
     const mustahikTable = `<section class="card"><h3>Daftar mustahik terverifikasi</h3>${A.table(['Nomor', 'Nama', 'Status domisili / Daerah / RW / RT', 'Wilayah penilaian (kolom H)', 'Asnaf', 'Status'], m.mustahiks.map((x) => { const p = A.person(x.personId); return [esc(x.registrationNo || x.id), esc(p?.name || '—'), `${esc(p?.domicileStatus === 'warga_daerah' ? 'Warga daerah' : 'Non-daerah')} · ${esc(domicileLabel(p, currentTenantId()))}`, esc(mustahikRegionLabel(x.region, currentTenantId())), esc(x.finalStatus || x.asnaf || '—'), statusPill(x.status)] }))}</section>`
@@ -3242,7 +3306,7 @@
       <div class="two-col dashboard-primary-grid">${chart}${distributionStatus}</div>
       <div class="two-col dashboard-secondary-grid">${workflow}
         <section class="card"><div class="card-top"><h3>Transaksi Terbaru</h3>${canV5('transactions') ? actionFor('Buka transaksi', 'quick-page', 'transactions', 'sm') : ''}</div>
-          ${A.table(['Nomor', 'Muzakki', 'Uang', 'Beras', 'Status'], txs.slice().sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || ''))).slice(0, 6).map((tx) => [esc(tx.serial), esc(A.person(tx.personId)?.name || 'Muzakki'), money(effectiveTotals(tx).money), kilos(effectiveTotals(tx).rice), statusPill(tx.status, 'transaction')]))}
+          ${A.table(['Nomor', 'Muzakki', 'Sumber Input', 'Uang', 'Beras', 'Status'], txs.slice().sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || ''))).slice(0, 6).map((tx) => [esc(tx.serial), esc(A.person(tx.personId)?.name || 'Muzakki'), esc(transactionSourceLabel(tx)), money(effectiveTotals(tx).money), kilos(effectiveTotals(tx).rice), statusPill(tx.status, 'transaction')]))}
         </section>
       </div>`
   }
@@ -3384,7 +3448,7 @@
     if (type === 'cash') return [...heading, ['Kode setoran', 'Amil', 'Tanggal', 'Kas uang IDR', 'Kas beras kg', 'Bank uang IDR', 'Bank beras kg', 'Status'], ...m.deposits.map((x) => [x.id, A.who(x.amilId), x.createdAt, x.actualMoney ?? x.declaredMoney, x.actualRice ?? x.declaredRice, x.bankMoney ?? '', x.bankRice ?? '', x.status])]
     if (type === 'distribution') return [...heading, ['Tanggal', 'Batch', 'Mustahik', 'Uang IDR', 'Beras kg', 'Relawan'], ...m.distributions.map((x) => [x.deliveredAt, db.batches.find((b) => b.id === x.batchId)?.name || '', x.mustahikId, x.money, x.rice, A.who(x.deliveredBy)])]
     if (type === 'mustahik') return [...heading, ['Nomor', 'Nama', 'Status domisili', 'Daerah administratif', 'RW', 'RT', 'Wilayah penilaian (kolom H)', 'Asnaf'], ...A.scoped('mustahiks').map((x) => { const p = A.person(x.personId); const d = domicileParts(p, currentTenantId()); return [x.registrationNo || x.id, p?.name || '', d.status === 'warga_daerah' ? 'Warga daerah' : 'Non-daerah', d.status === 'warga_daerah' ? d.area.name : '', d.rw?.name || '', d.rt?.name || '', x.region || '', x.finalStatus || x.asnaf || ''] })]
-    if (type === 'receipt') return [...heading, ['Nomor', 'Waktu', 'Muzakki', 'Jenis', 'Status', 'Uang IDR', 'Beras kg'], ...m.txs.map((tx) => [tx.serial, tx.createdAt, A.person(tx.personId)?.name || 'Muzakki', tx.lines.map((x) => x.category).join(', '), tx.status, effectiveTotals(tx).money, effectiveTotals(tx).rice])]
+    if (type === 'receipt') return [...heading, ['Nomor', 'Waktu', 'Muzakki', 'Sumber Input', 'Jenis', 'Status', 'Uang IDR', 'Beras kg'], ...m.txs.map((tx) => [tx.serial, tx.createdAt, A.person(tx.personId)?.name || 'Muzakki', transactionSourceLabel(tx), tx.lines.map((x) => x.category).join(', '), tx.status, effectiveTotals(tx).money, effectiveTotals(tx).rice])]
     return [...heading, ['Indikator', 'Nilai'], ['Jumlah transaksi', m.txs.length], ['Jumlah jiwa', sum(m.txs, 'jiwa')], ['Penerimaan uang IDR', m.received], ['Penerimaan beras kg', m.rice], ['Disahkan Amil (Paid) uang IDR', m.verified], ['Disahkan Amil (Paid) beras kg', m.verifiedRice], ['Terverifikasi Bendahara uang IDR', m.reconciled], ['Terverifikasi Bendahara beras kg', m.reconciledRice], ['Distribusi uang IDR', m.sent], ['Distribusi beras kg', m.sentRice], ['Rekonsiliasi selesai', m.deposits.filter((x) => x.status === 'terverifikasi').length], [], ['Tingkat', 'Daerah', 'RW', 'RT', 'Muzakki', 'Mustahik', 'Total'], ...territoryReportRows().map((x) => [x.level, x.areaName, x.rwName, x.rtName, x.muzakki, x.mustahik, x.muzakki + x.mustahik])]
   }
   function reportCsv() {
@@ -3686,7 +3750,7 @@
         case 'receipt-png': { const tx = db.transactions.find((x) => x.id === id); if (!tx || (activeUser()?.role === 'Muzakki' ? !isPersonalTransaction(tx) : tx.tenantId !== currentTenantId())) throw new Error('Transaksi tidak ditemukan atau bukan milik akun ini'); await downloadReceiptPng(tx); break }
         case 'receipt-pdf': { const tx = db.transactions.find((x) => x.id === id); if (!tx || (activeUser()?.role === 'Muzakki' ? !isPersonalTransaction(tx) : tx.tenantId !== currentTenantId())) throw new Error('Transaksi tidak ditemukan atau bukan milik akun ini'); A.printWindow(`Bukti setor ${tx.serial}`, A.receiptHtml(tx), false); break }
         case 'receipt-thermal': { const tx = db.transactions.find((x) => x.id === id); if (!tx || (activeUser()?.role === 'Muzakki' ? !isPersonalTransaction(tx) : tx.tenantId !== currentTenantId())) throw new Error('Transaksi tidak ditemukan atau bukan milik akun ini'); makeReceiptPrint(tx, true); break }
-        case 'muzakki-history': { const txs = A.scoped('transactions').filter((x) => x.personId === id).sort((a, b) => b.createdAt.localeCompare(a.createdAt)); A.modal('Riwayat transaksi Muzakki', A.table(['Tanggal', 'Nomor', 'Jenis', 'Uang', 'Beras', 'Status'], txs.map((x) => [esc(new Date(x.createdAt).toLocaleString('id-ID')), esc(x.serial), esc(x.lines.map((l) => l.category).join(', ')), money(effectiveTotals(x).money), kilos(effectiveTotals(x).rice), statusPill(x.status, 'transaction')]))); break }
+        case 'muzakki-history': { const txs = A.scoped('transactions').filter((x) => x.personId === id).sort((a, b) => b.createdAt.localeCompare(a.createdAt)); A.modal('Riwayat transaksi Muzakki', A.table(['Tanggal', 'Nomor', 'Jenis', 'Sumber Input', 'Uang', 'Beras', 'Status'], txs.map((x) => [esc(new Date(x.createdAt).toLocaleString('id-ID')), esc(x.serial), esc(x.lines.map((l) => l.category).join(', ')), esc(transactionSourceLabel(x)), money(effectiveTotals(x).money), kilos(effectiveTotals(x).rice), statusPill(x.status, 'transaction')]))); break }
         case 'operator-person-new': if (!['Admin', 'Operator', 'Amil'].includes(activeUser()?.role)) throw new Error('Akses ditolak'); operatorPersonModal(); break
         case 'deposit-create': if (activeUser()?.role !== 'Bendahara') throw new Error('Hanya Bendahara yang dapat membuat berita acara'); openDepositBatchModal(); break
         case 'deposit-stage1-open': if (activeUser()?.role !== 'Bendahara') throw new Error('Akses baca saja'); depositStage1Modal(id); break

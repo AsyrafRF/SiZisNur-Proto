@@ -125,6 +125,8 @@ Transaksi muncul pada daftar transaksi lembaga yang sama sehingga petugas dapat 
 
 Formulir publik menggunakan pembangun form, mesin kalkulasi, parser baris, pemeriksaan kelebihan, model rincian, dan renderer struk yang sama dengan Layanan Mandiri Muzakki serta input konter Operator/Amil. Satu transaksi dapat memuat beberapa baris jenis/media (maksimal 12), misalnya Fitrah uang, Fitrah beras, dan Fidyah uang dalam satu nomor transaksi/QR. Dalam aturan prototype, media beras tersedia untuk Fitrah; kategori lain menggunakan uang. Total uang (Rp) dan beras (kg) dihitung terpisah.
 
+Label **Sumber Input** pada transaksi publik menggunakan format `Publik (INISIAL)` berdasarkan nama Muzakki yang mengisi formulir. Label ini konsisten dengan format `Amil (INISIAL)`, `Konter (INISIAL)`, dan `Mandiri (INISIAL)` pada kanal lain; enum teknis asal transaksi tidak diubah.
+
 - Input Rupiah diformat dengan titik ribuan sesuai lokal Indonesia, misalnya `1.250.000`.
 - Input beras menerima koma desimal, misalnya `2,5` kg.
 - Setiap baris menampilkan kewajiban, nilai dibayar, kekurangan/kelebihan, dan parameter kategori yang relevan.

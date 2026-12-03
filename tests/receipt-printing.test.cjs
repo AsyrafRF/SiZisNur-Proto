@@ -61,7 +61,7 @@ assert.ok(person, 'the demo dataset should provide a person for receipt renderin
 const tx = {
   id: 'TR-THERMAL-80-TEST', tenantId: 'TN-ANNUR', periodId: 'PR-1447',
   serial: 'MS-THERMAL-800001', personId: person.id, jiwa: 2,
-  source: 'operator', status: 'pending', createdAt: new Date().toISOString(),
+  source: 'operator', recordedBy: 'US-OPR', operatorId: 'US-OPR', status: 'pending', createdAt: new Date().toISOString(),
   expiresAt: new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString(),
   lines: [
     { category: 'Zakat Fitrah', type: 'uang', value: 90000, quantity: 2, unitLabel: 'jiwa' },
@@ -91,6 +91,7 @@ async function clickAction(action, id) {
   assert.match(thermalHtml, /thermal-receipt/, 'thermal output must use the compact POS-style receipt renderer')
   assert.match(thermalHtml, /DejaVu Sans Mono/, 'thermal output must use a monospace receipt font')
   assert.match(thermalHtml, /thermal-kv/, 'thermal output must align transaction metadata in compact rows')
+  assert.match(thermalHtml, /SUMBER INPUT[\s\S]*Konter \(OP\)/, 'thermal output must show the standardized source label with Operator initials')
   assert.match(thermalHtml, /BATAS VERIFIKASI AMIL \(2 JAM\)/, 'thermal output must print the explicit two-hour Amil verification deadline')
   assert.match(thermalHtml, /TUNJUKKAN QR INI KE MEJA AMIL\. VERIFIKASI MAKSIMAL 2 JAM SEJAK DIBUAT/, 'thermal output must instruct Muzakki to present the QR at the Amil desk within two hours')
   assert.match(thermalHtml, /==========================================/, 'thermal output must use an ASCII section separator')
@@ -109,6 +110,7 @@ async function clickAction(action, id) {
   const pdfHtml = printDocuments[1]
   assert.match(pdfHtml, /receipt-preview/, 'PDF output must use the same receipt renderer')
   assert.match(pdfHtml, /Zakat Fitrah · Beras/, 'PDF output must preserve mixed payment details')
+  assert.match(pdfHtml, /Sumber Input<\/span><b>Konter \(OP\)<\/b>/, 'PDF output must show the same source label as thermal output')
   assert.doesNotMatch(pdfHtml, /thermal-screen-actions|Pratinjau 80 mm/, 'PDF action should retain the normal page layout')
 
   console.log('PASS — thermal 80 mm no longer calls an undefined function; thermal and PDF both print the shared multi-line receipt')
