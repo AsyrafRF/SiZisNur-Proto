@@ -85,7 +85,7 @@ assert.doesNotMatch(verified, /PRIVATE-PERSON-001/)
 assert.doesNotMatch(verified, /100\.000/)
 
 const pending = publicPortal.verifyPublicToken('SIZISNUR|TN-ANNUR|TR-PUBLIC-002|AM-002-PENDING')
-assert.match(pending, /BELUM TERVAKLIDASI/)
+assert.match(pending, /BELUM TERVALIDASI/)
 assert.match(pending, /2 jam sejak transaksi dibuat/)
 assert.match(pending, /meja Amil/)
 assert.doesNotMatch(pending, /STRUK VALID/)
