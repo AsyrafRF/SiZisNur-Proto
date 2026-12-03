@@ -142,8 +142,16 @@ assert.equal(A.user().id, rootAccountId, 'root session remains active after rese
 // Export and import round-trip restores the complete V5 database.
 A.db.transactions.push({ id: 'TR-TEST-ONLY', tenantId: 'TN-ANNUR', periodId: 'PR-1447', serial: 'TEST-001', personId: 'PS-01', lines: [], status: 'tercatat' })
 A.persist()
+A.db.ruleHistory = [{ id: 'RH-BACKUP-TEST', tenantId: 'TN-ANNUR', version: 1, action: 'baseline', rules: { moneyRate: 45000, weights: { fakir: 50, miskin: 35, mualaf: 15 } } }]
+A.db.rules[0].historyId = 'RH-BACKUP-TEST'
+A.db.rules[0].version = 1
+A.persist()
 const exported = settings.backupPayload()
 assert.equal(exported.format, 'SIZISNUR-PROTOTYPE-BACKUP')
+assert.equal(exported.data.ruleHistory[0].id, 'RH-BACKUP-TEST', 'full backup must include tariff history')
+const legacyBackupWithoutRuleHistory = JSON.parse(JSON.stringify(exported.data))
+delete legacyBackupWithoutRuleHistory.ruleHistory
+assert.deepEqual(Array.from(settings.normalizeImportedDatabase(legacyBackupWithoutRuleHistory).ruleHistory), [], 'older V5 backups initialize the new tariff history collection')
 const disabledRootBackup = JSON.parse(JSON.stringify(exported))
 disabledRootBackup.data.platformAdmins[0].active = false
 disabledRootBackup.data.platformAdmins[0].scope = 'tenant'
@@ -168,6 +176,7 @@ assert.ok(window.__SiZisNurTest.html().includes('KONFIRMASI IMPOR'))
 settings.clearAllData({ reload: false })
 assert.equal(A.db.tenants.length, 0)
 assert.equal(A.db.mustahiks.length, 0)
+assert.deepEqual(Array.from(A.db.ruleHistory || []), [], 'clear-all initializes an empty tariff policy history collection')
 for (const key of ['accounts','households','muzakkiMemberships','supportTickets','journalEntries','syncQueue','periodReports','areas','rws','rts']) assert.deepEqual(Array.from(A.db[key] || []), [], `${key} should be an empty initialized collection after clear-all`)
 assert.equal(A.db.platformAdmins.length, 1)
 assert.equal(A.db.platformAdmins[0].id, rootAccountId)
@@ -229,6 +238,7 @@ assert.equal(A.db.tenants.length, 0)
 assert.equal(A.db.users.length, 0)
 assert.equal(A.db.transactions.length, 0)
 assert.equal(A.db.mustahiks.length, 0)
+assert.deepEqual(Array.from(A.db.ruleHistory || []), [], 'clear-all initializes an empty tariff policy history collection')
 for (const key of ['accounts','households','muzakkiMemberships','supportTickets','journalEntries','syncQueue','periodReports','areas','rws','rts']) assert.deepEqual(Array.from(A.db[key] || []), [], `${key} should be an empty initialized collection after clear-all`)
 assert.equal(A.db.platformAdmins.length, 1)
 assert.equal(A.db.users.length, 0, 'clear-all removes every tenant user, including the orphaned US-REL account')

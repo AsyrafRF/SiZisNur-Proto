@@ -1,5 +1,14 @@
 # Changelog SiZisNur Prototype
 
+## Tarif & Konfigurasi Perhitungan: read-only, konfirmasi, dan riwayat versi — 3 Desember 2026
+
+- Menjadikan seluruh input tarif/parameter read-only saat halaman Admin Lembaga pertama kali dibuka. Tombol **Ubah** menjadi satu-satunya cara mengaktifkan input; tombol simpan hanya ditampilkan pada mode edit.
+- Mengalihkan penyimpanan tarif dari mutasi form langsung menjadi alur dua tahap: submit menyiapkan rancangan dan modal perbandingan nilai lama/baru; nilai aktif baru berubah setelah konfirmasi eksplisit. Penerapan memeriksa tenant dan versi dasar agar rancangan dari sesi lama tidak menimpa perubahan yang lebih baru.
+- Menambahkan koleksi `db.ruleHistory` per tenant. Snapshot awal dicatat saat fitur riwayat pertama kali dibuka pada database lama; penyimpanan berikutnya membuat versi baru dengan metadata pelaku, waktu, perubahan, dan referensi versi sebelumnya. Riwayat lama tidak ditimpa.
+- Menambahkan tombol **Riwayat** di sisi kanan header, daftar versi, rincian seluruh tarif/parameter, serta alur replikasi yang memuat snapshot lama sebagai rancangan saja. Replikasi mensyaratkan Sumber/keputusan aturan dan SK wilayah terbaru sama-sama diperbarui sebelum kebijakan dapat diterapkan sebagai versi baru.
+- Mempertahankan cakupan tenant pada pembacaan dan penulisan. Aturan aktif tetap dibaca oleh kalkulator yang sudah ada; transaksi, setoran, persetujuan alokasi, dan laporan historis tidak dihitung ulang. Menambahkan tes untuk read-only, pembatalan, konfirmasi, versi append-only, replikasi, dan isolasi multi-tenant.
+- Memperbarui panduan Admin, UAT, README, dan cache service worker. Batas prototype tetap berlaku: `localStorage` dapat diedit oleh pemilik browser dan bukan arsip immutable/server-side.
+
 ## Audit arsitektur dan pembersihan kode tidak terpakai — 2 Desember 2026
 
 - Mengganti isi HTML renderer lama yang sudah digantikan V5 pada 11 halaman dengan fallback pemuatan yang ringan. Renderer aktif tetap berada pada modul V5; halaman yang masih dirender oleh core tetap dipertahankan.

@@ -10,7 +10,7 @@
   const rootUser = () => A.user()?.scope === 'platform' && A.user()?.role === platform.ROOT_ROLE
   const esc = A.e
   const DB_ARRAYS = [
-    'tenants', 'applications', 'users', 'platformAdmins', 'platformAudit', 'periods', 'rules',
+    'tenants', 'applications', 'users', 'platformAdmins', 'platformAudit', 'periods', 'rules', 'ruleHistory',
     'persons', 'muzakki', 'transactions', 'deposits', 'mustahiks', 'allocations', 'distributions',
     'schedule', 'notifications', 'audit', 'accounts', 'households', 'muzakkiMemberships', 'batches',
     'shiftSessions', 'corrections', 'supportTickets', 'journalEntries', 'syncQueue', 'periodReports',

@@ -7,8 +7,20 @@ Semua data pada prototype adalah data demo lokal. Jangan memakai identitas warga
 1. Jalankan `index.html` melalui server lokal untuk menguji PWA, kamera, dan unggah gambar QR. Kamera memerlukan izin perangkat dan secure context; pembacaan gambar juga memerlukan `BarcodeDetector`.
 2. Pilih **Masuk / Coba Demo**, lalu masuk sesuai role.
 3. Dataset awal adalah **Dataset Masjid An-Nur** (satu lembaga dengan acuan workbook). Untuk mengulang skenario ini, login sebagai **Admin SiZisNur** lalu buka **Pengaturan Prototype → Kembali ke data default An-Nur**. Untuk uji multi-tenant pilih **Dataset Multi-Lembaga**; untuk uji satu lembaga pilih **Dataset Masjid An-Nur**. Ekspor cadangan terlebih dahulu bila perubahan sebelumnya masih diperlukan.
-4. Sebelum skenario transaksi mandiri, login sebagai Admin untuk memeriksa tarif fitrah, fidyah, biaya makan kafarat, nisab maal, harga emas, nisab profesi, dan kadar zakat pada menu Tarif & Konfigurasi Perhitungan. Ubah hanya lembaga uji, lalu kembali login sebagai role yang sedang diuji.
+4. Sebelum skenario transaksi mandiri, login sebagai Admin Lembaga dan periksa konfigurasi tarif serta riwayat pada menu **Tarif & Konfigurasi Perhitungan**. Jalankan skenario UAT tarif di bawah hanya pada dataset/lembaga uji; jangan mengubah data yang sedang dipakai untuk demonstrasi lain.
 5. Catat hasil, browser, perangkat, tanggal, dan temuan yang memerlukan keputusan stakeholder.
+
+## UAT tarif, parameter, riwayat, dan replikasi kebijakan
+
+1. Login sebagai Admin Lembaga pada dataset uji, lalu buka **Tarif & Konfigurasi Perhitungan**. Pastikan seluruh input disabled/read-only, tombol simpan tidak tampil, serta tombol **Riwayat** berada di kanan atas sejajar dengan header halaman.
+2. Buka **Riwayat**. Pastikan versi aktif ditandai, snapshot awal pada database lama dijelaskan sebagai nilai saat fitur riwayat pertama dibuka (bukan rekonstruksi kebijakan lebih lama), riwayat hanya menampilkan versi lembaga aktif, dan setiap item dapat dibuka melalui **Lihat detail**. Periksa semua tarif, nisab, kadar, bobot, ambang skor, Sumber/keputusan aturan, SK wilayah, waktu, dan pelaku penerapan.
+3. Kembali ke halaman konfigurasi dan tekan **Ubah**. Pastikan input dapat diedit dan ada keterangan bahwa nilai masih berupa rancangan. Ubah satu tarif pada dataset uji, lalu tekan **Batalkan perubahan**; pastikan tarif aktif dan riwayat tidak berubah.
+4. Tekan **Ubah** lagi, lakukan perubahan uji, isi Sumber/keputusan aturan dan SK wilayah terbaru, lalu tekan **Simpan tarif dan parameter lembaga**. Pastikan modal menampilkan tiap nilai lama dan nilai baru secara berdampingan.
+5. Pada modal, pilih **Kembali mengubah**. Pastikan belum ada penerapan. Ulangi penyimpanan dan kali ini pilih **Konfirmasi & terapkan tarif**. Pastikan versi baru menjadi aktif, form kembali read-only, audit mencatat penerapan, dan riwayat lama tetap tersedia.
+6. Pastikan transaksi, rincian transaksi, setoran, persetujuan alokasi, dan laporan historis tidak dihitung ulang atau berubah akibat tarif baru. Buat simulasi perhitungan baru untuk memastikan acuan baru dipakai pada transaksi/perhitungan berikutnya.
+7. Dari **Riwayat**, buka detail versi sebelumnya lalu pilih **Replikasi versi ini**. Pastikan nilai hanya dimuat ke form rancangan dan belum mengubah versi aktif. Coba simpan tanpa memperbarui kedua keterangan; sistem harus menolak.
+8. Perbarui **Sumber/keputusan aturan** dan **SK wilayah terbaru** dengan keterangan kebijakan baru, simpan, lalu periksa modal konfirmasi. Setelah dikonfirmasi, pastikan terbentuk versi baru bertipe replikasi, `basedOnHistoryId` menunjuk versi sumber, dan semua versi terdahulu tetap ada tanpa ditimpa.
+9. Pada **Dataset Multi-Lembaga**, ulangi pemeriksaan pada dua lembaga. Pastikan tarif aktif, rancangan edit, riwayat, dan replikasi tidak bocor atau diterapkan ke lembaga lain.
 
 ## A. Filter direktori Muzakki dan calon/penerima Mustahik
 

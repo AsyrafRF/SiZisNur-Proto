@@ -79,7 +79,15 @@ Fitur pembagian, penjadwalan, dan pembayaran insentif Amil tidak disediakan pada
 
 **Batas penting:** aplikasi masih berupa prototype browser berbasis `localStorage`, tanpa backend. Penutupan saat logout dan pembatasan role berjalan di sisi klien pada browser yang sama; penutupan tab bersifat best-effort dan tidak menjamin lintas perangkat. Produksi harus menerapkan penutupan shift di endpoint logout/server, transaksi dan laporan berbasis database server, serta RBAC dan isolasi tenant server-side. Detail teknis tersedia pada `docs/IMPLEMENTASI_TRACKING_SHIFT_AMIL.md`.
 
-Verifikasi kode: `node tests/amil-shifts.test.cjs` menguji alur shift; jalankan seluruh regresi dengan `for f in tests/*.test.cjs; do node "$f"; done`. Pemeriksaan sintaks mencakup semua JavaScript aktif.
+Verifikasi kode: `node tests/amil-shifts.test.cjs` menguji alur shift dan `node tests/rule-config-history.test.cjs` menguji versi tarif per lembaga; jalankan seluruh regresi dengan `for f in tests/*.test.cjs; do node "$f"; done`. Pemeriksaan sintaks mencakup semua JavaScript aktif.
+
+## Tarif & konfigurasi perhitungan per Lembaga
+
+Menu **Tarif & Rumus** pada role Admin Lembaga kini menggunakan alur versi kebijakan. Tampilan awal read-only; tekan **Ubah** untuk menyusun perubahan. Tombol **Simpan tarif dan parameter lembaga** tidak langsung menerapkan nilai, tetapi menampilkan modal yang membandingkan nilai saat ini dengan nilai baru. Penerapan baru dilakukan setelah konfirmasi.
+
+Tombol **Riwayat** menampilkan versi tarif/parameter per Lembaga beserta detail dan waktu penerapan. Replikasi hanya memuat nilai lama sebagai rancangan; Admin wajib memperbarui **Sumber/keputusan aturan** dan **SK wilayah terbaru** sebelum mengonfirmasi kebijakan baru. Setiap penyimpanan menambahkan versi append-only dan tidak menimpa catatan sebelumnya. Perubahan dipakai untuk perhitungan berikutnya, bukan untuk menghitung ulang transaksi historis.
+
+Data versi disimpan pada `db.ruleHistory` bersama database `localStorage` prototype. Pada database lama, versi **Snapshot konfigurasi awal** mencatat nilai yang sedang aktif saat menu pertama kali dibuka; riwayat kebijakan yang lebih lama dan tidak pernah disimpan tidak dapat dipulihkan. Versi setelah snapshot ikut dalam ekspor database penuh, tetapi bukan jaminan immutable atau audit server-side.
 
 ## 7. Pengaturan Prototype
 
@@ -303,7 +311,7 @@ Secara teknis, `index.html` memuat berbagai modul secara berurutan. `app.js` ber
 
 Database demo mempunyai key `sizisnur_demo_database_v5` dengan entitas seperti:
 
-`tenants`, `users`, `persons`, `accounts`, `muzakkiMemberships`, `periods`, `rules`, `transactions`, `shiftSessions`, `deposits`, `corrections`, `journalEntries`, `mustahiks`, `allocations`, `batches`, `distributions`, `audit`, `supportTickets`, dan koleksi platform.
+`tenants`, `users`, `persons`, `accounts`, `muzakkiMemberships`, `periods`, `rules`, `ruleHistory`, `transactions`, `shiftSessions`, `deposits`, `corrections`, `journalEntries`, `mustahiks`, `allocations`, `batches`, `distributions`, `audit`, `supportTickets`, dan koleksi platform.
 
 Model data ini merupakan referensi yang cukup baik untuk merancang schema database produksi.
 

@@ -32,6 +32,14 @@ Contoh tampilan pada panduan merupakan ilustrasi pengenal elemen menu, bukan tan
 
 Amil memulai shift dari tombol **Mulai Shift** pada Penerimaan & Verifikasi; catatan tidak dibuat dari form manual atau jadwal. Transaksi secara otomatis ditautkan ke shift ketika Amil mengesahkan pembayaran menjadi `Paid`. Amil hanya dapat melihat riwayat miliknya sendiri. Admin Lembaga dan Pengurus dapat melihat semua shift pada lembaga aktif, termasuk filter, pengurutan, rincian, dan ekspor CSV/XLSX. Logout dan pergantian akun menutup shift melalui aplikasi; penutupan saat tab ditutup bergantung pada event browser dan bukan jaminan server.
 
+## Tarif dan konfigurasi perhitungan (Admin Lembaga)
+
+Menu **Tarif & Konfigurasi Perhitungan** dibuka dalam keadaan read-only. Admin menekan **Ubah** untuk mengaktifkan input; selama masih mengedit, nilai hanya berupa rancangan dan belum dipakai kalkulator. Tombol **Simpan tarif dan parameter lembaga** membuka modal perbandingan yang menampilkan nilai saat ini dan nilai yang akan diterapkan. Tarif baru aktif hanya setelah Admin memilih **Konfirmasi & terapkan tarif**. Membatalkan modal atau mode ubah tidak menerapkan perubahan.
+
+Tombol **Riwayat** di sisi kanan atas header membuka daftar versi yang pernah digunakan pada Lembaga aktif. **Lihat detail** menampilkan seluruh tarif dan parameter, termasuk Sumber/keputusan aturan serta SK wilayah. Replikasi menyalin nilai versi terpilih ke rancangan edit saja. Sebelum versi tersebut dapat diterapkan kembali sebagai kebijakan baru, Admin wajib memperbarui kedua keterangan tersebut. Penyimpanan menghasilkan versi baru dan tidak menimpa versi sumber atau riwayat sebelumnya.
+
+Setiap versi berlaku untuk perhitungan baru pada Lembaga terkait. Perubahan tarif tidak menghitung ulang transaksi, setoran, persetujuan alokasi, atau laporan historis. Pada database lama yang belum mempunyai koleksi riwayat, versi **Snapshot konfigurasi awal** merekam nilai aktif saat fitur riwayat pertama kali dibuka; kebijakan lebih lama yang tidak pernah disimpan tidak dapat direkonstruksi. Riwayat setelah snapshot tersimpan sebagai versi baru dalam database prototype browser dan ikut dalam ekspor database penuh, tetapi belum merupakan arsip immutable/server-side untuk penggunaan produksi.
+
 ## Batasan prototype
 
 Panduan menjelaskan kemampuan prototype, bukan menjanjikan layanan produksi. Akun dan data masih berjalan pada lingkungan prototype berbasis browser. Pengiriman email dan WhatsApp, autentikasi produksi, isolasi lembaga server-side, sinkronisasi cloud, serta integrasi resmi BAZNAS tetap memerlukan backend dan konfigurasi tahap rilis. Kamera pemindai memerlukan konteks HTTPS dan izin perangkat. Seluruh titik scan QR yang mendukung kamera juga menyediakan unggah gambar PNG/JPG/WebP/AVIF; file diproses lokal di browser dan hasil decode tetap masuk ke validasi bisnis yang sama. Pembacaan gambar memerlukan dukungan `BarcodeDetector`; input manual tetap tersedia.
