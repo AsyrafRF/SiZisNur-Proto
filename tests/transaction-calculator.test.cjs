@@ -194,7 +194,7 @@ assert.equal((appSource.match(/delete parentForm\.dataset\.excessDecision/g) || 
 const coreSource = fs.readFileSync(path.join(root, 'js', 'app.js'), 'utf8');
 assert.match(coreSource, /data-format=\\?"idr\\?"/);
 assert.match(coreSource, /replace\(/);
-assert.match(coreSource, /__SIZISNUR_OPEN_OPERATOR_TRANSACTION/);
+assert.doesNotMatch(coreSource, /__SIZISNUR_OPEN_OPERATOR_TRANSACTION/, 'the retired core click handler must not own the V5 counter transaction entry point');
 const publicSource = fs.readFileSync(path.join(root, 'js', 'public-intake.js'), 'utf8');
 assert.match(publicSource, /__SIZISNUR_TRANSACTION_FORM_FIELDS\('public'/);
 assert.match(publicSource, /__SIZISNUR_MAY_CONFIRM_TRANSACTION_EXCESS/);

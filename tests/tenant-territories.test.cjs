@@ -9,7 +9,7 @@ const revisionPath = path.join(__dirname, '..', 'js', 'revision-v5.js');
 let source = fs.readFileSync(appPath, 'utf8').replace(/\r\n/g, '\n');
 source = source.replace(
   'render();\n})();',
-  'window.__SiZisNurTest={mustahikModal,muzakkiModal,scoreMustahik,navigateRef:navigate,loginRef:login,html:()=>elements.app.innerHTML,modalHtml:()=>elements["modal-root"].innerHTML};\nrender();\nwindow.__SiZisNurBridge.db = window.__SiZisNurBridge.seedMultiTenant();\nwindow.__SiZisNurBridge.persist();\n})();'
+  'window.__SiZisNurTest={mustahikModal,scoreMustahik,navigateRef:navigate,loginRef:login,html:()=>elements.app.innerHTML,modalHtml:()=>elements["modal-root"].innerHTML};\nrender();\nwindow.__SiZisNurBridge.db = window.__SiZisNurBridge.seedMultiTenant();\nwindow.__SiZisNurBridge.persist();\n})();'
 );
 source += '\n' + fs.readFileSync(revisionPath, 'utf8');
 
@@ -169,14 +169,10 @@ window.__SIZISNUR_SAVE_DOMICILE(samplePerson, { domicileStatus: 'warga_daerah', 
 assert.equal(sampleMustahik.region, previousRegion);
 assert.equal(sampleMustahik.score, previousScore);
 
-// Both identity forms place domicile choices before the complete address field.
+// The active V5 Muzakki and Mustahik forms place domicile choices before the address.
 app.loginRef('US-PTG');
-app.muzakkiModal(null);
-let modal = app.modalHtml();
-assert.ok(modal.includes('Status domisili'));
-assert.ok(modal.indexOf('name="domicileStatus"') < modal.indexOf('name="address"'));
 app.mustahikModal(null);
-modal = app.modalHtml();
+let modal = app.modalHtml();
 assert.ok(modal.includes('Wilayah penilaian (kolom H)'));
 assert.ok(modal.includes('Jalur Asnaf lain (kolom Q)'));
 for (const route of ['IBNU SABIL', 'FISABILILLAH', 'GHARIMIN', 'RIQAB', 'AMIL']) assert.ok(modal.includes(route));

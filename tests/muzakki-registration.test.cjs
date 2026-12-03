@@ -82,6 +82,7 @@ assert.ok(!registrationMarkup.includes('Lembaga pertama'));
 assert.ok(!registrationMarkup.includes('tenantId'));
 assert.ok(!registrationMarkup.includes('data-domicile-fields'));
 assert.ok(!registrationMarkup.includes('name="consent"'));
+assert.ok(!registrationMarkup.includes('Tanggungan keluarga (opsional)'), 'standalone Muzakki account registration keeps using the existing self-service family menu');
 
 const before = {
   users: bridge.db.users.length,
@@ -259,6 +260,51 @@ fireInput('counter-muzakki-search', '+62 812-0000-0101');
 assert.ok(elements['counter-muzakki-search-results'].innerHTML.includes('Muzakki Demo 01'), 'formatted phone searches resolve to the same registered person');
 fireInput('counter-muzakki-search', 'muzakki02@demo.invalid');
 assert.ok(elements['counter-muzakki-search-results'].innerHTML.includes('Muzakki Demo 02'), 'email search resolves a registered person');
+
+// Tenant-scoped counter registration and counter transaction both support named or count-only dependents.
+fireClick('operator-person-new');
+assert.ok(bridge.state.modal.body.includes('Tanggungan keluarga (opsional)'));
+assert.ok(bridge.state.modal.body.includes('Isi jumlah saja (privasi nama keluarga)'));
+assert.ok(bridge.state.modal.body.indexOf('name=\"domicileStatus\"') < bridge.state.modal.body.indexOf('name=\"address\"'), 'the live counter identity form places the domicile controls before the complete address');
+submitForm('operator-person', {
+  name: 'Kepala Keluarga Privat', phone: '081290000010', email: 'privat.family@example.invalid',
+  address: 'Alamat keluarga privat', domicileStatus: 'non_daerah',
+  dependentMode: 'count', dependentCount: '4',
+});
+const privateFamilyPerson = bridge.db.persons.find((person) => person.tenantId === 'TN-ANNUR' && person.name === 'Kepala Keluarga Privat');
+assert.deepEqual(JSON.parse(JSON.stringify(privateFamilyPerson.familyDependents)), { mode: 'count', count: 4, members: [] });
+
+submitForm('operator-transaction', {
+  personId: privateFamilyPerson.id, name: privateFamilyPerson.name, phone: privateFamilyPerson.phone,
+  email: privateFamilyPerson.email, address: privateFamilyPerson.address, domicileStatus: 'non_daerah',
+  dependentMode: 'count', dependentCount: '4',
+  'lines[0][category]': 'Zakat Fitrah', 'lines[0][type]': 'uang', 'lines[0][jiwa]': '1', 'lines[0][value]': '180000',
+  note: 'Uji sinkronisasi jumlah privat',
+});
+const privateFamilyTx = bridge.db.transactions.find((tx) => tx.personId === privateFamilyPerson.id && tx.source === 'counter');
+assert.ok(privateFamilyTx, 'counter transaction should be created for the selected registered Muzakki');
+assert.equal(privateFamilyTx.jiwa, 4, 'count-only family size becomes the Fitrah transaction jiwa total');
+assert.equal(privateFamilyTx.lines.filter((line) => line.category === 'Zakat Fitrah').reduce((total, line) => total + line.quantity, 0), 4);
+
+submitForm('operator-transaction', {
+  name: 'Kepala Keluarga Bernama', phone: '081290000011', email: 'named.family@example.invalid',
+  address: 'Alamat keluarga bernama', domicileStatus: 'non_daerah',
+  dependentMode: 'named',
+  'dependentMembers[0][name]': 'Anggota Bernama Satu', 'dependentMembers[0][relationship]': 'Anak',
+  'dependentMembers[1][name]': 'Anggota Bernama Dua', 'dependentMembers[1][relationship]': 'Pasangan',
+  'lines[0][category]': 'Zakat Fitrah', 'lines[0][type]': 'uang', 'lines[0][jiwa]': '1', 'lines[0][value]': '90000',
+  note: 'Uji sinkronisasi anggota bernama',
+});
+const namedFamilyPerson = bridge.db.persons.find((person) => person.tenantId === 'TN-ANNUR' && person.name === 'Kepala Keluarga Bernama');
+assert.deepEqual(JSON.parse(JSON.stringify(namedFamilyPerson.familyDependents)), {
+  mode: 'named', count: 2, members: [
+    { name: 'Anggota Bernama Satu', relationship: 'Anak' },
+    { name: 'Anggota Bernama Dua', relationship: 'Pasangan' },
+  ],
+});
+const namedFamilyTx = bridge.db.transactions.find((tx) => tx.personId === namedFamilyPerson.id && tx.source === 'counter');
+assert.equal(namedFamilyTx.jiwa, 2, 'named dependents become the total Fitrah transaction jiwa');
+assert.equal(namedFamilyTx.lines.filter((line) => line.category === 'Zakat Fitrah').reduce((total, line) => total + line.quantity, 0), 2);
 
 // Institution Admin can still issue a QR card for an existing membership migrated without a card row.
 bridge.login('US-ADM', false);

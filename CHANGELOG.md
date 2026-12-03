@@ -1,5 +1,39 @@
 # Changelog SiZisNur Prototype
 
+## Penyelarasan dokumentasi keputusan dan implementasi tanggungan keluarga — 3 Desember 2026
+
+- Memperbarui dokumentasi induk dan panduan terkait agar keputusan stakeholder tentang tanggungan keluarga opsional tercatat sebagai keputusan final untuk lingkup prototype, bukan lagi sebagai kebutuhan validasi yang belum diputuskan.
+- Menyelaraskan README, cakupan fitur, detail input transaksi, transaksi multi-jenis, navigasi Muzakki, login/registrasi, panduan role, glosarium, privasi, legal readiness, evaluasi Portal Publik, skenario UAT, QA, serta catatan review/support. Menambahkan `docs/KEPUTUSAN_STAKEHOLDER_TANGGUNGAN_KELUARGA.md` sebagai rujukan kanonis.
+- Memperbarui panduan penggunaan dalam aplikasi untuk Admin/Operator/Amil/Muzakki, menambahkan checklist uji Formulir Publik, dan memperjelas bahwa kebijakan kontak bersama keluarga/wali masih merupakan isu terpisah dari keputusan mode nama atau jumlah saja.
+- Changelog kini mencatat secara berurutan keputusan stakeholder, implementasi tanggungan keluarga dan sinkronisasi Fitrah, serta pembersihan jalur V3 yang tidak terpakai.
+- Menaikkan cache service worker ke `sizisnur-shell-v8-20261203-docs-family-dependents` agar panduan dalam aplikasi yang diperbarui dimuat browser.
+
+## Keputusan stakeholder — tanggungan keluarga pada identitas Muzakki — 3 Desember 2026
+
+- Stakeholder menetapkan bahwa setiap pendataan identitas Muzakki per Lembaga menyediakan input tanggungan keluarga yang bersifat opsional, dengan dua metode: nama lengkap + hubungan setiap anggota, atau jumlah saja bagi warga yang tidak ingin membuka nama keluarga.
+- Keputusan berlaku pada Data Muzakki/registrasi konter, identitas baru pada Input Transaksi Konter, dan Formulir Publik. Data menjadi bagian dari identitas person/kepala keluarga dalam Lembaga, bersama kontak, domisili, dan alamat.
+- Registrasi akun Muzakki global tetap dikecualikan karena pengelolaan keluarga sudah tersedia di Layanan Mandiri → Data keluarga tanggungan. Data mandiri tetap menjadi sumber akun dan dicerminkan ke person seluruh membership terkait.
+- Jumlah tanggungan menjadi acuan total jiwa Zakat Fitrah lintas seluruh baris Fitrah (uang dan beras). Keputusan fungsional tidak lagi dicatat sebagai validasi stakeholder yang tertunda; legal/privacy, retensi, akses petugas, dan perlindungan data produksi tetap menjadi pekerjaan pra-rilis.
+
+## Implementasi tanggungan keluarga opsional dan sinkronisasi Zakat Fitrah — 3 Desember 2026
+
+- Menambahkan komponen **Tanggungan keluarga (opsional)** pada form identitas Data Muzakki/registrasi konter, Input Transaksi Konter untuk identitas baru, dan Formulir Publik. Mode bernama mensyaratkan nama lengkap + hubungan pada setiap baris; mode jumlah hanya menyimpan angka dan tidak meminta nama anggota.
+- Menyimpan atribut `familyDependents` pada identitas `persons` per Lembaga dengan struktur mode `named` atau `count`. Direktori Data Muzakki menampilkan ringkasan jumlah serta rincian nama/hubungan bila mode bernama; mode privat hanya menampilkan jumlah.
+- Memuat kembali tanggungan person terdaftar ketika dipilih pada input konter. Data identitas publik dipertahankan selama tahapan OTP dan dipakai saat kalkulasi; tanggungan yang sudah ada tidak ditimpa oleh form yang tidak mengirim pilihan baru.
+- Menyinkronkan total jiwa seluruh baris Zakat Fitrah pada transaksi uang/beras ke jumlah tanggungan. Sistem menolak jumlah rincian Fitrah yang lebih banyak daripada target jiwa; kategori selain Fitrah tidak terpengaruh. Bila tanggungan belum diisi, transaksi memakai default satu jiwa tanpa menyimpan record keluarga.
+- Tidak menambahkan form pada registrasi akun Muzakki global. Menu Data keluarga tanggungan pada Layanan Mandiri tetap dipertahankan; perubahan keluarga akun dicerminkan ke identitas person pada seluruh membership akun tersebut dan menjadi nilai awal rencana transaksi mandiri.
+- Menambahkan regresi pada `tests/muzakki-registration.test.cjs`, `tests/public-intake.test.cjs`, dan `tests/transaction-calculator.test.cjs` untuk metode bernama/jumlah privat, pengecualian akun global, pemuatan person, sinkronisasi media campuran, serta penolakan komposisi baris yang tidak valid.
+- Dokumentasi keputusan stakeholder, struktur data, privasi, cakupan, prosedur UAT, hasil QA, panduan Muzakki, Portal Publik dan input transaksi diselaraskan. Rincian kanonis: `docs/KEPUTUSAN_STAKEHOLDER_TANGGUNGAN_KELUARGA.md`.
+
+## Audit dan pembersihan jalur V3 yang tidak terpakai — 3 Desember 2026
+
+- Menghapus handler dan komponen V3 untuk registrasi/riwayat Muzakki lama, input transaksi lama, setoran, alokasi umum, dan penyaluran yang tidak lagi menjadi entry point operasional. Alur transaksi, identitas Muzakki, setoran, persetujuan, dan distribusi aktif tetap berada pada modul V5 atau modul yang masih digunakan.
+- Menghapus helper alokasi generik `flexibleMustahiks()` dan `makeAllocItems()` yang hanya tersisa dari alur lama, serta helper `assertAllocationBudget()` yang tidak terhubung ke dispatcher aktif. Perhitungan alokasi Workbook dua tahap yang digunakan tetap dipertahankan.
+- Menghapus kontrol Workbook **Buka detail formula skor** yang tidak lagi memiliki handler. Mempertahankan modal Mustahik yang masih dipanggil V5, modal Workbook, Notifikasi, halaman Periode, Tarif/Rumus, Akun & Peran, serta hook fallback halaman yang digunakan saat bootstrap.
+- Membersihkan state/draft transaksi V3 (`lines` dan `legacyLines`), hook bridge `muzakkiModal`/`showReceipt` yang sudah tidak dipakai, serta dispatcher/listener khusus form dan input lama. Struk V5, simpan draft modal umum, dan sinkronisasi data antar-tab tetap dipertahankan.
+- Memperbarui tes arsitektur agar memastikan jalur lama tidak muncul kembali dan menguji alur V5 yang aktif. Seluruh 28 test otomatis lulus; kalkulasi transaksi, data tanggungan, OTP simulasi, kartu/QR, setoran, jurnal, Workbook, dan role tidak diubah oleh pembersihan ini.
+- Cache service worker dinaikkan ke `sizisnur-shell-v7-20261203-legacy-core-cleanup` agar browser mengambil file yang telah dibersihkan.
+
 ## Penyelarasan label Sumber Input transaksi zakat — 3 Desember 2026
 
 - Menyamakan label sumber menjadi `Amil (INISIAL)`, `Konter (INISIAL)`, `Mandiri (INISIAL)`, dan `Publik (INISIAL)` berdasarkan kanal pencatatan dan nama pelaku/pemilik transaksi.

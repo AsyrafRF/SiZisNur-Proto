@@ -14,6 +14,8 @@ Tombol **Batalkan** hanya muncul untuk transaksi mandiri berstatus `pending` yan
 
 Halaman ini berisi daftar lembaga yang terhubung, tombol untuk bergabung dengan lembaga lain, pengaturan profil dan wilayah alamat pada lembaga aktif, pengelolaan keluarga tanggungan, serta kalkulator zakat. Jika akun belum terhubung dengan lembaga, halaman menampilkan data akun global dan tombol **Pilih lembaga**. Setelah bergabung, formulir layanan mandiri tersedia.
 
+**Data keluarga tanggungan** tetap menjadi satu-satunya tempat bagi Muzakki mandiri untuk mengelola nama dan hubungan anggota keluarga. Form registrasi akun global tidak meminta tanggungan dan tidak ditambah panel tanggungan lain. Jumlah pada daftar keluarga dipakai sebagai nilai awal jiwa Fitrah pada rencana transaksi mandiri. Saat data keluarga disimpan, aplikasi mencerminkan daftar itu pada `familyDependents` di person seluruh membership akun agar direktori Data Muzakki pada setiap Lembaga tetap konsisten.
+
 ### Kartu Muzakki pada Layanan Mandiri
 
 Bagian Kartu Muzakki tersedia setelah akun terhubung ke Lembaga. Kartu ditampilkan untuk membership lembaga yang sedang aktif dan memuat QR yang hanya berlaku pada lembaga penerbit. Gunakan **Unduh kartu PNG** untuk menyimpan gambar atau **Cetak / Simpan PDF** melalui dialog browser. Akun global yang belum memilih lembaga belum mempunyai kartu; ketika bergabung ke lembaga lain, sistem membuat kartu berbeda untuk membership tersebut.
@@ -28,7 +30,7 @@ Pada prototype, OTP 6 digit hanya ditampilkan di browser. Akun baru diverifikasi
 
 ## 3. Rencana Bayar Zakat
 
-Halaman ini menampilkan lembaga aktif, periode zakat, jumlah keluarga, dan status rencana. Tombol **Mulai rencana bayar zakat** membuka formulir transaksi mandiri yang sudah ada. Perhitungan jenis zakat, nominal atau jumlah beras, konfirmasi, status Pending, dan penerbitan QR tetap mengikuti proses transaksi lama. Muzakki kemudian menunjukkan QR kepada Amil untuk pemeriksaan penerimaan fisik dan akad.
+Halaman ini menampilkan lembaga aktif, periode zakat, jumlah keluarga, dan status rencana. Tombol **Mulai rencana bayar zakat** membuka formulir transaksi mandiri yang sudah ada. Jumlah jiwa Zakat Fitrah menggunakan jumlah anggota dari **Data keluarga tanggungan** sebagai nilai awal; tidak ditambahkan form tanggungan terpisah pada form transaksi mandiri. Perhitungan jenis zakat, nominal atau jumlah beras, konfirmasi, status Pending, dan penerbitan QR tetap mengikuti proses transaksi bersama. Bila satu transaksi memuat Fitrah uang dan beras, total jiwa lintas baris diselaraskan dengan jumlah keluarga. Muzakki kemudian menunjukkan QR kepada Amil untuk pemeriksaan penerimaan fisik dan akad.
 
 Satu rencana aktif per lembaga dan periode tetap diberlakukan oleh validasi transaksi. Tombol pembuatan rencana tidak tersedia ketika periode belum dibuka atau rencana periode tersebut sudah dibuat. Akun yang belum memilih lembaga diarahkan untuk menghubungkan akun ke lembaga terlebih dahulu.
 

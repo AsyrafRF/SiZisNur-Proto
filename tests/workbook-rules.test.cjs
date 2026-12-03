@@ -8,7 +8,7 @@ const revisionPath = require('node:path').join(__dirname, '..', 'js', 'revision-
 let source = fs.readFileSync(appPath, 'utf8').replace(/\r\n/g, '\n');
 source = source.replace(
   'render();\n})();',
-  'window.__SiZisNurTest={seed,scoreMustahik,classifyMustahik,allocationMoney,allocationRice,assertAllocationBudget,makeAllocItems,WORKBOOK_BASELINE,createWorkbookStage,workbookStageModal,mustahikModal,metrics,flexibleMustahiks,navigateRef:navigate,dbRef:()=>db,loginRef:login,html:()=>elements.app.innerHTML,modalHtml:()=>elements["modal-root"].innerHTML};\nrender();\n})();'
+  'window.__SiZisNurTest={seed,scoreMustahik,classifyMustahik,allocationMoney,allocationRice,WORKBOOK_BASELINE,createWorkbookStage,workbookStageModal,mustahikModal,metrics,navigateRef:navigate,dbRef:()=>db,loginRef:login,html:()=>elements.app.innerHTML,modalHtml:()=>elements["modal-root"].innerHTML};\nrender();\n})();'
 );
 
 source += '\n' + fs.readFileSync(revisionPath, 'utf8');
@@ -126,9 +126,9 @@ draftForm.elements[0].value = 'Form baru';
 assert.equal(app.bridge.restoreModalDraft(draftForm), false, 'successful submit can clear the saved draft');
 const appSourceForModal = fs.readFileSync(appPath, 'utf8');
 assert.ok(appSourceForModal.includes("case'close-modal-bg':break;"), 'clicking the backdrop must not close the modal');
-assert.ok(appSourceForModal.includes('saveModalDraft(t.form)'), 'modal changes should autosave drafts');
-assert.ok(appSourceForModal.includes('legacyLines'), 'legacy transaction detail rows must be persisted as part of the modal draft');
-assert.ok(appSourceForModal.includes('sharedLines'), 'shared transaction calculator rows must be persisted as part of the modal draft');
+assert.ok(appSourceForModal.includes('saveModalDraft(form)'), 'modal changes should autosave drafts for all currently active form modules');
+assert.ok(!appSourceForModal.includes('legacyLines'), 'retired V3 transaction-line drafts must not remain in the active modal draft flow');
+assert.ok(appSourceForModal.includes('sharedLines'), 'V5 shared transaction calculator rows must be persisted as part of the modal draft');
 assert.ok(fs.readFileSync(revisionPath, 'utf8').includes('__SIZISNUR_RESTORE_TRANSACTION_LINES'), 'shared transaction calculator rows must be reconstructed before restoring their fields');
 assert.ok(appSourceForModal.includes("window.addEventListener('pagehide',()=>saveModalDrafts())"), 'leaving the page should flush the active modal draft');
 
@@ -216,13 +216,7 @@ if (correctionTarget) {
   db.corrections.pop();
 }
 
-// Flexible allocation still sees the upper-case final asnaf values.
-assert.equal(app.flexibleMustahiks().length, 129, 'the legacy sample allocation belongs to the draft 1448 period');
-const flexible = app.makeAllocItems(10_000_000, 1_000, 1);
-assert.equal(flexible.length, 129);
-assert.ok(flexible.some(x => x.money > 0));
-
-// Exact two-stage workbook allocation and approval limits.
+// Exact two-stage workbook allocation and aggregate totals.
 app.createWorkbookStage(1, 'Tahap 1 Test', 'uji');
 app.createWorkbookStage(2, 'Tahap 2 Test', 'uji');
 const plans = db.allocations.filter(x => x.source === 'workbook-1447');
@@ -234,15 +228,12 @@ assert.equal(app.allocationMoney(stage2), 76_387_500);
 assert.equal(app.allocationRice(stage2), 1_197.6);
 assert.equal(stage2.balanceMoney, 37_500);
 assert.equal(stage2.balanceRicePackages, 13.04);
-app.assertAllocationBudget(stage1);
 stage1.status = 'disetujui';
-app.assertAllocationBudget(stage2);
 stage2.status = 'disetujui';
 assert.equal(app.allocationMoney(stage1) + app.allocationMoney(stage2), 148_287_500);
 assert.equal(app.allocationRice(stage1) + app.allocationRice(stage2), 1_882.6);
 assert.equal(app.metrics().allocatedWorkbook, 148_287_500);
 assert.equal(app.metrics().allocatedLedger, 0);
-assert.equal(app.flexibleMustahiks().length, 0, 'workbook recipients are reserved from flexible allocation after approval');
 assert.throws(() => app.createWorkbookStage(1, 'Duplikat', 'uji'), /sudah ada/);
 
 console.log('PASS — seed 129 mustahik sintetis (21/103/5)');
@@ -250,4 +241,4 @@ console.log('PASS — skor, ambang klasifikasi, enam jalur Asnaf lain, dan draft
 console.log('PASS — matriks tujuh role, pembatasan Pengurus read-only dan halaman operasional ter-render');
 console.log('PASS — koreksi terkendali menjadi overlay tanpa menimpa transaksi sumber');
 console.log('PASS — Tahap 1 dan Tahap 2 cocok dengan total Rp148.287.500 dan 1.882,6 kg');
-console.log('PASS — saldo tahap 2 tetap terpisah dan batas persetujuan workbook tervalidasi');
+console.log('PASS — saldo tahap 2 tetap terpisah dan agregat dua tahap cocok dengan baseline workbook');

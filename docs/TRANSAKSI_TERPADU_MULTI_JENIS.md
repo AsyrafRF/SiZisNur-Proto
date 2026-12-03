@@ -24,7 +24,7 @@ Contoh satu transaksi gabungan:
 | 2 | Zakat Fitrah | Beras | 1 jiwa | 2,5 kg |
 | 3 | Fidyah | Uang | 2 hari | Rp130.000 |
 
-Ketiga rincian tersebut tersimpan di bawah satu nomor transaksi, satu status, satu QR, dan satu struk. Sistem menjumlahkan kewajiban dan pembayaran uang serta beras secara terpisah. Jumlah jiwa Fitrah dijumlahkan dari semua baris Fitrah, baik uang maupun beras.
+Ketiga rincian tersebut tersimpan di bawah satu nomor transaksi, satu status, satu QR, dan satu struk. Sistem menjumlahkan kewajiban dan pembayaran uang serta beras secara terpisah. Jumlah jiwa Fitrah dijumlahkan dari semua baris Fitrah, baik uang maupun beras. Bila identitas Muzakki memiliki data tanggungan, total jiwa semua baris Fitrah disinkronkan ke jumlah tersebut; jumlah tidak digandakan pada tiap media. Lihat `INPUT_TRANSAKSI_TERPADU.md` dan `KEPUTUSAN_STAKEHOLDER_TANGGUNGAN_KELUARGA.md`.
 
 Kategori yang didukung: Zakat Fitrah, Zakat Maal, Zakat Profesi, Fidyah, Kafarat, dan Infak/Sedekah. **Batas aturan prototype saat ini:** pilihan beras hanya tersedia untuk Zakat Fitrah; kategori lain menggunakan uang. Jika ada aturan lembaga yang kelak mengizinkan bentuk natura untuk kategori lain, perubahan itu harus dimodelkan dan disetujui tersendiri, bukan diasumsikan oleh kalkulator.
 

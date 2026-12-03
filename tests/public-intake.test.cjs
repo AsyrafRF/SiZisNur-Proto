@@ -94,6 +94,8 @@ A.state.publicIntakeToken = link.token
 A.state.page = 'public-intake'
 A.render()
 assert.ok(elements.app.innerHTML.includes('Isi data diri Anda'))
+assert.ok(elements.app.innerHTML.includes('Tanggungan keluarga (opsional)'), 'public identity form should expose optional family dependent fields')
+assert.ok(elements.app.innerHTML.includes('jumlah saja (privasi nama keluarga)'), 'public form should offer count-only input for privacy')
 assert.ok(elements.app.innerHTML.includes('BELUM MENGGUNAKAN BACKEND STANDAR AMAN PRODUKSI'))
 assert.ok(elements.app.innerHTML.includes('pi-card-token') && elements.app.innerHTML.includes('data-public-intake-action=\"scan-card\"'), 'public identity form offers QR card scan and manual token entry')
 assert.ok(!elements.app.innerHTML.includes('Muzakki Demo 01'), 'private tenant records must not be exposed before OTP')
@@ -106,6 +108,10 @@ assert.ok(annurArea && annurRw && annurRt, 'default institution should provide a
 const identity = newForm('identity', {
   name: 'Warga Uji Publik', phone: '081299998877', email: 'warga.uji@example.invalid',
   address: 'Alamat simulasi, RT 01', domicileStatus: 'warga_daerah', areaId: annurArea.id, rwId: annurRw.id, rtId: annurRt.id,
+  dependentMode: 'named',
+  'dependentMembers[0][name]': 'Anggota Uji Satu', 'dependentMembers[0][relationship]': 'Anak',
+  'dependentMembers[1][name]': 'Anggota Uji Dua', 'dependentMembers[1][relationship]': 'Pasangan',
+  'dependentMembers[2][name]': 'Anggota Uji Tiga', 'dependentMembers[2][relationship]': 'Orang tua',
   otpChannel: 'whatsapp', consent: 'yes',
 })
 fireSubmit(identity)
@@ -122,6 +128,13 @@ assert.ok(session.otpChallenges.every((item) => item.status === 'verified'), 'pu
 assert.ok(session.personId, 'new identity is registered only after successful OTP verification')
 const publicPerson = A.db.persons.find((person) => person.id === session.personId && person.tenantId === 'TN-ANNUR')
 assert.ok(publicPerson, 'public OTP verification creates a tenant-scoped Muzakki identity before transaction entry')
+assert.deepEqual(JSON.parse(JSON.stringify(publicPerson.familyDependents)), {
+  mode: 'named', count: 3, members: [
+    { name: 'Anggota Uji Satu', relationship: 'Anak' },
+    { name: 'Anggota Uji Dua', relationship: 'Pasangan' },
+    { name: 'Anggota Uji Tiga', relationship: 'Orang tua' },
+  ],
+}, 'named dependents are saved as part of the tenant-scoped registered Muzakki identity')
 const publicCard = A.db.muzakki.find((item) => item.personId === publicPerson.id && item.tenantId === 'TN-ANNUR')
 assert.ok(publicCard, 'first public registration automatically issues an institution card after OTP')
 assert.equal(publicCard.registrationSource, 'public-intake')
@@ -170,6 +183,7 @@ assert.ok(tx, 'public transaction must be created')
 assert.equal(tx.tenantId, 'TN-ANNUR')
 assert.equal(tx.periodId, 'PR-1447')
 assert.equal(tx.status, 'pending')
+assert.equal(tx.jiwa, 3, 'sum of all Fitrah media lines must stay synchronized with the three named dependents')
 assert.match(tx.serial, /^PU-\d{6}$/)
 assert.match(tx.sourceLabel, /^Publik \([A-Z]+\)$/)
 assert.ok(tx.expiresAt)
@@ -187,6 +201,16 @@ assert.deepEqual(JSON.parse(JSON.stringify(tx.lines)), [
   { category: 'Fidyah', type: 'uang', value: 130000, quantity: 2, unitLabel: 'hari', assetsValue: 0 },
 ])
 assert.equal(A.db.muzakki.some((item) => item.personId === tx.personId && item.tenantId === 'TN-ANNUR'), true)
+
+const privateCountFamily = window.__SIZISNUR_PARSE_DEPENDENTS({ dependentMode: 'count', dependentCount: '4' })
+assert.deepEqual(JSON.parse(JSON.stringify(privateCountFamily)), { mode: 'count', count: 4, members: [] }, 'count-only mode stores no family member names')
+const privateCountLines = {
+  'lines[0][category]': 'Zakat Fitrah', 'lines[0][jiwa]': '1',
+  'lines[1][category]': 'Zakat Fitrah', 'lines[1][jiwa]': '1',
+}
+window.__SIZISNUR_SYNC_FITRAH_DATA(privateCountLines, privateCountFamily.count)
+assert.equal(Number(privateCountLines['lines[0][jiwa]']) + Number(privateCountLines['lines[1][jiwa]']), 4, 'count-only dependents synchronize to the total across mixed Fitrah lines')
+assert.throws(() => window.__SIZISNUR_SYNC_FITRAH_DATA({ 'lines[0][category]': 'Zakat Fitrah', 'lines[1][category]': 'Zakat Fitrah' }, 1), /melebihi jumlah jiwa/i, 'system should reject more Fitrah media lines than the dependent count')
 assert.ok(A.db.audit.some((item) => item.type === 'PUBLIC_INTAKE_TRANSACTION_CREATED'))
 assert.ok(elements['modal-root'].innerHTML.includes('STRUK RENCANA ZAKAT'))
 assert.ok(elements['modal-root'].innerHTML.includes(`Publik (${publicPerson.name.split(/\s+/).map((part) => part[0]).join('').toUpperCase()})`), 'public receipt displays the source type with Muzakki initials')

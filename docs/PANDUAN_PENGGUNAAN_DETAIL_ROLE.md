@@ -21,9 +21,9 @@ Contoh tampilan pada panduan merupakan ilustrasi pengenal elemen menu, bukan tan
 ## Cakupan role
 
 - **Admin** — ringkasan, profil lembaga dan UPZ, akun dan peran, periode zakat, tarif dan rumus, Mustahik dan kelayakan, notifikasi, audit dan arsip, serta acuan workbook.
-- **Muzakki** — tiga halaman terpisah: Dashboard Zakat Saya untuk ringkasan dan riwayat pribadi, Layanan Mandiri untuk daftar lembaga/profil/wilayah/keluarga/kalkulator, serta Rencana Bayar Zakat untuk menyiapkan pembayaran dan memperoleh QR transaksi.
-- **Operator** — ringkasan, data Muzakki Walk-in, input transaksi konter, struk digital dan cetak, serta pengajuan koreksi.
-- **Amil** — ringkasan, Mulai Shift, pelacakan shift dan transaksi milik sendiri, input konter saat tidak ada Operator, pemindaian QR dan verifikasi, bukti setor zakat, ketentuan dan akad, serta notifikasi.
+- **Muzakki** — tiga halaman terpisah: Dashboard Zakat Saya untuk ringkasan dan riwayat pribadi, Layanan Mandiri untuk daftar lembaga/profil/wilayah/Data keluarga tanggungan/kalkulator, serta Rencana Bayar Zakat untuk menyiapkan pembayaran dan memperoleh QR transaksi. Registrasi akun global tidak meminta tanggungan; menu Data keluarga tanggungan tetap menjadi sumber untuk transaksi mandiri.
+- **Operator** — ringkasan, Data Muzakki Walk-in dengan input tanggungan opsional (nama+hubungan atau jumlah saja), input transaksi konter dengan sinkronisasi jiwa Fitrah, struk digital dan cetak, serta pengajuan koreksi.
+- **Amil** — ringkasan, Mulai Shift, pelacakan shift dan transaksi milik sendiri, input konter saat tidak ada Operator termasuk pendataan tanggungan opsional, pemindaian QR dan verifikasi, bukti setor zakat, ketentuan dan akad, serta notifikasi.
 - **Bendahara** — ringkasan, serah terima dan rekonsiliasi, jurnal dan laporan keuangan, koreksi, alokasi, batch penyaluran, laporan, audit, dan acuan workbook.
 - **Relawan** — ringkasan, daftar batch penyaluran, pemindaian QR Mustahik, konfirmasi penerimaan, serta panduan kendala kamera atau jaringan.
 - **Pengurus** — ringkasan, peninjauan lembaga, pelacakan seluruh shift Amil secara baca-saja, penerimaan, rekonsiliasi, koreksi, persetujuan alokasi, jurnal, laporan, audit, dan acuan workbook dengan akses baca saja kecuali tindakan persetujuan program yang memang disediakan.
@@ -66,3 +66,10 @@ Panduan in-app pada menu **Panduan Penggunaan** diperbarui untuk empat role yang
 - **Amil:** modul Bantuan Input Konter memuat cakupan pencarian dan scan yang sama, penerbitan kartu baru, perbedaan QR kartu dan QR transaksi, serta larangan mengesahkan transaksi sebagai Operator.
 
 Tes `node tests/role-guides.test.cjs` memeriksa seluruh panduan tujuh role, langkah, ilustrasi dan tautan navigasi internal. Detail teknis dan batas prototype dijelaskan di `docs/INPUT_TRANSAKSI_TERPADU.md`.
+
+
+## Keputusan tanggungan keluarga — 3 Desember 2026
+
+Pada pendataan Muzakki per Lembaga, panduan petugas harus menjelaskan bahwa kolom tanggungan **opsional** dan dapat diisi sebagai daftar nama lengkap + hubungan atau jumlah saja bila keluarga menginginkan privasi nama. Jumlah yang tersimpan disinkronkan ke total jiwa seluruh baris Zakat Fitrah uang/beras. Jangan memasukkan jumlah tanggungan ke baris Maal, Profesi, Fidyah, Kafarat, atau Infak/Sedekah.
+
+Untuk Muzakki mandiri, jangan menambahkan panel kedua pada registrasi akun atau form transaksi. Arahkan pengguna ke **Layanan Mandiri → Data keluarga tanggungan**; jumlah dari menu ini menjadi nilai awal transaksi mandiri dan dicerminkan ke data person pada membership terkait. Lihat `KEPUTUSAN_STAKEHOLDER_TANGGUNGAN_KELUARGA.md`.

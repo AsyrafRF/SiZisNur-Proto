@@ -142,7 +142,7 @@ Input konter juga menerima QR kartu melalui kamera perangkat, unggah gambar PNG/
 
 Nomor HP dinormalisasi menjadi format digit Indonesia untuk pemeriksaan duplikasi dan email dibandingkan tanpa membedakan huruf besar/kecil. Setiap nomor HP/email yang diisi pada satu person harus unik terhadap person lain dalam **Lembaga yang sama**. Jika kontak sudah digunakan, pendaftaran atau pembaruan ditolak dan petugas harus memeriksa apakah warga sudah memiliki data. Sistem tidak otomatis menggabungkan person lama atau mengklaim data walk-in berdasarkan kontak saja.
 
-Keunikan tersebut bersifat tenant-scoped. Satu akun global Muzakki dapat mendaftar pada lebih dari satu Lembaga; tiap membership memiliki person, kartu, kode, dan QR terpisah. Kontak yang sama antar-Lembaga tidak dianggap duplikasi lintas tenant pada prototype. Penanganan keluarga yang memang berbagi satu nomor HP/email masih merupakan keputusan kebijakan stakeholder dan harus dirancang sebelum produksi; aturan prototype saat ini sengaja ketat untuk menjaga pencarian tetap tidak ambigu.
+Keunikan tersebut bersifat tenant-scoped. Satu akun global Muzakki dapat mendaftar pada lebih dari satu Lembaga; tiap membership memiliki person, kartu, kode, dan QR terpisah. Kontak yang sama antar-Lembaga tidak dianggap duplikasi lintas tenant pada prototype. Perlu dibedakan: **input tanggungan keluarga (nama+hubungan atau jumlah saja) telah menjadi keputusan stakeholder pada 3 Desember 2026**, sedangkan kebijakan keluarga yang berbagi satu nomor HP/email, wali, dan kontak alternatif masih memerlukan kajian serta persetujuan sebelum produksi. Keputusan input tanggungan tidak mengubah aturan keunikan kontak person.
 
 ### Penerbitan dan pemakaian kartu digital
 
@@ -162,4 +162,48 @@ Tidak ada provider, email, WhatsApp, transport attachment, atau pesan yang benar
 
 ### Batas keamanan dan keputusan yang perlu disahkan
 
-Token saat ini memuat ID tenant/person dan kode kartu yang dapat dibaca setelah QR didekode. Pada produksi, gunakan token opaque atau signed yang dibuat server, masa berlaku/rotasi dan pencabutan kartu, validasi server-side, rate limit, log pemindaian, serta prosedur kartu hilang/pergantian kontak. Stakeholder harus menyepakati apakah satu orang dapat memakai kontak keluarga bersama melalui verifikasi wali/alternatif, siapa yang berwenang mencetak ulang atau menonaktifkan kartu, masa berlaku, persetujuan pemrosesan, retensi, serta kanal notifikasi yang disetujui.
+Token saat ini memuat ID tenant/person dan kode kartu yang dapat dibaca setelah QR didekode. Pada produksi, gunakan token opaque atau signed yang dibuat server, masa berlaku/rotasi dan pencabutan kartu, validasi server-side, rate limit, log pemindaian, serta prosedur kartu hilang/pergantian kontak. Stakeholder masih perlu menyepakati apakah satu orang dapat memakai kontak keluarga bersama melalui verifikasi wali/alternatif, siapa yang berwenang mencetak ulang atau menonaktifkan kartu, masa berlaku, persetujuan pemrosesan, retensi, serta kanal notifikasi yang disetujui. Keputusan tanggungan keluarga opsional dan sinkronisasi jiwa Fitrah telah ditetapkan terpisah; rinciannya ada pada `docs/KEPUTUSAN_STAKEHOLDER_TANGGUNGAN_KELUARGA.md`.
+
+## 12. Tanggungan keluarga pada identitas Muzakki — keputusan stakeholder 3 Desember 2026
+
+### Cakupan input identitas
+
+Form identitas yang membuat atau memperbarui person Muzakki pada Data Muzakki/registrasi konter, Input Transaksi Konter, dan Formulir Publik menyediakan panel **Tanggungan keluarga (opsional)**. Pilihan metode:
+
+- **Isi nama lengkap dan hubungan anggota:** setiap anggota memiliki nama lengkap dan hubungan keluarga. Jumlah tanggungan dihitung dari anggota yang valid.
+- **Isi jumlah saja (privasi nama keluarga):** hanya bilangan tanggungan yang disimpan. Aplikasi tidak meminta atau menyimpan nama anggota dari panel ini.
+- **Tidak diisi:** atribut tanggungan tidak ditambahkan untuk identitas baru. Jika belum ada data tanggungan tersimpan, form transaksi Fitrah memakai default satu jiwa.
+
+Data disimpan pada `persons[].familyDependents` per Lembaga. Contoh struktur:
+
+```js
+// Mode bernama
+{ mode: 'named', count: 2, members: [
+  { name: 'Nama Anggota A', relationship: 'Pasangan' },
+  { name: 'Nama Anggota B', relationship: 'Anak' },
+] }
+
+// Mode jumlah privat
+{ mode: 'count', count: 4, members: [] }
+```
+
+Maksimum jumlah pada prototype adalah 1.000. Mode bernama menolak baris yang hanya berisi nama atau hanya hubungan; mode jumlah menerima bilangan bulat 1–1.000.
+
+### Perilaku setiap kanal
+
+| Kanal | Perilaku |
+|---|---|
+| Data Muzakki / registrasi konter | Admin/Operator/Amil dapat mencatat identitas baru beserta tanggungan opsional. Ringkasan jumlah/nama tampil sebagai kolom Tanggungan keluarga pada direktori. |
+| Input Transaksi Konter | Person terdaftar dapat dicari atau dipilih melalui QR; sistem memuat tanggungan person ke panel. Identitas baru dapat dibuat beserta tanggungan dalam form transaksi yang sama. |
+| Formulir Publik | Panel tersedia pada langkah identitas. Nilai input dipertahankan melewati OTP demo dan dipakai saat kalkulator transaksi dibuka. Bila person sudah menyimpan tanggungan, data person menjadi fallback saat form tidak mengirim nilai baru. |
+| Akun Muzakki mandiri | Registrasi akun global tetap tidak menampilkan panel ini. Data keluarga dikelola pada Layanan Mandiri → Data keluarga tanggungan; daftar akun tersebut dicerminkan ke person seluruh membership yang dimiliki akun. Form transaksi mandiri mengambil jumlah keluarga dari menu ini. |
+
+### Sinkronisasi jumlah jiwa Fitrah
+
+Jumlah tanggungan menjadi target total jiwa seluruh baris **Zakat Fitrah** dalam satu transaksi. Contoh: apabila identitas menyimpan 4 tanggungan dan transaksi terdiri atas Fitrah uang + Fitrah beras, jumlah jiwa kedua baris jika dijumlahkan harus tepat 4, bukan masing-masing 4. Sistem menyelaraskan nilai lintas media sebelum kalkulator menyimpan transaksi. Jumlah rincian Fitrah tidak boleh melebihi jumlah target jiwa; bila melebihi, submit ditolak dan pengguna harus menggabungkan/mengurangi rincian. Media uang dan beras tetap dihitung serta dicatat terpisah sesuai struktur transaksi bersama. Kategori selain Fitrah tidak memakai jumlah tanggungan.
+
+Untuk identitas baru yang tidak mengisi tanggungan dan person terdaftar yang belum mempunyai atribut tersebut, default transaksi adalah satu jiwa. Default ini hanya nilai awal transaksi; bukan pembuatan anggota keluarga sintetis. Akun mandiri memakai jumlah baris pada Data keluarga tanggungan sebagai jumlah awal transaksi.
+
+### Referensi dan batasan
+
+Kebijakan fungsional telah disahkan stakeholder; bukan pertanyaan terbuka lagi. Privasi, persetujuan, hak koreksi/penghapusan, akses petugas, retensi, enkripsi dan validasi server tetap harus diselesaikan sebelum produksi. Seluruh data prototype berada di browser; jangan mengisi identitas keluarga yang sebenarnya. Lihat `docs/KEPUTUSAN_STAKEHOLDER_TANGGUNGAN_KELUARGA.md` untuk keputusan lengkap dan jejak test.

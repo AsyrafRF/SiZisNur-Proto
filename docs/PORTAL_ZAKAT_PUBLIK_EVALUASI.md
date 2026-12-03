@@ -65,6 +65,7 @@ Token demo dibuat memakai `crypto.getRandomValues` di browser dan disimpan sebag
 - Email: opsional, kecuali jika dipilih sebagai kanal OTP simulasi.
 - Alamat lengkap: wajib pada prototype.
 - Domisili: warga daerah lembaga atau dari luar daerah.
+- Tanggungan keluarga (opsional): pilih **nama lengkap + hubungan** setiap anggota, atau **jumlah saja** tanpa nama anggota untuk menjaga privasi. Data melekat pada person/kepala keluarga pada Lembaga terkait.
 - Persetujuan: warga harus mencentang bahwa ia memahami batas simulasi dan tidak menggunakan data nyata.
 - Pemilik kartu lembaga yang sama dapat menggunakan opsi scan QR kartu atau menempel token QR untuk mengisi awal nama/kontak. Pilihan ini opsional; OTP tetap wajib.
 
@@ -88,7 +89,7 @@ Kasus ambigu dihentikan dan diarahkan ke petugas, antara lain:
 - nomor HP dan email mengarah ke orang berbeda;
 - kontak ditemukan tetapi nama tidak cocok.
 
-Aplikasi tidak otomatis menggabungkan dua data hanya karena nomor HP/email sama. Pada prototype per 1 Desember 2026, nomor HP dan email yang diisi juga ditolak bila sudah digunakan person lain dalam Lembaga yang sama. Aturan ketat ini mengurangi hasil pencarian ambigu, tetapi dapat menolak keluarga yang berbagi satu kontak; pengecualian keluarga/wali belum diputuskan untuk produksi.
+Aplikasi tidak otomatis menggabungkan dua data hanya karena nomor HP/email sama. Pada prototype per 1 Desember 2026, nomor HP dan email yang diisi juga ditolak bila sudah digunakan person lain dalam Lembaga yang sama. Aturan ketat ini mengurangi hasil pencarian ambigu, tetapi dapat menolak keluarga yang berbagi satu kontak; pengecualian keluarga/wali belum diputuskan untuk produksi. Ini tidak membatalkan keputusan terpisah pada 3 Desember 2026 bahwa tanggungan boleh dicatat sebagai nama+hubungan atau jumlah saja; kedua kebijakan memiliki tujuan berbeda.
 
 ### Kartu Muzakki lembaga setelah OTP
 
@@ -101,6 +102,8 @@ Kartu hanya berlaku pada Lembaga penerbit. Token kartu dari tenant lain, kartu n
 ### Langkah 4 — Transaksi
 
 Jika tidak ada rencana yang masih belum diselesaikan, warga dapat mengisi formulir zakat dan kalkulator berdasarkan tarif lembaga. Daftar yang tersedia mengikuti kalkulator prototype: Zakat Fitrah, Zakat Maal, Zakat Profesi, Fidyah, Kafarat, dan Infak/Sedekah.
+
+Sebelum kalkulator menyimpan transaksi, jumlah tanggungan pada identitas publik/person dipakai untuk menyelaraskan total jiwa seluruh baris Zakat Fitrah, termasuk bila pembayaran dipisah menjadi Fitrah uang dan beras. Jika belum ada data tanggungan, nilai awal Fitrah adalah satu jiwa. Rincian media Fitrah tidak boleh lebih banyak daripada total jiwa tanggungan. Kategori selain Fitrah tetap memakai kuantitasnya sendiri.
 
 Transaksi disimpan dengan:
 
@@ -279,7 +282,7 @@ Semua item berikut merupakan pekerjaan sebelum Portal Zakat Publik boleh dipakai
 - [ ] Isolasi tenant ditetapkan dan telah diuji.
 - [ ] Token tautan opaque di-hash di server, dapat dicabut, dan kedaluwarsa.
 - [ ] Provider OTP sungguhan terintegrasi dan anti-abuse aktif.
-- [ ] Kebijakan pencocokan identitas dan keluarga dengan kontak bersama disetujui.
+- [ ] Kebijakan pencocokan identitas dan keluarga dengan kontak bersama (termasuk wali/kontak alternatif) disetujui. Keputusan fungsional input tanggungan opsional telah disahkan; yang belum selesai adalah verifikasi kontak dan tata kelola produksi.
 - [ ] Pencegahan duplikasi atomik dan idempotency aktif.
 - [ ] State machine dan aturan pembatalan diverifikasi backend.
 - [ ] QR transaksi ditandatangani/diotorisasi server dan tidak memuat PII.
@@ -308,3 +311,8 @@ Tes tersebut mencakup:
 - pencabutan tautan dan isolasi data lintas tenant.
 
 Tes ini menggunakan mock browser Node dan tidak menguji pengiriman OTP/provider, perangkat lain, backend, produksi, atau keamanan nyata.
+
+
+## Tanggungan keluarga pada Formulir Publik — keputusan stakeholder 3 Desember 2026
+
+Panel tanggungan berada pada langkah identitas, bukan registrasi akun Muzakki global. Pengisi dapat melewatinya, mencatat nama lengkap dan hubungan anggota, atau hanya memasukkan jumlah. Data yang dipilih dipertahankan selama OTP demo; setelah verifikasi, data disimpan/diperbarui pada identitas person yang sesuai. Form transaksi membaca tanggungan tersebut sebagai acuan total jiwa Zakat Fitrah lintas media. Keputusan ini telah disahkan dan bukan lagi kebutuhan validasi stakeholder yang tertunda. Detail struktur, aturan default, validasi dan pengecualian akun mandiri terdapat pada `KEPUTUSAN_STAKEHOLDER_TANGGUNGAN_KELUARGA.md`.

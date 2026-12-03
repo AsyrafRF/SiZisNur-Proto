@@ -732,6 +732,156 @@
     const account = accountForUser(userId)
     return account ? db.households.filter((x) => x.accountId === account.id) : []
   }
+
+  // Tanggungan keluarga melekat pada identitas Muzakki per lembaga, bukan akun login global.
+  // Mode "count" menyimpan angka saja agar nama anggota keluarga tetap privat.
+  function familyDependentsCount(value) {
+    if (!value) return 1
+    const count = value.mode === 'count'
+      ? Number(value.count || 0)
+      : Array.isArray(value.members) ? value.members.length : Number(value.count || 0)
+    return Number.isInteger(count) && count > 0 ? Math.min(1000, count) : 1
+  }
+  function familyDependentsSummary(value) {
+    if (!value) return 'Belum diisi · default 1 jiwa saat transaksi fitrah'
+    const count = familyDependentsCount(value)
+    return value.mode === 'count'
+      ? `${count.toLocaleString('id-ID')} jiwa · jumlah saja (nama dirahasiakan)`
+      : `${count.toLocaleString('id-ID')} jiwa · ${(Array.isArray(value.members) ? value.members : []).map((item) => `${item.name} (${item.relationship})`).join(', ')}`
+  }
+  function familyDependentRowMarkup(index, member = {}, disabled = false) {
+    return `<div class="dependent-member-row" data-dependent-row>
+      <div class="field"><label>Nama lengkap anggota</label><input name="dependentMembers[${index}][name]" data-dependent-member-name value="${esc(member.name || '')}" placeholder="Nama lengkap" ${disabled ? 'disabled' : ''}></div>
+      <div class="field"><label>Hubungan keluarga</label><input name="dependentMembers[${index}][relationship]" data-dependent-member-relationship value="${esc(member.relationship || '')}" placeholder="Mis. anak, pasangan, orang tua" ${disabled ? 'disabled' : ''}></div>
+      <button type="button" class="btn sm danger" data-dependent-action="remove-row" aria-label="Hapus anggota keluarga" ${disabled ? 'disabled' : ''}>Hapus</button>
+    </div>`
+  }
+  function familyDependentsFields(value = null) {
+    const mode = value?.mode === 'named' || value?.mode === 'count' ? value.mode : ''
+    const members = mode === 'named' && Array.isArray(value?.members) && value.members.length ? value.members : [{}]
+    const count = mode === 'count' ? Number(value.count || 1) : ''
+    return `<section class="family-dependent-editor" data-dependent-editor>
+      <div class="dependent-editor-heading"><b>Tanggungan keluarga (opsional)</b><span class="tag info">Data identitas Muzakki</span></div>
+      <p class="caption">Data ini disimpan pada identitas kepala keluarga/Muzakki di lembaga aktif. Jumlahnya menjadi acuan jumlah jiwa Zakat Fitrah.</p>
+      <div class="field"><label>Metode pengisian</label><select name="dependentMode" data-dependent-mode>
+        <option value="" ${mode === '' ? 'selected' : ''}>Tidak diisi</option>
+        <option value="named" ${mode === 'named' ? 'selected' : ''}>Isi nama lengkap dan hubungan anggota</option>
+        <option value="count" ${mode === 'count' ? 'selected' : ''}>Isi jumlah saja (privasi nama keluarga)</option>
+      </select></div>
+      <div data-dependent-panel="named" ${mode === 'named' ? '' : 'hidden'}>
+        <div class="dependent-member-list" data-dependent-member-list>${members.map((member, index) => familyDependentRowMarkup(index, member, mode !== 'named')).join('')}</div>
+        <div class="form-actions"><button type="button" class="btn sm" data-dependent-action="add-row" ${mode === 'named' ? '' : 'disabled'}>＋ Tambah anggota</button></div>
+        <small class="caption">Setiap nama harus dilengkapi hubungan keluarga. Jumlah nama yang tersimpan menjadi jumlah jiwa Fitrah.</small>
+      </div>
+      <div class="field" data-dependent-panel="count" ${mode === 'count' ? '' : 'hidden'}><label for="dependent-count">Jumlah tanggungan / jiwa Zakat Fitrah</label><input id="dependent-count" name="dependentCount" data-dependent-count type="number" min="1" max="1000" step="1" value="${esc(count)}" placeholder="Masukkan jumlah" ${mode === 'count' ? '' : 'disabled'}><small class="caption">Hanya angka yang disimpan; nama anggota keluarga tidak diminta.</small></div>
+    </section>`
+  }
+  function toggleFamilyDependentPanels(editor) {
+    if (!editor) return
+    const mode = editor.querySelector('[data-dependent-mode]')?.value || ''
+    editor.querySelectorAll('[data-dependent-panel]').forEach((panel) => {
+      const active = panel.dataset.dependentPanel === mode
+      panel.hidden = !active
+      panel.querySelectorAll('input, select, textarea, button').forEach((control) => {
+        if (control.matches('[data-dependent-action="remove-row"], [data-dependent-action="add-row"]')) control.disabled = !active
+        else control.disabled = !active
+      })
+    })
+  }
+  function parseFamilyDependents(data = {}) {
+    const mode = String(data.dependentMode || '')
+    if (!mode) return null
+    if (mode === 'count') {
+      const raw = String(data.dependentCount ?? '').trim()
+      if (!raw) return null
+      const count = Number(raw)
+      if (!Number.isInteger(count) || count < 1 || count > 1000) throw new Error('Jumlah tanggungan harus bilangan bulat antara 1 dan 1.000.')
+      return { mode: 'count', count, members: [] }
+    }
+    if (mode === 'named') {
+      const indexed = new Map()
+      Object.entries(data || {}).forEach(([key, value]) => {
+        const match = key.match(/^dependentMembers\[(\d+)\]\[(name|relationship)\]$/)
+        if (!match) return
+        const index = Number(match[1])
+        if (!indexed.has(index)) indexed.set(index, {})
+        indexed.get(index)[match[2]] = String(value || '').trim()
+      })
+      const members = [...indexed.values()].filter((member) => member.name || member.relationship)
+      if (!members.length) return null
+      if (members.some((member) => !member.name || !member.relationship)) throw new Error('Lengkapi nama dan hubungan keluarga pada setiap anggota, atau hapus baris yang kosong.')
+      if (members.length > 1000) throw new Error('Maksimal 1.000 anggota keluarga dapat dicatat.')
+      return { mode: 'named', count: members.length, members }
+    }
+    throw new Error('Pilih metode pengisian tanggungan keluarga yang valid.')
+  }
+  function familyDependentsDraftCount(editor, fallback = 1) {
+    if (!editor) return Math.max(1, Number(fallback) || 1)
+    const mode = editor.querySelector('[data-dependent-mode]')?.value || ''
+    if (mode === 'count') {
+      const raw = Number(editor.querySelector('[data-dependent-count]')?.value || 0)
+      return Number.isInteger(raw) && raw > 0 ? Math.min(1000, raw) : 1
+    }
+    if (mode === 'named') {
+      const count = [...editor.querySelectorAll('[data-dependent-row]')].filter((row) => String(row.querySelector('[data-dependent-member-name]')?.value || '').trim()).length
+      return Math.max(1, count)
+    }
+    return Math.max(1, Number(fallback) || 1)
+  }
+  function setFamilyDependentsEditor(form, value = null) {
+    const editor = form?.querySelector?.('[data-dependent-editor]')
+    if (!editor) return
+    const mode = value?.mode === 'named' || value?.mode === 'count' ? value.mode : ''
+    const select = editor.querySelector('[data-dependent-mode]')
+    if (select) select.value = mode
+    const list = editor.querySelector('[data-dependent-member-list]')
+    if (list) {
+      const members = mode === 'named' && Array.isArray(value?.members) && value.members.length ? value.members : [{}]
+      list.innerHTML = members.map((member, index) => familyDependentRowMarkup(index, member, mode !== 'named')).join('')
+    }
+    const countInput = editor.querySelector('[data-dependent-count]')
+    if (countInput) countInput.value = mode === 'count' ? String(value.count || '') : ''
+    toggleFamilyDependentPanels(editor)
+    const count = familyDependentsCount(value)
+    form.dataset.defaultFitrahCount = String(count)
+    form.dataset.syncFitrahCount = value ? 'yes' : 'no'
+    const shared = form.querySelector('[data-shared-transaction="yes"]')
+    if (shared) { shared.dataset.defaultFitrahCount = String(count); shared.dataset.syncFitrahCount = value ? 'yes' : 'no'; updateSharedTransactionForm(shared) }
+  }
+  function synchronizeFitrahData(data, targetCount = 1) {
+    const rows = parseTransactionLineData(data)
+    const fitrahRows = rows.filter((row) => row.category === 'Zakat Fitrah')
+    if (!fitrahRows.length) return data
+    const count = Math.max(1, Math.min(1000, Number(targetCount) || 1))
+    if (fitrahRows.length > count) throw new Error(`Jumlah rincian media Zakat Fitrah (${fitrahRows.length}) melebihi jumlah jiwa tanggungan (${count}). Gabungkan atau kurangi baris Fitrah.`)
+    let assigned = 0
+    fitrahRows.forEach((row, index) => {
+      const remainingRows = fitrahRows.length - index - 1
+      let quantity
+      if (remainingRows === 0) quantity = count - assigned
+      else {
+        const desired = Math.max(1, Number(row.jiwa) || 1)
+        quantity = Math.min(desired, count - assigned - remainingRows)
+        quantity = Math.max(1, quantity)
+        assigned += quantity
+      }
+      row.jiwa = String(quantity)
+      if (data[`lines[${row._index}][jiwa]`] !== undefined) data[`lines[${row._index}][jiwa]`] = String(quantity)
+      else if (row._index === 0 && data.jiwa !== undefined) data.jiwa = String(quantity)
+      if (remainingRows === 0) assigned += quantity
+    })
+    return data
+  }
+  function refreshFamilyFitrahCount(form) {
+    if (!form) return
+    const editor = form.querySelector?.('[data-dependent-editor]')
+    const count = familyDependentsDraftCount(editor, form.dataset.defaultFitrahCount)
+    const syncEnabled = Boolean(editor?.querySelector('[data-dependent-mode]')?.value)
+    form.dataset.defaultFitrahCount = String(count)
+    form.dataset.syncFitrahCount = syncEnabled ? 'yes' : 'no'
+    const shared = form.querySelector?.('[data-shared-transaction="yes"]')
+    if (shared) { shared.dataset.defaultFitrahCount = String(count); shared.dataset.syncFitrahCount = syncEnabled ? 'yes' : 'no'; updateSharedTransactionForm(shared) }
+  }
   function expireTransactionIfNeeded(tx, nowMs = Date.now()) {
     if (!tx || tx.status !== 'pending') return false
     const period = db.periods.find((x) => x.id === tx.periodId && x.tenantId === tx.tenantId)
@@ -1652,8 +1802,8 @@
     </section>`
   }
 
-  function transactionCalculatorFields(prefix, units = 1, defaultValue = '45.000') {
-    return `<div class="shared-transaction-form" data-shared-transaction="yes" data-transaction-prefix="${esc(prefix)}" data-default-fitrah-count="${Math.max(1, Number(units) || 1)}" data-next-line-index="1">
+  function transactionCalculatorFields(prefix, units = 1, defaultValue = '45.000', syncFitrahCount = true) {
+    return `<div class="shared-transaction-form" data-shared-transaction="yes" data-transaction-prefix="${esc(prefix)}" data-default-fitrah-count="${Math.max(1, Number(units) || 1)}" data-sync-fitrah-count="${syncFitrahCount ? 'yes' : 'no'}" data-next-line-index="1">
       <div class="alert light shared-transaction-intro"><b>Satu transaksi, beberapa jenis pembayaran.</b><br>Tambahkan beberapa baris untuk menggabungkan zakat fitrah, maal, profesi, fidyah, kafarat, atau infak/sedekah dalam satu nomor transaksi dan satu QR. Setiap baris memiliki jenis dan media sendiri. Sesuai aturan kalkulasi prototype saat ini, media beras hanya tersedia untuk zakat fitrah; kategori lainnya menggunakan uang.</div>
       <div class="alert warn transaction-expiry-notice"><b>Batas verifikasi Amil: 2 jam sejak transaksi disimpan.</b><br>Segera bawa atau tunjukkan QR ini ke meja Amil agar rincian, akad, dan pembayaran dapat diperiksa sebelum batas waktunya. Setelah 2 jam, transaksi otomatis kedaluwarsa dan QR tidak dapat digunakan; Anda perlu membuat rencana transaksi baru.</div>
       <div class="shared-transaction-lines" data-transaction-lines>${transactionLineMarkup(prefix, 0, units, defaultValue)}</div>
@@ -1763,12 +1913,40 @@
     }
   }
 
+  function synchronizeFitrahFormRows(form, rows) {
+    const targetCount = Math.max(1, Number(form.dataset.defaultFitrahCount) || 1)
+    const fitrahRows = rows.filter((row) => row.querySelector('[data-line-field="category"]')?.value === 'Zakat Fitrah')
+    const syncEnabled = form.dataset.syncFitrahCount === 'yes'
+    rows.forEach((row) => {
+      const quantity = row.querySelector('[data-line-field="jiwa"]')
+      const isFitrah = row.querySelector('[data-line-field="category"]')?.value === 'Zakat Fitrah'
+      if (quantity) quantity.readOnly = Boolean(syncEnabled && isFitrah && fitrahRows.length === 1)
+    })
+    if (!syncEnabled) return { fitrahRows, valid: true, targetCount: null, synchronized: false }
+    if (fitrahRows.length > targetCount) return { fitrahRows, valid: false, targetCount, synchronized: true }
+    let assigned = 0
+    fitrahRows.forEach((row, index) => {
+      const quantity = row.querySelector('[data-line-field="jiwa"]')
+      if (!quantity) return
+      const remainingRows = fitrahRows.length - index - 1
+      if (remainingRows === 0) quantity.value = String(targetCount - assigned)
+      else {
+        const desired = Math.max(1, Number(quantity.value) || 1)
+        const normalized = Math.max(1, Math.min(desired, targetCount - assigned - remainingRows))
+        quantity.value = String(normalized)
+        assigned += normalized
+      }
+    })
+    return { fitrahRows, valid: true, targetCount, synchronized: true }
+  }
+
   function updateSharedTransactionForm(form) {
     if (!form) return
     if (!form.matches?.('[data-shared-transaction="yes"]')) form = form.querySelector?.('[data-shared-transaction="yes"]')
     if (!form?.matches?.('[data-shared-transaction="yes"]')) return
     const formRules = rulesForSharedTransaction(form)
     const rows = [...form.querySelectorAll('[data-transaction-line]')]
+    const fitrahSync = synchronizeFitrahFormRows(form, rows)
     let totalMoney = 0, totalRice = 0, dueMoney = 0, dueRice = 0
     const previews = []
     rows.forEach((row, idx) => {
@@ -1832,7 +2010,14 @@
       if (title) title.textContent = `Rincian pembayaran ${idx + 1}`
     })
     const summary = form.querySelector('[data-transaction-summary]')
-    if (summary) summary.innerHTML = `<b>Ringkasan seluruh transaksi</b><div class="mini-list"><div class="mini-item"><span>Total kewajiban dalam uang</span><b>${money(dueMoney)}</b></div><div class="mini-item"><span>Total kewajiban dalam beras</span><b>${kilos(dueRice)}</b></div><div class="mini-item"><span>Total pembayaran uang</span><b>${money(totalMoney)}</b></div><div class="mini-item"><span>Total pembayaran beras</span><b>${kilos(totalRice)}</b></div></div><small>Setiap baris disimpan sebagai satu rincian dalam satu nomor transaksi dan satu QR.</small>`
+    if (summary) {
+      const syncNote = fitrahSync.synchronized && fitrahSync.fitrahRows.length
+        ? fitrahSync.valid
+          ? `<div class="mini-item"><span>Jumlah jiwa Zakat Fitrah tersinkron</span><b>${fitrahSync.targetCount} jiwa</b></div>`
+          : `<div class="alert warn">Ada ${fitrahSync.fitrahRows.length} rincian media Fitrah, sedangkan tanggungan tersimpan ${fitrahSync.targetCount} jiwa. Kurangi jumlah rincian agar total dapat disinkronkan.</div>`
+        : ''
+      summary.innerHTML = `<b>Ringkasan seluruh transaksi</b><div class="mini-list"><div class="mini-item"><span>Total kewajiban dalam uang</span><b>${money(dueMoney)}</b></div><div class="mini-item"><span>Total kewajiban dalam beras</span><b>${kilos(dueRice)}</b></div><div class="mini-item"><span>Total pembayaran uang</span><b>${money(totalMoney)}</b></div><div class="mini-item"><span>Total pembayaran beras</span><b>${kilos(totalRice)}</b></div>${syncNote}</div><small>Setiap baris disimpan sebagai satu rincian dalam satu nomor transaksi dan satu QR.</small>`
+    }
   }
 
   function addSharedTransactionLine(form) {
@@ -2033,7 +2218,11 @@
     if (contactChanged) throw new Error('Email dan nomor HP akun hanya dapat diubah melalui menu Akun & Keamanan agar OTP kontak baru wajib diverifikasi terlebih dahulu.')
     applyDomicile(person, d, currentTenantId())
     Object.assign(person, { name, phone, email, address: String(d.address).trim() })
-    if (isNewPerson) { db.persons.push(person); member.personId = person.id }
+    if (isNewPerson) {
+      const household = householdForUser(user.id)
+      if (household.length) person.familyDependents = { mode: 'named', count: household.length, members: household.map((item) => ({ name: item.name, relationship: item.relation || '' })) }
+      db.persons.push(person); member.personId = person.id
+    }
     mirrorMembershipDomicile(member, person)
     Object.assign(account, { displayName: name, phone, email, address: String(d.address).trim(), consentAt: timestamp() })
     Object.assign(user, { name, phone, email })
@@ -2049,6 +2238,14 @@
     if (!names.length) throw new Error('Daftar keluarga minimal memuat satu orang')
     db.households = db.households.filter((x) => x.accountId !== account.id)
     names.forEach((name, index) => db.households.push({ id: newId('HH'), accountId: account.id, name, relation: relations[index] || '' }))
+    const familyDependents = { mode: 'named', count: names.length, members: names.map((name, index) => ({ name, relationship: relations[index] || '' })) }
+    // Data keluarga mandiri bersifat akun-global; cerminkan ke identitas person
+    // pada seluruh membership milik akun yang sama agar daftar Muzakki di tiap
+    // lembaga tidak menampilkan tanggungan yang kedaluwarsa.
+    db.muzakkiMemberships.filter((membership) => membership.userId === activeUser()?.id).forEach((membership) => {
+      const person = db.persons.find((item) => item.id === membership.personId && item.tenantId === membership.tenantId)
+      if (person) person.familyDependents = JSON.parse(JSON.stringify(familyDependents))
+    })
     A.aud('MUZAKKI_FAMILY', `Data keluarga diperbarui ${names.length} anggota`)
     enqueueSync('muzakki.household_updated', { tenantId: currentTenantId(), userId: activeUser().id, accountId: account.id, householdItems: db.households.filter((x) => x.accountId === account.id) })
   }
@@ -2521,7 +2718,7 @@
           { menu: 'Layanan Mandiri · Lembaga', goal: 'Menghubungkan satu akun ke beberapa lembaga tanpa mencampur transaksi antar lembaga.', steps: ['Buka menu Layanan Mandiri. Akun yang baru dibuat dan belum terhubung akan menampilkan tombol Pilih lembaga.', 'Pada akun yang sudah memiliki membership, lihat daftar lembaga yang terhubung dan gunakan dropdown untuk berpindah lembaga aktif.', 'Untuk mendaftar ke lembaga lain, tekan Gabung lembaga lain.', 'Pilih lembaga aktif, tentukan status Warga daerah atau Non-daerah, lalu pilih RW dan RT dari master bila menjadi warga daerah. Alamat akun akan terisi awal dan dapat disesuaikan untuk lembaga tersebut. Centang persetujuan penggunaan data sebelum menghubungkan akun.', 'Tekan Daftar dan hubungkan lembaga. Setelah berhasil, data Muzakki dan kartu digital dibuat untuk lembaga tersebut.'], preview: [['Lembaga yang terhubung', 'Masjid An-Nur · Lembaga lainnya'], ['Status domisili', 'Warga daerah / Non-daerah'], ['RW / RT', 'Pilihan dari master lembaga'], ['Alamat lengkap', 'Alamat sesuai lembaga'], ['Tombol', 'Hubungkan lembaga']], result: 'Lembaga baru tampil dalam daftar dan dapat dipilih sebagai lembaga aktif.', caution: 'Setiap lembaga mempunyai keanggotaan, periode, dan QR transaksi sendiri. Amil suatu lembaga hanya dapat memverifikasi transaksi milik lembaga tersebut.' },
           { menu: 'Layanan Mandiri · Kartu Muzakki', goal: 'Melihat, mengunduh, dan menggunakan kartu QR khusus lembaga yang telah Anda ikuti.', steps: ['Pastikan akun Anda sudah terhubung ke lembaga melalui menu Layanan Mandiri. Akun global yang belum bergabung belum memiliki kartu lembaga.', 'Pada halaman Layanan Mandiri, buka bagian Kartu Muzakki untuk lembaga yang sedang aktif.', 'Periksa nama lembaga, nama Muzakki, kode kartu, dan QR. Kartu hanya berlaku pada lembaga yang menerbitkannya.', 'Tekan Unduh kartu PNG untuk menyimpan kartu sebagai gambar. Gunakan Cetak / Simpan PDF untuk menyimpan kartu melalui dialog cetak browser.', 'Saat mengisi Formulir Publik lembaga yang sama, scan QR kartu atau tempel token QR. Nama dan nomor HP harus sesuai, dan OTP tetap wajib diverifikasi.', 'Untuk lembaga lain, lakukan Gabung lembaga lain. Keanggotaan itu akan memiliki kartu dan QR tersendiri.'], preview: [['Prasyarat', 'Membership lembaga aktif'], ['Identitas', 'Nama · Kode · QR'], ['Unduhan', 'PNG · Cetak / Simpan PDF'], ['Batas berlaku', 'Satu kartu untuk satu lembaga'], ['Penggunaan publik', 'Scan QR lalu verifikasi OTP']], result: 'Anda mempunyai kartu digital yang dapat disimpan dan ditunjukkan kepada petugas lembaga penerbit.', caution: 'Kartu bukan bukti pembayaran dan tidak berlaku lintas lembaga. Jika nama atau kontak berubah, minta Admin lembaga meninjau data agar kartu tidak dipakai orang lain.' },
           { menu: 'Layanan Mandiri · Profil dan Wilayah Alamat', goal: 'Memastikan identitas, kontak, Daerah, RT, dan alamat tidak salah.', steps: ['Buka menu Layanan Mandiri. Pada bagian Profil dan wilayah alamat, isi atau periksa Nama lengkap.', 'Periksa Nomor HP dan Email. Minimal satu kontak perlu tersedia agar lembaga dapat mengenali akun Anda.', 'Pilih Warga daerah atau Non-daerah. Bila warga daerah, pilih RW dan RT yang sesuai dari master wilayah lembaga. Bila Non-daerah, pilihan RW dan RT tidak diperlukan.', 'Isi Alamat lengkap dengan jelas, misalnya nama jalan, nomor rumah, blok, atau patokan yang membantu petugas.', 'Centang persetujuan penggunaan data, lalu tekan Simpan profil.'], preview: [['Nama lengkap', 'Nama sesuai identitas'], ['Nomor HP / Email', 'Minimal satu kontak'], ['Status domisili', 'Warga daerah / Non-daerah'], ['RW / RT', 'Dipilih dari master wilayah lembaga'], ['Tombol', 'Simpan profil']], result: 'Profil lembaga aktif tersimpan dan informasi wilayah bisa digunakan untuk rekap Muzakki.' },
-          { menu: 'Layanan Mandiri · Data Keluarga Tanggungan', goal: 'Menyimpan nama orang yang menjadi tanggungan agar jumlah jiwa mudah digunakan kembali.', steps: ['Buka menu Layanan Mandiri, lalu cari bagian Data keluarga tanggungan.', 'Masukkan nama setiap anggota keluarga pada satu baris. Isi hubungan seperti Kepala keluarga, Pasangan, atau Anak.', 'Tekan Tambah anggota bila perlu menambahkan baris baru.', 'Bila ada baris yang salah, tekan Hapus pada baris tersebut.', 'Setelah daftar lengkap, tekan Simpan data keluarga. Periksa kembali jumlah anggota yang tampil pada ringkasan.'], preview: [['Baris anggota', 'Nama anggota keluarga'], ['Hubungan', 'Kepala keluarga / Pasangan / Anak'], ['Tombol tambah', 'Tambah anggota'], ['Tombol simpan', 'Simpan data keluarga']], result: 'Jumlah anggota keluarga tersimpan dan menjadi nilai awal jumlah jiwa pada perhitungan fitrah.', caution: 'Periksa data keluarga sebelum membuat transaksi. Satu transaksi yang sudah dibuat pada lembaga dan periode aktif akan membatasi pembuatan transaksi berikutnya.' },
+          { menu: 'Layanan Mandiri · Data Keluarga Tanggungan', goal: 'Menyimpan nama orang yang menjadi tanggungan agar jumlah jiwa mudah digunakan kembali.', steps: ['Buka menu Layanan Mandiri, lalu cari bagian Data keluarga tanggungan.', 'Masukkan nama setiap anggota keluarga pada satu baris. Isi hubungan seperti Kepala keluarga, Pasangan, atau Anak.', 'Tekan Tambah anggota bila perlu menambahkan baris baru.', 'Bila ada baris yang salah, tekan Hapus pada baris tersebut.', 'Setelah daftar lengkap, tekan Simpan data keluarga. Periksa kembali jumlah anggota yang tampil pada ringkasan.', 'Data keluarga pada menu ini menjadi sumber akun mandiri dan dicerminkan ke person pada seluruh lembaga yang sudah terhubung. Jumlahnya menjadi nilai awal jiwa Fitrah pada rencana transaksi mandiri.'], preview: [['Baris anggota', 'Nama anggota keluarga'], ['Hubungan', 'Kepala keluarga / Pasangan / Anak'], ['Tombol tambah', 'Tambah anggota'], ['Tombol simpan', 'Simpan data keluarga']], result: 'Jumlah anggota keluarga tersimpan dan menjadi nilai awal jumlah jiwa pada perhitungan fitrah.', caution: 'Registrasi akun Muzakki global tidak meminta data keluarga lagi. Kelola keluarga hanya dari menu ini. Periksa data sebelum membuat transaksi; satu transaksi aktif pada lembaga dan periode membatasi pembuatan transaksi berikutnya.' },
           { menu: 'Layanan Mandiri · Kalkulator Zakat', goal: 'Menghitung perkiraan kewajiban sebelum menyimpan rencana transaksi.', steps: ['Buka menu Layanan Mandiri. Pada bagian Kalkulator zakat, pilih jenis perhitungan seperti Zakat fitrah, Zakat maal, Fidyah, Kafarat, atau Infak / sedekah.', 'Pilih media perhitungan Uang atau Beras sesuai ketentuan lembaga.', 'Isi Jumlah jiwa atau hari. Untuk zakat maal, isi Nilai harta. Harga emas dipakai sebagai parameter perhitungan yang ditampilkan.', 'Tekan Hitung estimasi dan baca hasil yang muncul di kotak hasil.', 'Bila ragu dengan tarif atau hasil, tanyakan kepada Amil atau pengelola lembaga sebelum membuat transaksi.'], preview: [['Jenis perhitungan', 'Zakat fitrah / maal / lainnya'], ['Media', 'Uang (Rp) atau Beras (kg)'], ['Jumlah', 'Jiwa / hari'], ['Hasil', 'Estimasi kalkulator'], ['Tombol', 'Hitung estimasi']], result: 'Estimasi nominal atau kilogram tampil untuk membantu Anda menyiapkan pembayaran.', caution: 'Kalkulator adalah alat bantu berdasarkan parameter lembaga. Hasilnya bukan fatwa dan tidak menggantikan konsultasi apabila jenis kewajiban atau dasar perhitungannya belum jelas.' },
           { menu: 'Rencana Bayar Zakat', goal: 'Menyimpan rencana pembayaran mandiri agar Amil dapat memeriksanya melalui QR.', steps: ['Pastikan lembaga yang dipilih benar dan periode zakat sedang aktif.', 'Buka menu Rencana Bayar Zakat pada sidebar, lalu tekan Mulai rencana bayar zakat.', 'Pilih jenis zakat, media pembayaran, dan jumlah jiwa atau unit. Periksa nominal uang dalam rupiah atau berat dalam kilogram.', 'Pilih saluran notifikasi yang diinginkan. Pilihan email dan WhatsApp pada prototype masih berupa simulasi.', 'Baca catatan transaksi. Centang pernyataan bahwa status transaksi masih Pending sampai diperiksa Amil.', 'Tekan Konfirmasi Zakat untuk memproses transaksi dan menerbitkan QR. Tunjukkan QR kepada Amil untuk verifikasi pembayaran. Simpan struk digital pada perangkat Anda.'], preview: [['Jenis zakat', 'Zakat Fitrah'], ['Media pembayaran', 'Uang (Rp) / Beras (kg)'], ['Jumlah jiwa / unit', 'Isi sesuai kewajiban'], ['Nominal', 'Contoh Rp 180.000'], ['Status setelah simpan', 'Pending'], ['Tombol', 'Konfirmasi Zakat']], result: 'Nomor transaksi dan QR tampil pada struk. Bawa QR tersebut ke meja Amil untuk pemeriksaan dan pembayaran.', caution: 'Satu akun hanya dapat membuat satu transaksi dalam satu lembaga pada satu periode. QR Pending berlaku maksimal 2 jam sejak transaksi dibuat atau sampai periode ditutup, mana yang lebih dahulu. QR bukan bukti pembayaran lunas.' },
           { menu: 'Riwayat dan Bukti Transaksi', goal: 'Melihat transaksi periode sebelumnya dan membuka bukti atau QR milik akun sendiri.', steps: ['Pada dashboard pribadi, buka tabel Riwayat zakat sebelumnya untuk periode yang telah berlalu atau lembaga lain yang terhubung.', 'Periksa tanggal, periode/lembaga, nomor transaksi, jenis zakat, nilai uang/beras, serta status.', 'Tekan Lihat bukti pada baris transaksi yang ingin diperiksa.', 'Pada struk, gunakan Unduh gambar PNG, Cetak / Simpan PDF, atau Cetak thermal bila diperlukan.', 'Status Terverifikasi hanya muncul bila berita acara Bendahara yang memuat transaksi tersebut sudah lulus rekonsiliasi.'], preview: [['Riwayat', 'Periode · Lembaga · Nomor'], ['Nilai', 'Uang (Rp) · Beras (kg)'], ['Status', 'Tahap Amil dan Bendahara'], ['Aksi bukti', 'Lihat bukti']], result: 'Anda dapat membuka kembali bukti transaksi dari periode sebelumnya yang terhubung dengan identitas pribadi.' },
@@ -2534,8 +2731,8 @@
         flow: ['Cari atau daftarkan Muzakki', 'Isi rincian transaksi konter', 'Periksa total dan simpan', 'Cetak atau berikan QR', 'Arahkan ke meja Amil'],
         modules: [
           { menu: 'Ringkasan', goal: 'Melihat periode aktif dan mengetahui pintasan ke menu transaksi.', steps: ['Periksa nama lembaga dan periode pada bagian atas halaman.', 'Lihat jumlah transaksi menunggu verifikasi agar Anda mengetahui antrean yang perlu dilayani.', 'Tekan menu Penerimaan & Verifikasi untuk membuat transaksi konter.'], preview: [['Role', 'Operator'], ['Lembaga / periode', 'Pastikan benar'], ['Pintasan', 'Penerimaan & Verifikasi']], result: 'Anda siap melayani transaksi pada lembaga dan periode yang benar.' },
-          { menu: 'Data Muzakki', goal: 'Mencari, memeriksa, dan mengelola identitas serta kartu digital warga pada lembaga aktif.', steps: ['Buka Data Muzakki.', 'Gunakan pencarian untuk nama, nomor HP, email, ID person/Muzakki, atau kode kartu. Hasil dibatasi pada lembaga aktif.', 'Buka Kartu QR pada baris orang untuk melihat QR, mengunduh PNG, atau Cetak / Simpan PDF. Admin dapat menerbitkan kartu untuk anggota lembaga yang belum memiliki kartu.', 'Bila warga belum terdaftar, tekan Tambah Muzakki.', 'Isi Nama lengkap, alamat, dan minimal satu kontak. Setiap nomor HP dan email yang diisi harus unik di dalam lembaga ini; kontak yang dipakai orang lain akan ditolak.', 'Tekan Simpan data Muzakki. Untuk pendaftaran baru, sistem menerbitkan kartu dan menampilkan simulasi pesan berisi kartu melalui kanal kontak yang tersedia.', 'Bila warga sudah terdaftar, jangan membuat duplikasi. Pilih data yang ditemukan saat mengisi transaksi.'], preview: [['Pencarian', 'Nama · HP · Email · ID · Kode'], ['Kartu', 'QR · PNG · PDF'], ['Kontak', 'Unik pada lembaga aktif'], ['Pesan', 'Simulasi WhatsApp / email'], ['Tombol', 'Tambah Muzakki · Kartu QR']], result: 'Data warga dan kartu digital terikat pada lembaga aktif serta dapat dipakai saat input konter.', caution: 'Akun Muzakki mandiri bersifat global, sedangkan kartu adalah membership per lembaga. Pengaitan histori lama ke akun baru tidak dilakukan otomatis.' },
-          { menu: 'Penerimaan & Verifikasi · Input Konter', goal: 'Mencatat rencana pembayaran dari warga walk-in dengan status awal Pending sekaligus memastikan identitas terpilih benar.', steps: ['Buka Penerimaan & Verifikasi, lalu tekan Input transaksi konter.', 'Pilihan Muzakki terdaftar tetap tersedia. Gunakan kotak pencarian untuk mencari nama, nomor HP, email, ID Muzakki/person, atau kode kartu pada lembaga aktif.', 'Alternatifnya, pindai QR kartu dengan kamera, unggah gambar QR, atau tempel token QR secara manual lalu tekan Cari QR. QR lembaga lain akan ditolak. Setelah identitas dipilih, periksa nama dan kontak yang terisi.', 'Bila orang belum terdaftar, pilih Input data baru lalu lengkapi nama, alamat, serta minimal satu kontak. Kontak yang sama tidak boleh dipakai oleh dua Muzakki dalam lembaga ini.', 'Pilih status Warga daerah atau Non-daerah. Bila warga, pilih RW dan RT dari master lembaga, lalu periksa alamat.', 'Pilih Jenis zakat dan Media pembayaran. Masukkan jumlah jiwa atau unit serta nominal rupiah atau kilogram.', 'Periksa kembali angka yang tampil. Isi catatan bila diperlukan, lalu tekan Konfirmasi Zakat untuk memproses transaksi dan menerbitkan QR transaksi.', 'Saat orang baru dibuat, kartu Muzakki lembaga diterbitkan dan modal simulasi pesan WhatsApp/email berisi kartu QR ditampilkan. Unduh PNG atau Cetak / Simpan PDF bila diperlukan.', 'Setelah struk muncul, berikan QR transaksi kepada Muzakki dan arahkan ke meja Amil. Jangan menerima uang atau menekan verifikasi pembayaran.'], preview: [['Pencarian', 'Nama · HP · Email · ID · Kode kartu'], ['QR kartu', 'Kamera · unggah gambar · token manual'], ['Identitas', 'Pilih data / Input data baru'], ['Status awal', 'Pending'], ['Kartu baru', 'Simulasi pesan · PNG · PDF'], ['Tombol', 'Konfirmasi Zakat']], result: 'Transaksi muncul dengan status Pending dan QR transaksi untuk Amil; identitas baru juga memiliki kartu QR khusus lembaga.', caution: 'QR kartu Muzakki berbeda dari QR transaksi. QR kartu hanya mengidentifikasi keanggotaan pada lembaga penerbit dan tidak mengesahkan pembayaran. Operator tidak menerima uang atau mengubah status menjadi Paid.' },
+          { menu: 'Data Muzakki', goal: 'Mencari, memeriksa, dan mengelola identitas, tanggungan, serta kartu digital warga pada lembaga aktif.', steps: ['Buka Data Muzakki.', 'Gunakan pencarian untuk nama, nomor HP, email, ID person/Muzakki, atau kode kartu. Hasil dibatasi pada lembaga aktif.', 'Buka Kartu QR pada baris orang untuk melihat QR, mengunduh PNG, atau Cetak / Simpan PDF. Admin dapat menerbitkan kartu untuk anggota lembaga yang belum memiliki kartu.', 'Bila warga belum terdaftar, tekan Tambah Muzakki.', 'Isi Nama lengkap, alamat, dan minimal satu kontak. Setiap nomor HP dan email yang diisi harus unik di dalam lembaga ini; kontak yang dipakai orang lain akan ditolak.', 'Pada bagian Tanggungan keluarga (opsional), pilih isi nama lengkap + hubungan setiap anggota, atau isi jumlah saja tanpa nama bila warga memilih menjaga privasi. Bila tidak dibutuhkan, biarkan tidak diisi.', 'Tekan Simpan data Muzakki. Ringkasan tanggungan tampil pada kolom direktori; untuk pendaftaran baru sistem juga menerbitkan kartu dan menampilkan simulasi pesan.', 'Bila warga sudah terdaftar, jangan membuat duplikasi. Pilih data yang ditemukan saat mengisi transaksi; data tanggungan tersimpan akan dimuat sebagai acuan Fitrah.'], preview: [['Pencarian', 'Nama · HP · Email · ID · Kode'], ['Tanggungan', 'Nama + hubungan / jumlah saja'], ['Kartu', 'QR · PNG · PDF'], ['Kontak', 'Unik pada lembaga aktif'], ['Tombol', 'Tambah Muzakki · Kartu QR']], result: 'Data warga, tanggungan opsional dan kartu digital terikat pada lembaga aktif serta dapat dipakai saat input konter.', caution: 'Akun Muzakki mandiri bersifat global, sedangkan kartu dan tanggungan person adalah data membership per lembaga. Akun mandiri mengelola daftar keluarga melalui Layanan Mandiri.' },
+          { menu: 'Penerimaan & Verifikasi · Input Konter', goal: 'Mencatat rencana pembayaran dari warga walk-in dengan status awal Pending sekaligus memastikan identitas terpilih benar.', steps: ['Buka Penerimaan & Verifikasi, lalu tekan Input transaksi konter.', 'Pilihan Muzakki terdaftar tetap tersedia. Gunakan kotak pencarian untuk mencari nama, nomor HP, email, ID Muzakki/person, atau kode kartu pada lembaga aktif.', 'Alternatifnya, pindai QR kartu dengan kamera, unggah gambar QR, atau tempel token QR secara manual lalu tekan Cari QR. QR lembaga lain akan ditolak. Setelah identitas dipilih, periksa nama, kontak, dan ringkasan tanggungan yang dimuat.', 'Bila orang belum terdaftar, pilih Input data baru lalu lengkapi nama, alamat, serta minimal satu kontak. Kontak yang sama tidak boleh dipakai oleh dua Muzakki dalam lembaga ini.', 'Pada Tanggungan keluarga (opsional), pilih nama lengkap + hubungan atau jumlah saja tanpa nama. Jika dilewati dan identitas belum memiliki tanggungan, nilai awal Fitrah adalah satu jiwa.', 'Pilih status Warga daerah atau Non-daerah. Bila warga, pilih RW dan RT dari master lembaga, lalu periksa alamat.', 'Pilih Jenis zakat dan Media pembayaran. Total jumlah jiwa semua rincian Fitrah uang/beras harus sama dengan jumlah tanggungan; kategori zakat lain tetap memakai kuantitas masing-masing.', 'Periksa kembali angka yang tampil. Isi catatan bila diperlukan, lalu tekan Konfirmasi Zakat untuk memproses transaksi dan menerbitkan QR transaksi.', 'Saat orang baru dibuat, kartu Muzakki lembaga diterbitkan dan modal simulasi pesan WhatsApp/email berisi kartu QR ditampilkan. Unduh PNG atau Cetak / Simpan PDF bila diperlukan.', 'Setelah struk muncul, berikan QR transaksi kepada Muzakki dan arahkan ke meja Amil. Jangan menerima uang atau menekan verifikasi pembayaran.'], preview: [['Pencarian', 'Nama · HP · Email · ID · Kode kartu'], ['QR kartu', 'Kamera · unggah gambar · token manual'], ['Tanggungan', 'Nama + hubungan / jumlah saja'], ['Status awal', 'Pending'], ['Kartu baru', 'Simulasi pesan · PNG · PDF'], ['Tombol', 'Konfirmasi Zakat']], result: 'Transaksi muncul dengan status Pending dan QR transaksi untuk Amil; identitas baru juga memiliki kartu QR khusus lembaga.', caution: 'QR kartu Muzakki berbeda dari QR transaksi. QR kartu hanya mengidentifikasi keanggotaan pada lembaga penerbit dan tidak mengesahkan pembayaran. Operator tidak menerima uang atau mengubah status menjadi Paid.' },
           { menu: 'Struk Digital dan Cetak', goal: 'Menyerahkan bukti rencana transaksi yang mudah dibuka oleh Amil.', steps: ['Pada daftar transaksi, cari nomor transaksi yang baru dibuat.', 'Tekan Struk / QR atau buka rincian transaksi bila tombol tersedia.', 'Pastikan nama Muzakki, jumlah jiwa, jenis zakat, total uang atau beras, dan QR benar.', 'Gunakan Unduh gambar PNG untuk mengirim gambar melalui perangkat, Cetak / Simpan PDF untuk arsip, atau Cetak thermal 80 mm bila printer konter tersedia.', 'Pastikan QR terlihat jelas dan tidak terpotong sebelum diserahkan.'], preview: [['Nama Muzakki', 'Sesuai orang yang dilayani'], ['Nomor transaksi', 'Kode unik'], ['Total', 'Rupiah dan kilogram'], ['QR', 'Harus terlihat jelas'], ['Pilihan', 'PNG · PDF · Thermal']], result: 'Muzakki membawa atau menampilkan QR yang terbaca di meja Amil.', caution: 'Struk berstatus Pending adalah struk rencana, bukan Bukti Setor Zakat resmi. Bukti setor yang sah diterbitkan setelah proses verifikasi Amil.' },
           { menu: 'Koreksi Terkendali', goal: 'Melaporkan kesalahan data transaksi tanpa menghapus atau menimpa transaksi sumber.', steps: ['Buka Koreksi Terkendali atau gunakan tombol Ajukan koreksi pada transaksi yang memenuhi syarat.', 'Pilih transaksi yang salah dan bandingkan angka uang serta beras pada transaksi asli.', 'Isi nilai yang seharusnya dalam rupiah dan kilogram.', 'Tuliskan alasan koreksi dengan jelas, misalnya salah input nominal atau salah satuan.', 'Tekan Kirim permintaan koreksi. Catat bahwa statusnya menunggu keputusan Bendahara.', 'Periksa kembali halaman koreksi untuk melihat keputusan. Jangan membuat transaksi pengganti sebelum mengikuti arahan Amil dan Bendahara.'], preview: [['Nilai lama', 'Tertera dari transaksi asli'], ['Nilai usulan', 'Uang baru · Beras baru'], ['Alasan', 'Wajib dijelaskan'], ['Status', 'Menunggu keputusan'], ['Tombol', 'Kirim permintaan koreksi']], result: 'Permintaan koreksi tersimpan sebagai catatan terpisah dan transaksi sumber tetap ada.', caution: 'Operator tidak dapat menyetujui koreksi sendiri. Bendahara meninjau dan mencatat keputusan.' }
         ],
@@ -2548,7 +2745,7 @@
         modules: [
           { menu: 'Ringkasan', goal: 'Melihat kondisi antrean dan akses cepat ke proses verifikasi.', steps: ['Periksa lembaga dan periode aktif.', 'Lihat kartu Menunggu Amil untuk mengetahui antrean transaksi Pending.', 'Gunakan pintasan Scan QR atau buka Penerimaan & Verifikasi.', 'Selesaikan verifikasi secara berurutan dan jangan mengesahkan transaksi yang belum diterima pembayarannya.'], preview: [['Transaksi periode', 'Semua transaksi lembaga'], ['Menunggu Amil', 'QR yang belum disahkan'], ['Paid · disahkan Amil', 'Pembayaran yang sudah disahkan Amil; belum tentu lulus rekonsiliasi Bendahara'], ['Pintasan', 'Penerimaan & Verifikasi']], result: 'Anda mengetahui antrean dan dapat mulai melayani transaksi.' },
           { menu: 'Pelacakan Shift Amil', goal: 'Melihat riwayat pelayanan dan transaksi pada shift milik akun Amil yang sedang digunakan.', steps: ['Buka Pelacakan Shift Amil dari kelompok Manajemen & Sistem untuk melihat shift milik Anda sendiri.', 'Untuk memulai pelayanan baru, buka Penerimaan & Verifikasi dan tekan Mulai Shift. Tidak ada form input shift manual.', 'Pindai QR dan sahkan transaksi setelah akad serta penerimaan fisik benar-benar selesai. Transaksi yang disahkan otomatis masuk ke shift yang aktif.', 'Periksa waktu mulai, waktu selesai, durasi, jumlah transaksi, total uang, dan total beras pada setiap shift.', 'Unduh CSV atau XLSX untuk menyimpan laporan milik Anda. Shift otomatis ditutup ketika Anda logout atau keluar dari akun/halaman aplikasi.'], preview: [['Akses data', 'Hanya shift milik akun ini'], ['Mulai pelayanan', 'Tombol Mulai Shift'], ['Transaksi', 'Terkait otomatis saat disahkan'], ['Penutupan', 'Tombol Tutup Shift / logout otomatis'], ['Laporan', 'CSV dan XLSX milik sendiri']], result: 'Amil dapat memeriksa aktivitas shift sendiri tanpa memasukkan catatan shift atau jumlah transaksi secara manual.', caution: 'Pada prototype browser lokal, penutupan saat logout dan pergantian akun berjalan langsung; penutupan ketika tab ditutup bergantung pada event browser. Implementasi produksi harus menutup shift pada backend.' },
-          { menu: 'Data Muzakki · Bantuan Input Konter', goal: 'Membantu warga mencari identitas dan kartu yang tepat atau mendaftar saat Operator tidak tersedia.', steps: ['Buka Data Muzakki dan cari warga berdasarkan nama, nomor HP, email, ID Muzakki/person, atau kode kartu.', 'Tekan Kartu QR untuk melihat atau mengunduh PNG/Cetak PDF milik anggota lembaga aktif. QR hanya berlaku pada lembaga penerbit.', 'Bila warga belum ada, tekan Tambah Muzakki dan lengkapi identitas, status domisili, RW/RT dari master bila warga daerah, serta alamat.', 'Nomor HP dan email yang diisi harus unik dalam lembaga aktif. Bila kontak sudah terpakai, jangan mengganti data secara asal; periksa identitas dengan warga dan Admin.', 'Simpan data warga. Kartu QR diterbitkan dan simulasi pesan berisi kartu ditampilkan untuk kanal kontak yang tersedia.', 'Untuk input transaksi, buka Penerimaan & Verifikasi lalu gunakan Input transaksi konter. Cari data lewat kotak pencarian atau scan QR kartu; QR dari lembaga lain ditolak.', 'Selesaikan pencatatan Pending dan lanjutkan pemeriksaan pembayaran melalui QR transaksi seperti alur biasa.'], preview: [['Pencarian', 'Nama · HP · Email · ID · Kode'], ['Kartu', 'QR · PNG · PDF'], ['Kontak', 'Unik per lembaga'], ['Input transaksi', 'Cari / Scan kartu Muzakki']], result: 'Warga mendapat pencatatan dan kartu lembaga yang benar tanpa mengubah tahapan verifikasi transaksi.', caution: 'Hak input konter diberikan kepada Amil agar layanan tetap berjalan ketika Operator tidak tersedia. Operator tidak memperoleh hak verifikasi Amil; QR kartu tidak sama dengan QR transaksi.' },
+          { menu: 'Data Muzakki · Bantuan Input Konter', goal: 'Membantu warga mencari identitas dan kartu yang tepat atau mendaftar saat Operator tidak tersedia.', steps: ['Buka Data Muzakki dan cari warga berdasarkan nama, nomor HP, email, ID Muzakki/person, atau kode kartu.', 'Tekan Kartu QR untuk melihat atau mengunduh PNG/Cetak PDF milik anggota lembaga aktif. QR hanya berlaku pada lembaga penerbit.', 'Bila warga belum ada, tekan Tambah Muzakki dan lengkapi identitas, status domisili, RW/RT dari master bila warga daerah, serta alamat.', 'Pada bagian Tanggungan keluarga (opsional), tawarkan pilihan nama lengkap + hubungan atau jumlah saja tanpa nama. Jangan memaksa pengisian bila tidak diperlukan.', 'Nomor HP dan email yang diisi harus unik dalam lembaga aktif. Bila kontak sudah terpakai, jangan mengganti data secara asal; periksa identitas dengan warga dan Admin.', 'Simpan data warga. Ringkasan tanggungan terlihat pada direktori, kartu QR diterbitkan, dan simulasi pesan berisi kartu ditampilkan untuk kanal kontak yang tersedia.', 'Untuk input transaksi, buka Penerimaan & Verifikasi lalu gunakan Input transaksi konter. Cari data lewat kotak pencarian atau scan QR kartu; QR dari lembaga lain ditolak. Data tanggungan person dimuat kembali.', 'Pastikan total jiwa seluruh rincian Fitrah uang/beras sama dengan jumlah tanggungan sebelum Konfirmasi Zakat.'], preview: [['Pencarian', 'Nama · HP · Email · ID · Kode'], ['Tanggungan', 'Nama + hubungan / jumlah saja'], ['Kartu', 'QR · PNG · PDF'], ['Kontak', 'Unik per lembaga'], ['Input transaksi', 'Cari / Scan kartu Muzakki']], result: 'Warga mendapat pencatatan, ringkasan tanggungan dan kartu lembaga yang benar tanpa mengubah tahapan verifikasi transaksi.', caution: 'Hak input konter diberikan kepada Amil agar layanan tetap berjalan ketika Operator tidak tersedia. Operator tidak memperoleh hak verifikasi Amil; QR kartu tidak sama dengan QR transaksi.' },
           { menu: 'Penerimaan & Verifikasi · Scan QR', goal: 'Memeriksa sumber transaksi, identitas, rincian zakat, dan mengesahkan pembayaran.', steps: ['Pastikan shift sudah dibuka. Jika belum, tekan Mulai Shift terlebih dahulu.', 'Pada kartu Scan QR transaksi, pilih Buka kamera dan izinkan akses kamera bila diminta. Arahkan kamera ke QR pada struk Muzakki atau Operator. Anda juga dapat memilih Unggah gambar QR.', 'Jika kamera tidak dapat digunakan, unggah gambar QR dari struk, atau tempel token/ketik nomor seri pada kolom input, lalu tekan Periksa QR.', 'Baca detail transaksi yang muncul. Cocokkan nama Muzakki, lembaga asal, jumlah jiwa, jenis zakat, nominal uang, dan berat beras.', 'Pastikan lembaga pada transaksi sama dengan lembaga tempat Anda bertugas. Jangan memverifikasi QR lembaga lain.', 'Pandu Muzakki melakukan niat dan akad sesuai ketentuan lembaga. Pastikan uang atau beras benar-benar diterima dan jumlah fisiknya cocok.', 'Setelah seluruh pemeriksaan benar, gunakan tindakan verifikasi pada rincian transaksi. Periksa konfirmasi sebelum menyelesaikan.', 'Pastikan status berubah menjadi Paid setelah Amil mengesahkan pembayaran. Status ini belum berarti lulus rekonsiliasi Bendahara.'], preview: [['Pemindai', 'Kamera · unggah gambar · token manual'], ['Identitas', 'Nama · Lembaga · Jumlah jiwa'], ['Rincian', 'Kategori · Uang · Beras'], ['Petugas', 'Identitas Amil yang sedang login'], ['Aksi akhir', 'Verifikasi setelah akad dan pembayaran']], result: 'Transaksi berubah menjadi terverifikasi dan masuk perhitungan setoran shift.', caution: 'QR yang valid tidak membuktikan bahwa uang sudah diterima. Jangan menekan verifikasi sebelum akad dan penerimaan fisik selesai. Kamera memerlukan HTTPS dan izin perangkat.' },
           { menu: 'Struk dan Bukti Setor Zakat', goal: 'Memberikan bukti kepada Muzakki setelah status pembayaran berhasil disahkan.', steps: ['Setelah verifikasi, buka transaksi yang baru selesai dari daftar transaksi.', 'Tekan Struk / QR untuk melihat identitas, nilai, status, dan kode QR transaksi.', 'Pastikan judul bukti menunjukkan Bukti Setor Zakat · Simulasi dan status sudah terverifikasi.', 'Gunakan Unduh gambar PNG, Cetak / Simpan PDF, atau Cetak thermal 80 mm sesuai perangkat yang tersedia.', 'Berikan salinan kepada Muzakki dan simpan arsip sesuai prosedur lembaga.'], preview: [['Judul bukti', 'Bukti Setor Zakat · Simulasi'], ['Nomor transaksi', 'Kode unik'], ['Status', 'Paid · disahkan Amil'], ['Aksi', 'PNG · PDF · Thermal 80 mm']], result: 'Muzakki menerima bukti transaksi yang telah diverifikasi dalam bentuk digital atau cetak.', caution: 'Semua bukti pada prototype masih berlabel simulasi. Jangan menyebutnya dokumen resmi untuk keperluan hukum atau perpajakan.' },
           { menu: 'Ketentuan, Dalil, Doa dan Akad', goal: 'Menggunakan halaman referensi saat memandu proses akad dan layanan zakat.', steps: ['Buka menu Dalil, Ketentuan & Akad.', 'Baca urutan layanan dan rujukan yang ditampilkan sebelum bertugas.', 'Saat melayani, sampaikan niat dan doa dengan bahasa yang dipahami Muzakki serta ikuti arahan pembimbing agama lembaga.', 'Pastikan Muzakki memahami jenis zakat dan nilai yang akan diserahkan.', 'Lanjutkan ke verifikasi pembayaran hanya setelah proses akad dan penerimaan selesai.'], preview: [['Rujukan', 'QS. At-Taubah ayat 103 · QS. Al-Baqarah ayat 43'], ['Materi', 'Doa dan niat ilustratif'], ['Penggunaan', 'Panduan saat akad'], ['Validasi', 'Perlu pemeriksaan pembimbing agama']], result: 'Amil memiliki referensi ringkas untuk menjalankan layanan dengan tertib.', caution: 'Lafaz pada halaman ini merupakan materi ilustratif dan perlu disahkan pembimbing agama lembaga. Tombol verifikasi tidak dengan sendirinya menjadikan akad sah.' },
@@ -2788,9 +2985,10 @@
     const items = filteredMuzakkiDirectoryItems(tenantId)
     const total = muzakkiDirectoryItems(tenantId).length
     return `<p class="caption">Menampilkan ${items.length.toLocaleString('id-ID')} dari ${total.toLocaleString('id-ID')} Muzakki pada Lembaga aktif.</p>${A.table(
-      ['Nama / kontak', 'Status domisili · Daerah / RW / RT', 'Alamat', 'Kode', 'Kartu / riwayat'],
+      ['Nama / kontak', 'Tanggungan keluarga', 'Status domisili · Daerah / RW / RT', 'Alamat', 'Kode', 'Kartu / riwayat'],
       items.map((x) => [
         `<b>${esc(x.p.name)}</b><div class="tiny">${esc([x.p.phone, x.p.email].filter(Boolean).join(' · '))}</div>`,
+        esc(familyDependentsSummary(x.p.familyDependents)),
         `${esc(domicileParts(x.p, tenantId).status === 'warga_daerah' ? 'Warga daerah' : 'Non-daerah')}<div class="tiny">${esc(domicileLabel(x.p, tenantId))}</div>`,
         esc(x.p.address || ''),
         `<span class="mono">${esc(x.card?.cardCode || 'Belum ada kartu')}</span><div class="tiny">ID ${esc(x.p.id)}</div>`,
@@ -2934,6 +3132,7 @@
     if (selector) selector.value = person.id
     for (const key of ['name', 'phone', 'email', 'address']) { const input = form.elements[key]; if (input) input.value = person[key] || '' }
     if (form.elements.domicileStatus) form.elements.domicileStatus.value = person.domicileStatus || 'non_daerah'
+    setFamilyDependentsEditor(form, person.familyDependents || null)
     refreshDomicileControls(form, { rwId: person.rwId, rtId: person.rtId })
     const results = $('counter-muzakki-search-results')
     if (results) results.innerHTML = `<div class="alert ok">Muzakki dipilih: <b>${esc(person.name)}</b> · ${esc(cardRecordForPerson(currentTenantId(), person.id)?.cardCode || 'Kartu belum diterbitkan')}</div>`
@@ -2957,20 +3156,20 @@
         ${A.fld('Nama lengkap', 'name', '', 'text', 'required')}${A.fld('Nomor HP', 'phone', '', 'tel')}${A.fld('Email', 'email', '', 'email')}
         <div data-domicile-fields>${domicileFieldMarkup(null, currentTenantId())}</div>${A.textarea('Alamat lengkap', 'address', '')}
       </div>
+      ${familyDependentsFields(null)}
       ${transactionCalculatorFields('operator', 1, String(A.rule()?.moneyRate || 45000))}
       <div class="alert light">Transaksi konter disimpan sebagai Pending. Operator tidak menerima uang dan tidak mengesahkan pembayaran. Muzakki diarahkan ke meja Amil untuk scan QR.</div>
       ${A.textarea('Catatan (opsional)', 'note', '')}${transactionFormActionMarkup()}
     </form>`, true)
     const form = document.querySelector('[data-v5-form="operator-transaction"]')
-    if (form) { form.dataset.defaultFitrahCount = '1'; updateSharedTransactionForm(form) }
+    if (form) { setFamilyDependentsEditor(form, null); form.dataset.defaultFitrahCount = '1'; updateSharedTransactionForm(form) }
   }
 
   function submitOperatorTransaction(d) {
     if (!['Operator', 'Amil'].includes(activeUser()?.role)) throw new Error('Hanya Operator atau Amil yang dapat membuat transaksi konter')
     const period = currentPeriod()
     if (!period || ['ditutup', 'closed', 'selesai'].includes(String(period.status || '').toLowerCase())) throw new Error('Periode tidak menerima transaksi baru')
-    const payment = transactionPaymentFromData(d)
-    const jiwa = payment.jiwa
+    const submittedFamily = parseFamilyDependents(d)
     let person = d.personId ? db.persons.find((x) => x.id === d.personId && x.tenantId === currentTenantId()) : null
     if (d.personId && !person) throw new Error('Muzakki tidak ditemukan pada lembaga aktif')
     const isNewPerson = !person
@@ -2980,6 +3179,11 @@
       person = { id: newId('PS'), tenantId: currentTenantId() }
     }
     if (oneTxPerTenantPeriod(null, currentTenantId(), period.id, person.id)) throw new Error('Muzakki ini sudah memiliki transaksi aktif pada lembaga dan periode ini')
+    const effectiveFamily = submittedFamily || person.familyDependents || null
+    if (effectiveFamily) synchronizeFitrahData(d, familyDependentsCount(effectiveFamily))
+    const payment = transactionPaymentFromData(d)
+    const jiwa = payment.jiwa
+    if (submittedFamily) person.familyDependents = submittedFamily
     if (d.domicileStatus) applyDomicile(person, d, currentTenantId())
     const updatedIdentity = { name: d.name.trim() || person.name, phone: d.phone.trim() || person.phone || '', email: d.email.trim() || person.email || '', address: d.address.trim() || person.address || '' }
     validateTenantMuzakkiContacts(currentTenantId(), updatedIdentity, isNewPerson ? null : person.id)
@@ -3013,7 +3217,7 @@
     showReceiptV5(tx)
   }
   function operatorPersonModal() {
-    A.modal('Registrasi Muzakki konter', `<form data-v5-form="operator-person"><div class="grid-form">${A.fld('Nama lengkap', 'name', '', 'text', 'required')}${A.fld('Nomor HP', 'phone', '', 'tel')}${A.fld('Email', 'email', '', 'email')}<div data-domicile-fields>${domicileFieldMarkup(null, currentTenantId())}</div>${A.textarea('Alamat lengkap', 'address', '')}</div><div class="alert light">Nomor HP dan email tidak boleh dipakai pendaftar Muzakki lain pada lembaga ini. Kartu QR diterbitkan setelah registrasi dan disimulasikan terkirim ke kontak yang diisi.</div><div class="alert light">Jika tidak ada Operator, Amil boleh memakai formulir ini dan melanjutkan ke verifikasi QR.</div>${formButton('Simpan data Muzakki')}</form>`)
+    A.modal('Registrasi Muzakki konter', `<form data-v5-form="operator-person"><div class="grid-form">${A.fld('Nama lengkap', 'name', '', 'text', 'required')}${A.fld('Nomor HP', 'phone', '', 'tel')}${A.fld('Email', 'email', '', 'email')}<div data-domicile-fields>${domicileFieldMarkup(null, currentTenantId())}</div>${A.textarea('Alamat lengkap', 'address', '')}</div>${familyDependentsFields(null)}<div class="alert light">Nomor HP dan email tidak boleh dipakai pendaftar Muzakki lain pada lembaga ini. Kartu QR diterbitkan setelah registrasi dan disimulasikan terkirim ke kontak yang diisi.</div><div class="alert light">Jika tidak ada Operator, Amil boleh memakai formulir ini dan melanjutkan ke verifikasi QR.</div>${formButton('Simpan data Muzakki')}</form>`)
   }
 
   function reportContext() {
@@ -3625,6 +3829,24 @@
   }
 
   document.addEventListener('click', (event) => {
+    const dependentAction = event.target.closest('[data-dependent-action]')
+    if (dependentAction) {
+      const editor = dependentAction.closest('[data-dependent-editor]')
+      const list = editor?.querySelector('[data-dependent-member-list]')
+      if (!editor || !list) return
+      const rows = [...list.querySelectorAll('[data-dependent-row]')]
+      if (dependentAction.dataset.dependentAction === 'add-row') {
+        if (rows.length >= 1000) return A.toast('Maksimal 1.000 anggota keluarga dapat dicatat.', 'error')
+        list.insertAdjacentHTML('beforeend', familyDependentRowMarkup(rows.length, {}, false))
+      } else if (dependentAction.dataset.dependentAction === 'remove-row') {
+        if (rows.length <= 1) {
+          rows[0]?.querySelectorAll('input').forEach((input) => { input.value = '' })
+        } else dependentAction.closest('[data-dependent-row]')?.remove()
+      }
+      const form = editor.closest('form')
+      refreshFamilyFitrahCount(form)
+      return
+    }
     const jump = event.target.closest('[data-guide-target]')
     if (!jump) return
     const target = document.getElementById(jump.dataset.guideTarget)
@@ -3810,6 +4032,11 @@
     }
     if (field?.id === 'counter-muzakki-search') renderCounterMuzakkiSearch(field.value)
     if (field?.dataset?.format) formatInputValue(field)
+    const dependentEditor = field?.closest?.('[data-dependent-editor]')
+    if (dependentEditor) {
+      refreshFamilyFitrahCount(field.form || dependentEditor.closest('form'))
+      return
+    }
     const shared = field?.closest?.('[data-shared-transaction="yes"]')
     if (shared) {
       const parentForm = shared.closest('form')
@@ -3854,6 +4081,12 @@
   document.addEventListener('change', (event) => {
     const field = event.target
     if (field?.dataset?.qrImageScan) { handleQrImageUpload(field); return }
+    const dependentEditor = field?.closest?.('[data-dependent-editor]')
+    if (dependentEditor) {
+      if (field.matches('[data-dependent-mode]')) toggleFamilyDependentPanels(dependentEditor)
+      refreshFamilyFitrahCount(field.form || dependentEditor.closest('form'))
+      return
+    }
     const directoryFilterIds = {
       'muzakki-list-domicile-filter': 'muzakkiList',
       'muzakki-list-rw-filter': 'muzakkiList',
@@ -3929,10 +4162,12 @@
       if (person) {
         for (const key of ['name', 'phone', 'email', 'address']) { const input = domicileForm.elements[key]; if (input) input.value = person[key] || '' }
         if (domicileForm.elements.domicileStatus) domicileForm.elements.domicileStatus.value = person.domicileStatus || 'non_daerah'
+        setFamilyDependentsEditor(domicileForm, person.familyDependents || null)
         refreshDomicileControls(domicileForm, { rwId: person.rwId, rtId: person.rtId })
       } else {
         for (const key of ['name', 'phone', 'email', 'address']) { const input = domicileForm.elements[key]; if (input) input.value = '' }
         if (domicileForm.elements.domicileStatus) domicileForm.elements.domicileStatus.value = 'non_daerah'
+        setFamilyDependentsEditor(domicileForm, null)
         refreshDomicileControls(domicileForm)
       }
     }
@@ -3986,6 +4221,13 @@
     const id = form.dataset.id
     let afterSave = null
     try {
+      if (form.dataset.v5Form === 'operator-transaction') {
+        // Normalize Fitrah jiwa before excess-payment confirmation so the preview
+        // uses the registered household size, not a stale single-line default.
+        const selectedPerson = d.personId ? db.persons.find((person) => person.id === d.personId && person.tenantId === currentTenantId()) : null
+        const effectiveFamily = parseFamilyDependents(d) || selectedPerson?.familyDependents || null
+        if (effectiveFamily) synchronizeFitrahData(d, familyDependentsCount(effectiveFamily))
+      }
       if (['self-transaction', 'operator-transaction'].includes(form.dataset.v5Form) && maybeConfirmExcess(form, d)) return
       switch (form.dataset.v5Form) {
         case 'muzakki-register': submitMuzakkiRegistration(d); A.clearModalDraft?.(form); return
@@ -4001,7 +4243,11 @@
           if (!String(d.address || '').trim()) throw new Error('Alamat lengkap untuk lembaga tujuan wajib diisi')
           if (d.consent !== 'yes') throw new Error('Persetujuan penggunaan data untuk lembaga ini wajib dicentang')
           // Never claim a walk-in person solely by matching an unverified phone/email.
-          const person = { id: newId('PS'), tenantId: tenant.id, name: account.displayName, phone: account.phone, email: account.email, address: String(d.address).trim() }
+          // The account's existing Data keluarga tanggungan is mirrored to this tenant identity;
+          // no second family form is added to the self-service account flow.
+          const accountHousehold = householdForUser(user.id)
+          const familyDependents = accountHousehold.length ? { mode: 'named', count: accountHousehold.length, members: accountHousehold.map((item) => ({ name: item.name, relationship: item.relation || '' })) } : null
+          const person = { id: newId('PS'), tenantId: tenant.id, name: account.displayName, phone: account.phone, email: account.email, address: String(d.address).trim(), ...(familyDependents ? { familyDependents } : {}) }
           validateTenantMuzakkiContacts(tenant.id, person)
           applyDomicile(person, d, tenant.id)
           db.persons.push(person)
@@ -4255,7 +4501,8 @@
         case 'operator-person': {
           if (!['Admin', 'Operator', 'Amil'].includes(activeUser()?.role)) throw new Error('Akses input Muzakki ditolak')
           if (!String(d.name || '').trim() || !String(d.address || '').trim() || (!String(d.phone || '').trim() && !String(d.email || '').trim())) throw new Error('Nama, alamat dan minimal satu kontak wajib diisi')
-          const p = { id: newId('PS'), tenantId: currentTenantId(), name: d.name.trim(), phone: d.phone.trim(), email: d.email.trim(), address: d.address.trim() }
+          const familyDependents = parseFamilyDependents(d)
+          const p = { id: newId('PS'), tenantId: currentTenantId(), name: d.name.trim(), phone: d.phone.trim(), email: d.email.trim(), address: d.address.trim(), ...(familyDependents ? { familyDependents } : {}) }
           validateTenantMuzakkiContacts(currentTenantId(), p)
           applyDomicile(p, d, currentTenantId())
           db.persons.push(p)
@@ -4302,9 +4549,14 @@
   window.__SIZISNUR_CALCULATE_ZAKAT = (category, type, units, assets, haul, kafaratType, rules, options) => estimateZakat(category, type, units, assets, haul, kafaratType, rules || A.rule(), options || {})
   window.__SIZISNUR_TRANSACTION_PAYMENT = (data, rules) => transactionPaymentFromData(data, rules || A.rule())
   window.__SIZISNUR_OPEN_OPERATOR_TRANSACTION = () => openOperatorTransactionModal()
-  window.__SIZISNUR_TRANSACTION_FORM_FIELDS = (prefix, units, defaultValue) => transactionCalculatorFields(prefix, units, defaultValue)
+  window.__SIZISNUR_TRANSACTION_FORM_FIELDS = (prefix, units, defaultValue, syncFitrahCount) => transactionCalculatorFields(prefix, units, defaultValue, syncFitrahCount)
   window.__SIZISNUR_TRANSACTION_FORM_ACTION = () => transactionFormActionMarkup()
   window.__SIZISNUR_UPDATE_TRANSACTION_FORM = (form) => updateSharedTransactionForm(form)
+  window.__SIZISNUR_DEPENDENT_FIELDS = (value) => familyDependentsFields(value || null)
+  window.__SIZISNUR_PARSE_DEPENDENTS = (data) => parseFamilyDependents(data || {})
+  window.__SIZISNUR_DEPENDENT_COUNT = (value) => familyDependentsCount(value || null)
+  window.__SIZISNUR_FAMILY_SUMMARY = (value) => familyDependentsSummary(value || null)
+  window.__SIZISNUR_SYNC_FITRAH_DATA = (data, count) => synchronizeFitrahData(data || {}, count || 1)
   window.__SIZISNUR_RESTORE_TRANSACTION_LINES = (form, lines) => {
     const shared = form?.querySelector?.('[data-shared-transaction="yes"]')
     const host = shared?.querySelector('[data-transaction-lines]')
@@ -4331,9 +4583,6 @@
   window.__SIZISNUR_RECEIPT_PRINT_HTML = (tx) => receiptPrintHtmlV5(tx)
   window.__SIZISNUR_DOWNLOAD_RECEIPT_PNG = (tx) => downloadReceiptPng(tx)
   A.set('receiptHtml', receiptPrintHtmlV5)
-
-  // Keep the old legacy action for receipt printing compatible while upgrading its output.
-  A.showReceipt = showReceiptV5
 
   // Local-first storage status and opt-in network synchronization.
   updateConnectionBadge()

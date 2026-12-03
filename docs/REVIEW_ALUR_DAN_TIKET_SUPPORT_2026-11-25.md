@@ -149,3 +149,30 @@ Pemeriksaan code path memastikan akun Muzakki adalah identitas login global, sed
 Perubahan berada pada modul V5, Portal Publik, CSS, panduan role, dan tes. Koleksi transaksi, kalkulator, verifikasi Amil, shift, setoran, jurnal, alokasi, distribusi, dan hak role keuangan tidak dimaksudkan berubah. QR kartu berbeda dari QR transaksi. Browser-only `localStorage` bukan sumber data terpusat atau kontrol keamanan; token QR dapat dibaca setelah didekode dan belum ditandatangani server. Kamera membutuhkan HTTPS/localhost dan dukungan `BarcodeDetector`; PNG memakai Canvas; PDF memakai dialog cetak.
 
 Tes otomatis yang menjadi bukti implementasi: `tests/muzakki-registration.test.cjs`, `tests/public-intake.test.cjs`, dan `tests/role-guides.test.cjs`. UAT nyata untuk kamera dan cetak belum menggantikan tes mock. Seluruh keputusan di tabel di atas harus dibawa ke stakeholder sebelum sistem dipakai dengan data atau layanan nyata.
+
+
+## 9. Keputusan stakeholder — tanggungan keluarga pada identitas Muzakki — 3 Desember 2026
+
+### Keputusan fungsional
+
+Stakeholder memutuskan bahwa semua jalur pendataan identitas Muzakki per Lembaga menyediakan input tanggungan keluarga yang bersifat opsional. Metodenya berupa (a) nama lengkap + hubungan setiap anggota atau (b) jumlah saja tanpa nama untuk menjaga privasi. Data menjadi bagian dari person/kepala keluarga di Lembaga aktif bersama kontak, domisili, dan alamat.
+
+Keputusan berlaku untuk Data Muzakki/registrasi konter, identitas baru pada Input Transaksi Konter, dan Formulir Publik. Registrasi akun Muzakki global tetap dikecualikan: akun mandiri mengelola keluarga melalui Layanan Mandiri → Data keluarga tanggungan. Data akun tersebut dicerminkan ke person pada seluruh membership dan tetap menjadi acuan transaksi mandiri.
+
+### Dampak pada kalkulasi fitrah
+
+Jumlah tanggungan yang tersimpan menjadi target total jiwa seluruh rincian Zakat Fitrah dalam satu transaksi, baik uang maupun beras. Jumlah tidak disalin penuh pada setiap baris media. Jika data tanggungan tidak diisi, form memakai default satu jiwa tanpa menyimpan data anggota keluarga. Jika jumlah baris media Fitrah melebihi target jiwa, sistem menolak submit. Kuantitas kategori lain tidak terpengaruh.
+
+### Pemisahan dari keputusan yang masih terbuka
+
+Keputusan input tanggungan dan opsi privasi (nama atau jumlah) **telah final untuk lingkup prototype** dan tidak boleh dicatat kembali sebagai pertanyaan stakeholder yang belum dijawab. Namun, hal-hal berikut tetap terbuka untuk produksi: dasar/tujuan pemrosesan, pemberitahuan privasi, retensi dan penghapusan, akses petugas, pencatatan akses, koreksi, ekspor/cadangan, enkripsi dan validasi backend. Kebijakan HP/email keluarga bersama, wali/pengasuh, kontak alternatif, verifikasi kepemilikan, serta pengecualian dari aturan unik kontak juga tetap menjadi isu terpisah.
+
+### Implementasi dan bukti regresi
+
+- `js/revision-v5.js`: panel bersama, validasi, penyimpanan `persons[].familyDependents`, ringkasan direktori, pemuatan data person terpilih, sinkronisasi seluruh baris Fitrah, dan pencerminan dari Data keluarga tanggungan akun mandiri.
+- `js/public-intake.js`: input pada tahap identitas, pemeliharaan data melewati OTP, simpan/perbarui person, sinkronisasi sebelum kalkulator transaksi.
+- `tests/muzakki-registration.test.cjs`: memastikan form akun global tetap tanpa input tanggungan serta mode bernama/jumlah pada konter.
+- `tests/public-intake.test.cjs`: memastikan kedua mode publik tersimpan dan sinkron lintas rincian Fitrah uang/beras.
+- `tests/transaction-calculator.test.cjs`: validasi total jumlah jiwa lintas media dan penolakan rincian Fitrah yang melampaui target.
+
+Dokumen keputusan kanonis: `docs/KEPUTUSAN_STAKEHOLDER_TANGGUNGAN_KELUARGA.md`. Kesimpulan fungsional ini tidak mengubah state machine transaksi, penerimaan/verifikasi Amil, setoran, rekonsiliasi Bendahara, alokasi, distribusi, maupun hak akses role.

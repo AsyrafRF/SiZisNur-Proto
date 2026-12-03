@@ -4,7 +4,7 @@ Tanggal pembaruan: 3 Desember 2026
 
 ## Pemeriksaan statis
 
-Pada verifikasi 3 Desember 2026, seluruh 28 suite otomatis dan pemeriksaan sintaks untuk 13 file JavaScript pada `js/` serta `service-worker.js` lulus setelah penambahan halaman error. Pemeriksaan 2 Desember 2026 sebelumnya mencakup filter direktori dan audit pembersihan arsitektur. Suite tambahan memeriksa helper mati, renderer halaman yang sudah digantikan V5, dependensi aset/offline, serta sinkronisasi antar-tab pada schema V5 hingga referensi database renderer ikut diperbarui. Pengujian baru mencakup domisili Warga daerah/Non-daerah, RW/RT tenant aktif, filter asnaf dan status verifikasi, pencarian, reset, paginasi tabel bersama, serta isolasi data dan state dua Lembaga. Verifikasi 1 Desember 2026 sebelumnya mencakup registrasi multi-jalur, pembatasan kontak per Lembaga, kartu tenant-scoped, alur QR publik yang tetap mensyaratkan OTP, dan panduan per role.
+Pada verifikasi 3 Desember 2026, seluruh 28 suite otomatis dan pemeriksaan sintaks untuk 13 file JavaScript pada `js/` serta `service-worker.js` lulus. Selain halaman error dan pembersihan arsitektur, rangkaian regresi identitas kini memeriksa keputusan stakeholder tentang tanggungan keluarga: mode nama+hubungan atau jumlah privat pada input konter dan Formulir Publik, pengecualian registrasi akun global, pemuatan person terdaftar, sinkronisasi total jiwa Fitrah lintas media, dan penolakan jumlah baris Fitrah yang melebihi target. Pemeriksaan 2 Desember mencakup filter direktori, helper mati, renderer V5, dependensi aset/offline dan sinkronisasi antar-tab schema V5. Verifikasi 1 Desember sebelumnya mencakup registrasi multi-jalur, pembatasan kontak per Lembaga, kartu tenant-scoped, alur QR publik yang tetap mensyaratkan OTP, dan panduan per role.
 
 | Perintah | Hasil |
 |---|---|
@@ -21,13 +21,16 @@ Pada verifikasi 3 Desember 2026, seluruh 28 suite otomatis dan pemeriksaan sinta
 | `node tests/workbook-rules.test.cjs` | Lulus |
 | `node tests/dataset-role-reset.test.cjs` | Lulus — default An-Nur, preset multi-lembaga, hapus hanya menyisakan Root, tidak membuat ulang Relawan orphan, alert Muzakki tanpa lembaga, master wilayah tenant baru, dan menu role konsisten |
 | `node tests/prototype-settings.test.cjs` | Lulus — reset, preset An-Nur/Multi, export/import, relasi akun Muzakki, Master Wilayah per preset, hapus data, dan kredensial root |
-| `node tests/role-guides.test.cjs` | Lulus — 7 role, 63 tutorial menu, 331 langkah, 63 ilustrasi UI |
+| `node tests/role-guides.test.cjs` | Lulus — 7 role, 63 tutorial menu, 335 langkah, 63 ilustrasi UI |
 | `node tests/dark-alerts.test.cjs` | Lulus — semua varian alert/toast memenuhi rasio kontras minimal 4,5:1 pada tema terang dan gelap |
 | `node tests/dark-ui-theme.test.cjs` | Lulus — badge status, panel hasil panduan, preview, aksen teks, label form, kontrol berbahaya, dan indikator langkah memenuhi token/kontras tema |
 | `node tests/pagination.test.cjs` | Lulus — render 10 baris per halaman, navigasi dan batas halaman, tabel pendek/kosong, lembaga Muzakki, audit penuh, serta PDF laporan lengkap |
 | `node tests/directory-filters.test.cjs` | Lulus — filter domisili/RW/RT per Lembaga pada Muzakki dan Mustahik, filter asnaf/verifikasi, pencarian, reset, paginasi bersama, serta isolasi tenant |
 | `node tests/architecture-cleanup.test.cjs` | Lulus — tidak ada helper mati yang diuji, renderer V5 tetap terhubung, script/aset shell dan fallback QR tersedia, sinkronisasi menerima schema V5, menolak V4, dan memperbarui referensi data renderer |
 | `node tests/tenant-territories.test.cjs` | Lulus — master wilayah per Lembaga, filter RT mengikuti RW, Non-daerah tanpa RW/RT, dan validasi relasi |
+| `node tests/muzakki-registration.test.cjs` | Lulus — registrasi akun global tanpa form tanggungan; input person konter mode bernama/jumlah privat; sinkronisasi jumlah ke transaksi Fitrah |
+| `node tests/public-intake.test.cjs` | Lulus — mode bernama/jumlah privat pada identitas publik, penyimpanan ke person, OTP demo, dan sinkronisasi total jiwa lintas rincian Fitrah |
+| `node tests/transaction-calculator.test.cjs` | Lulus — jumlah jiwa target lintas Fitrah uang/beras serta penolakan jumlah rincian media yang melebihi tanggungan |
 | `node tests/muzakki-dashboard.test.cjs` | Lulus — dashboard personal Muzakki, status verifikasi dan histori lintas lembaga/periode |
 | `node tests/muzakki-registration.test.cjs` | Lulus — registrasi empat data tanpa lembaga, akun tanpa person/kartu/membership, persetujuan per lembaga, penolakan kontak ganda dalam satu lembaga, penerbitan kartu QR dan simulasi pesan saat join mandiri |
 | `node tests/dashboard-analytics.test.cjs` | Lulus — agregasi grafik, filter status/media dan role tervalidasi |
@@ -55,6 +58,16 @@ Pada verifikasi 3 Desember 2026, seluruh 28 suite otomatis dan pemeriksaan sinta
 - `node tests/architecture-cleanup.test.cjs` — Lulus. Seluruh 26 suite dan pemeriksaan sintaks 13 file JavaScript juga lulus.
 - Batas audit: pengujian dilakukan pada source prototype dan harness otomatis; belum mencakup pengukuran coverage browser nyata atau analisis visual seluruh kombinasi halaman/role.
 
+
+## Keputusan stakeholder — tanggungan keluarga Muzakki — 3 Desember 2026
+
+- `tests/muzakki-registration.test.cjs`: memastikan form registrasi akun Muzakki global tetap tidak memuat panel tanggungan; form Data Muzakki/konter mendukung mode bernama dan jumlah saja; data disimpan pada person; transaksi Fitrah memakai jumlah tersebut.
+- `tests/public-intake.test.cjs`: memastikan Formulir Publik menampilkan panel tanggungan, mempertahankan input melewati OTP, menyimpan dua mode ke person dan menyinkronkan total jiwa Fitrah lintas uang/beras. Uji juga fallback data person dan validasi jumlah rincian media.
+- `tests/transaction-calculator.test.cjs`: memastikan jumlah seluruh baris Fitrah sama dengan target tanggungan dan menolak ketika jumlah rincian Fitrah lebih banyak daripada target.
+- `tests/role-guides.test.cjs`: memastikan panduan role tetap dapat dirender setelah penjelasan input tanggungan diperbarui.
+
+Hasil suite keseluruhan pada 3 Desember 2026 setelah penyelarasan dokumentasi dan teks panduan dalam aplikasi: **28/28 lulus**. Pemeriksaan sintaks juga lulus untuk 13 file JavaScript pada `js/` dan 1 `service-worker.js`. Tautan Markdown lokal dalam dokumentasi diperiksa dan seluruhnya valid. UAT visual/browser nyata belum dilaksanakan oleh tes mock dan masih diperlukan sebelum penggunaan produksi.
+
 ## Cakupan yang diperiksa oleh test otomatis
 
 - Schema demo V5 dan matriks akses tujuh role, diverifikasi pada dataset An-Nur dan Multi-Lembaga.
@@ -74,9 +87,9 @@ Pada verifikasi 3 Desember 2026, seluruh 28 suite otomatis dan pemeriksaan sinta
 - Tabel zakat periode berjalan menampilkan tombol pembukaan bukti/QR untuk setiap transaksi aktif. Pembatalan hanya tersedia bagi transaksi self-service Pending yang tidak mempunyai penanda Amil, Operator, shift, atau berita acara. Pembatalan menyimpan alasan, aktor, waktu, audit, dan status batal; QR record batal tidak lagi ditampilkan sebagai kode yang dapat dipindai.
 - Hash SHA-256 yang sesuai vektor uji `abc` serta deteksi perubahan detail audit.
 - Pelacakan Shift Amil: pencatatan otomatis dari tombol Mulai Shift, pengaitan transaksi ketika berstatus Paid, rekap uang/beras dan hitungan per shift, akses per Amil, tampilan seluruh tenant aktif untuk Admin/Pengurus, filter/sortir, ekspor CSV/XLSX, dan penutupan saat logout/pergantian akun/pagehide.
-- Portal Zakat Publik: tautan opaque per tenant/periode, pembatasan role Admin/Amil/Operator, QR banner dan WhatsApp share, formulir publik tanpa login, OTP 6 digit yang ditampilkan di browser sebagai demo, pencocokan identitas tanpa auto-merge, transaksi Pending, pencegahan transaksi unpaid ganda, bukti, pembatalan dengan alasan dan audit, serta larangan pembatalan setelah diproses.
+- Portal Zakat Publik: tautan opaque per tenant/periode, pembatasan role Admin/Amil/Operator, QR banner dan WhatsApp share, formulir publik tanpa login, OTP 6 digit yang ditampilkan di browser sebagai demo, pencocokan identitas tanpa auto-merge, input tanggungan opsional mode bernama/jumlah privat, penyimpanan identitas, sinkronisasi jiwa Fitrah, transaksi Pending, pencegahan transaksi unpaid ganda, bukti, pembatalan dengan alasan dan audit, serta larangan pembatalan setelah diproses.
 - Cetak Thermal 80 mm memakai jendela khusus selebar 460 px untuk pratinjau roll, aturan `@page size: auto` di `<head>` yang mengikuti media pada driver, konten 74 mm, font monospace yang diperbesar, QR 28 mm, dan toolbar layar yang disembunyikan saat cetak; Cetak/Simpan PDF tetap memakai layout halaman normal.
-- Modul transaksi terpadu dipakai oleh Operator/Amil, Muzakki, dan formulir publik. Satu transaksi mendukung hingga 12 rincian jenis/media, kalkulasi adaptif per baris, Fitrah uang+beras, total terpisah, satu nomor/QR/struk, serta detail satuan pada struk.
+- Modul transaksi terpadu dipakai oleh Operator/Amil, Muzakki, dan formulir publik. Satu transaksi mendukung hingga 12 rincian jenis/media, kalkulasi adaptif per baris, Fitrah uang+beras, total terpisah, satu nomor/QR/struk, serta detail satuan pada struk. Total jiwa Fitrah pada transaksi konter/publik diselaraskan dengan `familyDependents` pada person; transaksi mandiri menggunakan `households` dari Layanan Mandiri. Mode jumlah privat tidak menyimpan nama anggota.
 - Bidang rincian transaksi hanya ditampilkan dan diaktifkan sesuai jenis yang dipilih. Maal/Profesi memakai input dasar nilai yang spesifik; Fidyah/Kafarat memakai kuantitas yang tepat; Infak/Sedekah tidak menampilkan input harta, periode, haul, kafarat, atau media yang tidak relevan.
 - Konfirmasi kelebihan pembayaran seragam pada tiga kanal; domisili warga daerah memakai RW/RT Master Wilayah Lembaga dengan filter RT per RW, sedangkan Non-daerah tidak memerlukan RW/RT.
 - Input Rupiah menggunakan pemisah titik ribuan sejak nilai awal dan saat diketik; input kilogram memakai koma desimal.

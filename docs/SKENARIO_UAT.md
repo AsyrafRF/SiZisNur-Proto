@@ -39,10 +39,10 @@ Semua data pada prototype adalah data demo lokal. Jangan memakai identitas warga
 3. Setelah akun berhasil dibuat, pastikan akun masuk ke area pribadi dengan status **Belum terhubung** dan belum memiliki person, kartu Muzakki, atau membership lembaga.
 4. Dari dalam akun, buka **Pilih lembaga** / **Gabung lembaga lain**, pilih lembaga aktif, lalu lengkapi status domisili, RW/RT bila warga daerah, alamat untuk lembaga tersebut, serta persetujuan penggunaan data pada lembaga yang dipilih.
 5. Pastikan membership dan kartu Muzakki baru dibuat setelah lembaga dipilih. Pastikan pencocokan nomor HP/email tidak otomatis mengklaim transaksi walk-in yang belum diverifikasi.
-6. Setelah lembaga terhubung, tambahkan anggota keluarga dan simpan.
+6. Setelah lembaga terhubung, tambahkan anggota keluarga dari Layanan Mandiri → Data keluarga tanggungan dan simpan. Menu ini tetap menjadi sumber data keluarga akun mandiri.
 7. Buka kalkulator zakat dan uji Fitrah, Maal, Profesi, Fidyah, Kafarat, dan Infak/Sedekah. Cocokkan satuan uang `Rp` dan beras `kg`, nisab/haul maal, mode bulanan/tahunan profesi, serta tarif lembaga yang telah ditetapkan Admin.
 8. Untuk kafarat sumpah, pastikan biaya makan 10 orang dihitung dengan tarif lembaga. Untuk kafarat bertahap, pastikan 60 orang tidak dihitung sebelum opsi ketidakmampuan tahapan sebelumnya dikonfirmasi.
-9. Buat rencana transaksi fitrah dan pastikan jumlah awal menggunakan jumlah anggota keluarga serta tarif lembaga.
+9. Buat rencana transaksi fitrah dan pastikan jumlah awal menggunakan jumlah anggota keluarga serta tarif lembaga. Tidak boleh ada panel tanggungan kedua pada registrasi akun global atau form rencana transaksi mandiri.
 10. Ubah pembayaran agar melebihi kewajiban. Tanpa mencentang pemisahan, tekan **Konfirmasi Zakat**; keterangan di bawah tombol menjelaskan penerbitan QR dan verifikasi oleh Amil. Dialog konfirmasi harus menyebut nilai kelebihan. Pilih **Tidak** dan pastikan transaksi belum tersimpan. Ulangi, pilih **Ya**, lalu pastikan baris transaksi terpisah menjadi nilai zakat dan Infak/Sedekah sesuai media.
 11. Uji pembayaran sama dengan dan di bawah kewajiban; tidak boleh muncul dialog kelebihan. Uji kelebihan Fidyah/Kafarat; tampilkan selisih, tetapi jangan otomatis mengalihkan kategori.
 12. Pastikan status transaksi `Pending`, QR tampil, tenggat verifikasi tercantum jelas sebagai maksimal 2 jam sejak transaksi dibuat, dan instruksi meminta Muzakki segera menunjukkan QR ke meja Amil.
@@ -231,4 +231,26 @@ UAT ini perlu dijalankan bersama perwakilan Admin, Operator, Amil, Bendahara, Re
 11. Pada Formulir Publik, daftarkan identitas baru dengan kontak unik. Pastikan setelah OTP sukses person dan kartu dibuat sebelum transaksi, popup simulasi pesan berisi image/QR tampil, dan provider eksternal tidak diklaim terkirim.
 12. Uji kontak duplikat: gunakan HP atau email milik person lain dalam tenant yang sama; simpan/join harus ditolak. Setelah mengganti data fixture menjadi kontak unik, alur lanjut. Gunakan kontak sama pada tenant berbeda; membership dan kartu masing-masing boleh terbentuk.
 13. Jalankan `node tests/muzakki-registration.test.cjs`, `node tests/public-intake.test.cjs`, `node tests/role-guides.test.cjs`, lalu seluruh suite `for f in tests/*.test.cjs; do node "$f"; done`.
-14. Catat keputusan stakeholder yang belum final: kontak keluarga bersama dan pengecualiannya, wali/alternatif, perubahan kontak, siapa boleh menerbitkan ulang/menonaktifkan kartu, masa berlaku/rotasi token, persetujuan delivery, provider resmi, serta retensi gambar/notifikasi.
+14. Catat keputusan yang masih terbuka untuk kebijakan kontak dan kartu: kontak keluarga bersama dan pengecualiannya, wali/alternatif, perubahan kontak, siapa boleh menerbitkan ulang/menonaktifkan kartu, masa berlaku/rotasi token, persetujuan delivery, provider resmi, serta retensi gambar/notifikasi. Keputusan input tanggungan bernama/jumlah saja pada bagian O telah final dan tidak perlu dimintakan persetujuan ulang.
+
+
+## O. Tanggungan keluarga opsional pada identitas Muzakki — keputusan stakeholder 3 Desember 2026
+
+> Gunakan data sintetis. Keputusan fitur ini telah disahkan stakeholder; UAT berikut memverifikasi implementasi dan menjaga agar pengecualian akun mandiri serta sinkronisasi Fitrah tidak berubah.
+
+1. Login sebagai Admin Lembaga, Operator, atau Amil sesuai hak akses. Buka **Data Muzakki → Tambah Muzakki**. Isi identitas sintetis dan uji mode bernama: masukkan setidaknya dua anggota, masing-masing nama lengkap serta hubungan. Simpan dan pastikan ringkasan muncul di kolom **Tanggungan keluarga** pada direktori.
+2. Tambahkan person kedua dan uji mode **Jumlah saja** dengan angka tertentu (misalnya 4). Pastikan direktori menampilkan jumlah dan keterangan bahwa nama tidak dicatat; periksa record `persons[].familyDependents` memastikan `members` kosong dan tidak ada nama keluarga yang disimpan.
+3. Uji validasi mode bernama: baris dengan nama tanpa hubungan atau hubungan tanpa nama harus ditolak. Uji mode jumlah: kosong, pecahan, nol, atau nilai lebih dari 1.000 harus ditolak; bilangan bulat 1–1.000 diterima.
+4. Pada **Input Transaksi Konter**, pilih person yang sudah terdaftar. Pastikan nilai tanggungan tersimpan dimuat kembali ke editor, dan form Fitrah memakai jumlah tersebut. Uji juga QR kartu untuk memilih person; hasilnya harus sama dengan pencarian.
+5. Buat person baru langsung dari Input Transaksi Konter dengan mode bernama dan transaksi Fitrah. Pastikan data person dan transaksi tersimpan, dan jumlah total jiwa Fitrah sesuai jumlah anggota.
+6. Uji transaksi campuran Fitrah uang + Fitrah beras dengan target 4 jiwa. Atur kuantitas kedua baris sehingga totalnya 4. Pastikan kalkulator menampilkan jumlah sinkron 4 jiwa, total uang dan beras tetap dipisah, dan satu transaksi/QR tetap dipakai.
+7. Uji lebih banyak baris Fitrah daripada jumlah tanggungan (misalnya tiga media Fitrah untuk dua jiwa). Sistem harus menolak dan memberi arahan menggabungkan atau mengurangi rincian. Pastikan Maal, Profesi, Fidyah, Kafarat, dan Infak/Sedekah tidak ikut diubah oleh jumlah tanggungan.
+8. Uji identitas tanpa tanggungan. Pastikan atribut `familyDependents` tidak dibuat untuk person baru, tetapi transaksi Fitrah memakai default satu jiwa. Pastikan default tersebut tidak ditampilkan sebagai anggota bernama.
+9. Buka Formulir Publik lembaga. Pada langkah identitas, uji mode bernama serta jumlah saja. Selesaikan OTP demo; pastikan data tanggungan tetap tersedia pada identitas person setelah OTP. Pada langkah transaksi, pastikan total jiwa Fitrah tersinkron lintas media.
+10. Uji Formulir Publik untuk identitas yang sudah memiliki tanggungan. Pastikan nilai tersimpan pada person dipakai sebagai fallback ketika tidak ada input tanggungan baru, dan data sebelumnya tidak hilang hanya karena form tidak mengirim pilihan baru.
+11. Login sebagai Muzakki mandiri. Pastikan form registrasi akun global tidak menampilkan **Tanggungan keluarga (opsional)**. Kelola keluarga hanya melalui **Layanan Mandiri → Data keluarga tanggungan**, lalu periksa perubahan dicerminkan ke person pada semua membership aktif akun tersebut.
+12. Buat rencana transaksi mandiri pada periode yang tersedia. Pastikan jumlah awal Fitrah memakai jumlah keluarga dari menu Layanan Mandiri; uji Fitrah uang + beras dan pastikan total seluruh baris tetap sama dengan jumlah keluarga.
+13. Buka setiap identitas person melalui direktori tenant yang relevan. Pastikan tanggungan hanya tampil pada Lembaga/person yang sesuai dan tidak tercampur dengan akun global atau membership tenant lain.
+14. Pastikan status Pending, QR, kalkulasi kategori selain Fitrah, verifikasi Amil, shift, setoran dan jurnal tidak berubah akibat data keluarga.
+15. Jalankan `node tests/muzakki-registration.test.cjs`, `node tests/public-intake.test.cjs`, `node tests/transaction-calculator.test.cjs`, `node tests/role-guides.test.cjs`, lalu seluruh suite `node --test tests/*.test.cjs`.
+

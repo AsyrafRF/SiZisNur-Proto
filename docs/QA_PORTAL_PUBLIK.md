@@ -15,6 +15,17 @@
 
 Catatan: test simulasi tidak menggantikan UAT kamera serta unggah gambar langsung pada Android/iOS dan browser target. Pembacaan kamera/gambar bergantung pada dukungan BarcodeDetector; kamera juga memerlukan izin dan secure context. Input manual tetap menjadi fallback.
 
+## Regresi identitas dan tanggungan keluarga pada Formulir Publik — 3 Desember 2026
+
+- [x] Langkah identitas menyediakan panel tanggungan opsional dengan mode nama lengkap + hubungan atau jumlah saja tanpa nama.
+- [x] Nilai yang dipilih dipertahankan selama OTP demo dan disimpan pada identitas person tenant-scoped setelah OTP berhasil.
+- [x] Saat person sudah mempunyai tanggungan, nilai pada person menjadi fallback bila formulir tidak mengirim pilihan baru.
+- [x] Jumlah total jiwa seluruh rincian Fitrah uang/beras disinkronkan dengan tanggungan; jumlah rincian Fitrah yang melebihi target ditolak.
+- [x] Registrasi akun Muzakki global tidak mendapat panel ini; pengelolaan akun mandiri tetap berada pada Layanan Mandiri → Data keluarga tanggungan.
+- [ ] UAT visual penuh pada browser/perangkat target, termasuk alur OTP, pergantian langkah, dan tampilan responsif.
+
+Rincian keputusan dan perilaku lintas kanal ada pada `KEPUTUSAN_STAKEHOLDER_TANGGUNGAN_KELUARGA.md`. Keputusan fungsional tanggungan sudah disahkan stakeholder; item UAT yang belum selesai hanya memeriksa perilaku aktual di browser/perangkat target, bukan meminta keputusan ulang.
+
 ## Uji kartu Muzakki pada Formulir Publik — 1 Desember 2026
 
 - [x] Form identitas publik menampilkan opsi tempel token QR kartu, pemindaian kamera, dan unggah gambar QR.

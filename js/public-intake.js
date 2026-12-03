@@ -198,7 +198,7 @@
       : '<div class="alert warn">Master wilayah lembaga belum tersedia. Hubungi Admin lembaga.</div>'
     return `<section class="card pi-form-card"><div class="pi-step-label">LANGKAH 1 DARI 3 · IDENTITAS</div><h2>Isi data diri Anda</h2><p>Anda tidak perlu mendaftar akun atau login SiZisNur. Gunakan kontak aktif untuk menerima kode verifikasi simulasi.</p><form data-public-intake-form="identity" data-tenant-id="${esc(tenantId)}">
       <div class="pi-card-scan"><b>Sudah memiliki Kartu Muzakki lembaga ini?</b><p>Scan QR pada kartu atau tempel token QR untuk mengisi identitas lebih cepat. Verifikasi OTP tetap wajib setelah pemindaian.</p><div class="scan-inline"><input id="pi-card-token" name="cardToken" type="text" autocomplete="off" placeholder="Tempel token QR kartu Muzakki (opsional)"><button type="button" class="btn" data-public-intake-action="lookup-card">Gunakan QR</button><button type="button" class="btn" data-public-intake-action="scan-card">Kamera</button><button type="button" class="btn" data-qr-image-trigger="pi-card-qr-image">Unggah gambar QR</button><input id="pi-card-qr-image" class="qr-image-input" type="file" accept="image/png,image/jpeg,image/webp,image/avif" data-qr-image-scan="public-card" hidden></div><video id="pi-card-camera" class="pi-card-camera" playsinline muted hidden></video>${session.scannedCardPersonId ? '<small class="tag ok">Kartu dikenali. Lanjutkan verifikasi OTP untuk memastikan kontak pemilik kartu.</small>' : ''}</div>
-      <div class="grid-form"><div class="field"><label for="pi-name">Nama lengkap *</label><input id="pi-name" name="name" required autocomplete="name" value="${esc(identityDraft?.name || '')}"></div><div class="field"><label for="pi-phone">Nomor WhatsApp / HP *</label><input id="pi-phone" name="phone" type="tel" required autocomplete="tel" placeholder="08xxxxxxxxxx" value="${esc(identityDraft?.phone || '')}"></div><div class="field"><label for="pi-email">Email (opsional)</label><input id="pi-email" name="email" type="email" autocomplete="email" placeholder="nama@email.com" value="${esc(identityDraft?.email || '')}"></div><div class="full" data-domicile-fields>${domicileFields}</div><div class="field full"><label for="pi-address">Alamat lengkap *</label><textarea id="pi-address" name="address" rows="3" required>${esc(identityDraft?.address || '')}</textarea></div><div class="field"><label for="pi-otp-channel">Kirim OTP simulasi ke *</label><select id="pi-otp-channel" name="otpChannel"><option value="whatsapp" ${identityDraft?.otpChannel !== 'email' ? 'selected' : ''}>Nomor WhatsApp</option><option value="email" ${identityDraft?.otpChannel === 'email' ? 'selected' : ''}>Email (isi email terlebih dahulu)</option></select></div></div>
+      <div class="grid-form"><div class="field"><label for="pi-name">Nama lengkap *</label><input id="pi-name" name="name" required autocomplete="name" value="${esc(identityDraft?.name || '')}"></div><div class="field"><label for="pi-phone">Nomor WhatsApp / HP *</label><input id="pi-phone" name="phone" type="tel" required autocomplete="tel" placeholder="08xxxxxxxxxx" value="${esc(identityDraft?.phone || '')}"></div><div class="field"><label for="pi-email">Email (opsional)</label><input id="pi-email" name="email" type="email" autocomplete="email" placeholder="nama@email.com" value="${esc(identityDraft?.email || '')}"></div><div class="full" data-domicile-fields>${domicileFields}</div><div class="field full"><label for="pi-address">Alamat lengkap *</label><textarea id="pi-address" name="address" rows="3" required>${esc(identityDraft?.address || '')}</textarea></div><div class="full">${window.__SIZISNUR_DEPENDENT_FIELDS ? window.__SIZISNUR_DEPENDENT_FIELDS(identityDraft?.familyDependents || null) : ''}</div><div class="field"><label for="pi-otp-channel">Kirim OTP simulasi ke *</label><select id="pi-otp-channel" name="otpChannel"><option value="whatsapp" ${identityDraft?.otpChannel !== 'email' ? 'selected' : ''}>Nomor WhatsApp</option><option value="email" ${identityDraft?.otpChannel === 'email' ? 'selected' : ''}>Email (isi email terlebih dahulu)</option></select></div></div>
       <div class="alert light">Jika memilih warga daerah, pilih RW dan RT sesuai Master Wilayah yang diatur Admin lembaga. Warga dari luar daerah tidak perlu memilih RW/RT lembaga. Sistem akan memeriksa transaksi pada lembaga dan periode ini setelah kode diverifikasi.</div>
       <label class="check pi-consent"><input type="checkbox" name="consent" value="yes" required> Saya memahami bahwa ini formulir evaluasi simulasi, data disimpan lokal pada browser, dan saya tidak boleh memasukkan data pribadi atau pembayaran nyata.</label>
       <div class="form-actions"><button type="submit" class="btn primary">Lanjutkan · Buat OTP demo</button></div></form></section>`
@@ -301,9 +301,12 @@
   }
   function paymentForm(ctx, session) {
     const rules = db().rules.find((item) => item.tenantId === ctx.link.tenantId) || { moneyRate: 45000, riceRate: 2.5 }
-    const defaultDue = Number(rules.moneyRate || 45000)
+    const currentPerson = session.personId ? db().persons.find((item) => item.id === session.personId && item.tenantId === ctx.link.tenantId) : null
+    const familyDependents = session.identity?.familyDependents || currentPerson?.familyDependents || null
+    const dependentCount = window.__SIZISNUR_DEPENDENT_COUNT?.(familyDependents) || 1
+    const defaultDue = Number(rules.moneyRate || 45000) * dependentCount
     const sharedFields = window.__SIZISNUR_TRANSACTION_FORM_FIELDS
-      ? window.__SIZISNUR_TRANSACTION_FORM_FIELDS('public', 1, String(defaultDue))
+      ? window.__SIZISNUR_TRANSACTION_FORM_FIELDS('public', dependentCount, String(defaultDue), Boolean(familyDependents))
       : '<div class="alert danger">Modul kalkulator transaksi bersama belum dimuat. Muat ulang prototype.</div>'
     return `<section class="card pi-form-card"><div class="pi-step-label">LANGKAH 3 DARI 3 · RENCANA ZAKAT</div><h2>Rencana pembayaran zakat</h2><p>Identitas sudah diverifikasi melalui OTP simulasi. Rincian pembayaran menggunakan modul transaksi yang sama dengan input petugas dan Layanan Mandiri.</p><div class="pi-identity-summary"><b>${esc(session.identity.name)}</b><span>${esc(session.identity.phone)} · ${esc(session.identity.domicileStatus === 'non_daerah' ? 'Dari luar daerah' : 'Warga daerah lembaga')}</span><small>${esc(session.identity.address)}</small></div><form data-public-intake-form="transaction" data-tenant-id="${esc(ctx.link.tenantId)}" data-shared-tenant-id="${esc(ctx.link.tenantId)}">
       ${sharedFields}
@@ -401,7 +404,7 @@
     session.cardPrefill = {
       name: person.name || '', phone: person.phone || '', email: person.email || '', address: person.address || '',
       domicileStatus: person.domicileStatus || 'non_daerah', areaId: person.areaId || '', rwId: person.rwId || '', rtId: person.rtId || '',
-      otpChannel: 'whatsapp',
+      familyDependents: person.familyDependents || null, otpChannel: 'whatsapp',
     }
     A.toast(`Kartu ${match.card.cardCode} dikenali. OTP tetap wajib diverifikasi.`, 'success')
     A.render()
@@ -456,7 +459,9 @@
     }
     if (!window.__SIZISNUR_SAVE_DOMICILE) throw new Error('Modul Master Wilayah belum tersedia. Muat ulang prototype.')
     const domicile = window.__SIZISNUR_SAVE_DOMICILE({}, data, ctx.link.tenantId)
-    session.identity = { name, phone, email, address, ...domicile, otpChannel }
+    const submittedFamily = window.__SIZISNUR_PARSE_DEPENDENTS?.(data) || null
+    const previousFamily = session.identity?.familyDependents || session.cardPrefill?.familyDependents || null
+    session.identity = { name, phone, email, address, ...domicile, familyDependents: submittedFamily || previousFamily, otpChannel }
     const nowMs = Date.now()
     session.otpChallenges = [{ channel: 'whatsapp', code: createOtp(), expiresAt: nowMs + 5 * 60 * 1000, attempts: 0, resends: 0, status: 'active' }]
     if (email) session.otpChallenges.push({ channel: 'email', code: createOtp(), expiresAt: nowMs + 5 * 60 * 1000, attempts: 0, resends: 0, status: 'active' })
@@ -496,10 +501,12 @@
     const dataStore = ensureCollections()
     let person = lookup.person || null
     if (!person) {
-      person = { id: A.id('PS'), tenantId: ctx.link.tenantId, name: session.identity.name, phone: session.identity.phone, email: session.identity.email, address: session.identity.address, domicileStatus: session.identity.domicileStatus, areaId: session.identity.areaId || null, rwId: session.identity.rwId || null, rtId: session.identity.rtId || null, intakeSource: 'public-intake', registeredAt: A.now() }
+      person = { id: A.id('PS'), tenantId: ctx.link.tenantId, name: session.identity.name, phone: session.identity.phone, email: session.identity.email, address: session.identity.address, domicileStatus: session.identity.domicileStatus, areaId: session.identity.areaId || null, rwId: session.identity.rwId || null, rtId: session.identity.rtId || null, ...(session.identity.familyDependents ? { familyDependents: session.identity.familyDependents } : {}), intakeSource: 'public-intake', registeredAt: A.now() }
       window.__SIZISNUR_MUZAKKI_CARDS?.validateContacts?.(ctx.link.tenantId, person)
       dataStore.persons.push(person)
       audit(ctx.link.tenantId, 'PUBLIC_MUZAKKI_REGISTERED', `Identitas ${person.id} didaftarkan setelah OTP terverifikasi`)
+    } else if (session.identity.familyDependents) {
+      person.familyDependents = session.identity.familyDependents
     }
     const cards = window.__SIZISNUR_MUZAKKI_CARDS
     if (!cards?.ensure) throw new Error('Modul penerbitan kartu belum tersedia. Muat ulang prototype.')
@@ -533,12 +540,15 @@
     if (duplicate) throw new Error(`Transaksi aktif ${duplicate.serial} sudah ditemukan. Buka bukti transaksi sebelumnya.`)
     const rules = db().rules.find((item) => item.tenantId === ctx.link.tenantId)
     if (!rules) throw new Error('Tarif lembaga belum tersedia. Hubungi Admin lembaga.')
+    const familyDependents = session.identity?.familyDependents || person?.familyDependents || null
+    const dependentCount = window.__SIZISNUR_DEPENDENT_COUNT?.(familyDependents) || 1
+    if (familyDependents) window.__SIZISNUR_SYNC_FITRAH_DATA?.(data, dependentCount)
     const payment = window.__SIZISNUR_TRANSACTION_PAYMENT?.(data, rules)
     if (!payment?.lines?.length) throw new Error('Kalkulator transaksi belum tersedia. Muat ulang prototype.')
     const units = payment.jiwa
     const dataStore = ensureCollections()
     if (!person) {
-      person = { id: A.id('PS'), tenantId: ctx.link.tenantId, name: session.identity.name, phone: session.identity.phone, email: session.identity.email, address: session.identity.address, domicileStatus: session.identity.domicileStatus, areaId: session.identity.areaId || null, rwId: session.identity.rwId || null, rtId: session.identity.rtId || null, intakeSource: 'public-intake' }
+      person = { id: A.id('PS'), tenantId: ctx.link.tenantId, name: session.identity.name, phone: session.identity.phone, email: session.identity.email, address: session.identity.address, domicileStatus: session.identity.domicileStatus, areaId: session.identity.areaId || null, rwId: session.identity.rwId || null, rtId: session.identity.rtId || null, ...(familyDependents ? { familyDependents } : {}), intakeSource: 'public-intake' }
       window.__SIZISNUR_MUZAKKI_CARDS?.validateContacts?.(ctx.link.tenantId, person)
       dataStore.persons.push(person)
     }
