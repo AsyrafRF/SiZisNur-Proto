@@ -1,5 +1,13 @@
 # Changelog SiZisNur Prototype
 
+## Halaman error, akses ditolak, dan Offline / No Connection — 3 Desember 2026
+
+- Menambahkan halaman 400 Bad Request, 401 Unauthorized, 403 Forbidden, 404 Not Found, 429 Too Many Requests, 500 Internal Server Error, 503 Service Unavailable, serta Offline / No Connection. Desain memakai identitas hijau SiZisNur, logo brand, layout responsif, dan preferensi light/dark yang sama dengan aplikasi.
+- Menambahkan modul presentasi `js/error-pages.js`, preview melalui `?error=...`, dan API `window.__SIZISNUR_ERROR_PAGES.show(status)` untuk integrasi penanganan respons server saat backend tersedia. Status online/offline memperbarui pesan pada halaman Offline. Error runtime yang tidak tertangani menampilkan pesan 500 generik tanpa membocorkan detail exception.
+- Penolakan navigasi yang sebelumnya menampilkan toast kini menggunakan halaman 401 ketika sesi tidak ada dan 403 ketika sesi aktif tidak memiliki izin. Pemeriksaan `can()` tetap menjadi otoritas; alur login menggunakan hook logout existing agar penutupan shift Amil tetap konsisten. Draft modal disimpan sebelum error page dibuka.
+- Menambahkan tes khusus, dokumentasi pemetaan, dan file modul ke shell service worker; kegagalan offline pada URL Portal Publik yang network-only diarahkan ke halaman Offline bila shell sudah tercache. Cache dinaikkan ke `sizisnur-shell-v6-20261203-error-pages`. Tidak ada perubahan pada schema database, transaksi, kalkulator, setoran, shift, jurnal, alokasi, distribusi, tenant, atau state machine bisnis.
+- Catatan production: UI browser tidak dapat menetapkan status HTTP. Server/API/hosting tetap wajib mengembalikan status yang tepat dan menerapkan autentikasi, otorisasi, rate limit, idempotensi, serta logging di sisi server.
+
 ## Tarif & Konfigurasi Perhitungan: read-only, konfirmasi, dan riwayat versi — 3 Desember 2026
 
 - Menjadikan seluruh input tarif/parameter read-only saat halaman Admin Lembaga pertama kali dibuka. Tombol **Ubah** menjadi satu-satunya cara mengaktifkan input; tombol simpan hanya ditampilkan pada mode edit.

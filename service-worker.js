@@ -1,8 +1,8 @@
 /* Local-first shell cache only. Transaction sync still requires an authenticated API. */
-const CACHE_NAME = 'sizisnur-shell-v5-20261203-rule-config-history'
+const CACHE_NAME = 'sizisnur-shell-v6-20261203-error-pages'
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './css/style.css', './css/public-portal.css',
-  './js/app.js', './js/revision-v5.js', './js/platform-admin.js', './js/site-contact.js', './js/public-portal.js', './js/prototype-settings.js', './js/authentication.js', './js/public-intake.js', './js/site-pages.js', './js/qrcode.js', './js/qr-image.js', './js/jsqr.js',
+  './js/app.js', './js/revision-v5.js', './js/platform-admin.js', './js/site-contact.js', './js/public-portal.js', './js/prototype-settings.js', './js/authentication.js', './js/public-intake.js', './js/site-pages.js', './js/error-pages.js', './js/qrcode.js', './js/qr-image.js', './js/jsqr.js',
   './assets/favicon.png', './assets/sizisnur-logo-mark.png', './assets/icon-192.png', './assets/icon-512.png',
   './assets/sizisnur-banner.avif', './assets/yayasan-annur.avif', './assets/masjid-annur.avif',
   './assets/sroftstudio.avif', './assets/sizisnur-brand.avif'
@@ -19,7 +19,7 @@ self.addEventListener('fetch', (event) => {
   const requestUrl = new URL(request.url)
   // Public portal tokens are kept out of the application-shell cache and fetched from the network only.
   if (requestUrl.searchParams.has('portal')) {
-    event.respondWith(fetch(request).catch(() => Response.error()))
+    event.respondWith(fetch(request).catch(() => Response.redirect(new URL('?error=offline', self.registration.scope).toString(), 302)))
     return
   }
   event.respondWith(caches.match(request).then((cached) => cached || fetch(request).then((response) => {

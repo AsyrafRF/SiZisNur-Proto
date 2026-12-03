@@ -42,11 +42,17 @@ Landing page V5 mempertahankan komposisi utama dari landing page V3: ilustrasi d
 
 Alert kontekstual dan toast menggunakan token warna terpusat untuk tema terang dan gelap. Warna teks tidak lagi bergantung pada warna teks global halaman, sehingga peringatan berwarna kuning dan pesan kesalahan tetap terbaca saat dark mode aktif. Perbaikan berlaku lintas halaman, termasuk dashboard, formulir, modal, panduan, laporan, dan halaman evaluasi. Preferensi tema tetap dapat diubah melalui tombol **Tema**.
 
-## 4. Paginasi daftar data
+## 4. Halaman error dan penanganan koneksi
+
+Prototype menyediakan halaman **400, 401, 403, 404, 429, 500, 503**, serta **Offline / No Connection** dengan identitas visual SiZisNur dan dukungan light/dark mode. Halaman dapat dipreview melalui query `?error=400` (ganti kode sesuai kebutuhan) atau dipanggil melalui `window.__SIZISNUR_ERROR_PAGES.show(503)` untuk integrasi penanganan respons di masa depan. Penolakan akses internal tetap memakai aturan role `can()` yang sama; perubahan hanya pada feedback UI.
+
+Project ini belum memiliki backend, sehingga halaman tersebut belum menetapkan status HTTP production. Server/API/hosting nantinya tetap harus mengirim status 400/401/403/404/429/500/503 yang benar, menegakkan autentikasi, RBAC, tenant isolation dan rate limit di server, serta mempertahankan idempotensi transaksi. Detail pemetaan dan batas integrasi ada pada `docs/ERROR_PAGES.md`.
+
+## 5. Paginasi daftar data
 
 Seluruh tabel data yang menggunakan komponen tabel bersama menampilkan maksimal 10 baris per halaman. Aturan ini berlaku pada daftar Mustahik, Muzakki, lembaga yang terhubung pada akun Muzakki, transaksi, rekonsiliasi, jurnal, koreksi, batch, distribusi, notifikasi, audit, laporan, dan tabel di dalam modal. Tabel berisi 10 baris atau kurang tetap ditampilkan tanpa kontrol halaman. Pencarian dan filter bekerja pada keseluruhan hasil, sedangkan CSV/XLSX dan cetak/PDF laporan tidak dibatasi oleh halaman yang sedang terlihat.
 
-## 5. Cara menjalankan
+## 6. Cara menjalankan
 
 1. Ekstrak ZIP project.
 2. Buka `index.html` di browser modern. Untuk cache offline dan izin kamera, jalankan melalui HTTPS atau server lokal.
@@ -69,7 +75,7 @@ Navigasi akun Muzakki dipisahkan menjadi tiga halaman: **Dashboard Zakat Saya** 
 
 Petunjuk pengaturan dan autentikasi simulasi tersedia pada `docs/PENGATURAN_PROTOTYPE.md` dan `docs/LOGIN_REGISTER_DAN_AKSES_DEMO.md`. Petunjuk detail penyatuan form dan format transaksi ada pada `docs/INPUT_TRANSAKSI_TERPADU.md`. Project dijalankan sebagai aplikasi web dari folder project melalui HTTPS atau server lokal; distribusi HTML satu file tidak lagi disediakan.
 
-## 6. Pelacakan Shift Amil otomatis
+## 7. Pelacakan Shift Amil otomatis
 
 Amil membuka pelayanan melalui tombol **Mulai Shift** pada halaman **Penerimaan & Verifikasi**. Sistem membuat catatan shift dengan waktu mulai dan menghubungkan transaksi pada saat pembayaran disahkan Amil (status `Paid`) melalui `shiftId` yang sudah digunakan pada serah-terima Bendahara. Transaksi Pending/batal tidak dihitung sebagai transaksi yang diterima. Total uang dan beras dihitung dari rincian transaksi serta koreksi yang telah disetujui.
 
@@ -89,13 +95,13 @@ Tombol **Riwayat** menampilkan versi tarif/parameter per Lembaga beserta detail 
 
 Data versi disimpan pada `db.ruleHistory` bersama database `localStorage` prototype. Pada database lama, versi **Snapshot konfigurasi awal** mencatat nilai yang sedang aktif saat menu pertama kali dibuka; riwayat kebijakan yang lebih lama dan tidak pernah disimpan tidak dapat dipulihkan. Versi setelah snapshot ikut dalam ekspor database penuh, tetapi bukan jaminan immutable atau audit server-side.
 
-## 7. Pengaturan Prototype
+## 8. Pengaturan Prototype
 
 Aktor Admin SiZisNur memiliki tab **Pengaturan Prototype** untuk mengekspor dan mengimpor cadangan JSON database V5, reset ke seed terbaru (profil, akun, Muzakki, dan Mustahik dipertahankan; workspace operasional dimulai kosong), menghapus semua data simulasi, memeriksa relasi dasar, mengembalikan tema, dan keluar dari sesi root. Reset dan hapus data menggunakan frasa konfirmasi. Hapus semua data akan mengosongkan Mustahik; akun Admin SiZisNur tetap dipertahankan agar konsol root dapat diakses kembali. Lihat `docs/PENGATURAN_PROTOTYPE.md` untuk format cadangan, batas impor, perlindungan data, dan cara menjalankan.
 
 **Catatan Mustahik:** array Mustahik tidak diubah dalam pembaruan akun contoh dan reset mengambil kembali seed yang dipertahankan. Catatan implementasi workbook pada project menyebut record individual yang ada sebagai data sintetis non-identifying untuk mereproduksi agregat workbook terverifikasi; workbook Excel sumber tidak disertakan di dalam arsip ini.
 
-## 8. Kalkulasi otomatis transaksi zakat
+## 9. Kalkulasi otomatis transaksi zakat
 
 Form transaksi **Muzakki (Layanan Mandiri)**, input konter **Operator/Amil**, dan **Formulir Publik** memakai satu pembangun formulir, mesin kalkulasi, validasi, konfirmasi kelebihan, model rincian transaksi, dan renderer struk yang sama. Setiap baris adalah satu kombinasi jenis zakat/donasi dan media; satu formulir dapat memuat hingga 12 baris dalam satu nomor transaksi dan satu QR. Contohnya, Zakat Fitrah uang dan Zakat Fitrah beras dapat digabung dengan Zakat Maal, Profesi, Fidyah, Kafarat, atau Infak/Sedekah. Pada aturan prototype saat ini, media beras tersedia untuk Zakat Fitrah; kategori lain menggunakan uang. Bila kelebihan pembayaran Fitrah beras dipisahkan, rincian Infak/Sedekah mengikuti media beras tersebut. Pratinjau menghitung kewajiban, nilai dibayar, kekurangan, kelebihan, serta total uang dan beras secara terpisah. Perubahan jenis, media, jumlah jiwa/hari/kasus, nilai harta atau penghasilan, haul, serta jenis kafarat memperbarui estimasi.
 
@@ -118,7 +124,7 @@ Kafarat tidak dipatok dengan satu nominal universal: kalkulasi bergantung pada j
 
 Rujukan resmi yang digunakan untuk nilai awal: [BAZNAS RI — zakat fitrah dan fidyah 1447 H/2026 M](https://baznas.go.id/news-show/Ramadan_2026,_BAZNAS_RI_Tetapkan_Zakat_Fitrah_Rp50_Ribu/3708), [nisab dan kadar zakat penghasilan 2026](https://www.baznas.go.id/zakatpenghasilan), [kalkulator zakat BAZNAS](https://baznas.go.id/kalkulatorzakat), dan [penjelasan kafarat BAZNAS](https://baznas.go.id/artikel-show/Mengenal-Arti-Kafarat/232). Tarif tetap dapat disesuaikan Admin lembaga sesuai ketetapan wilayah.
 
-## 9. Matriks actor dan tanggung jawab
+## 10. Matriks actor dan tanggung jawab
 
 | Actor | Fokus | Kewenangan prototype |
 |---|---|---|
@@ -146,7 +152,7 @@ Admin SiZisNur dapat membuat lembaga beserta akun Admin awal dan aturan/periode 
 
 Catatan review alur sistem dan keputusan desain tiket support tersedia pada [`docs/REVIEW_ALUR_DAN_TIKET_SUPPORT_2026-11-25.md`](docs/REVIEW_ALUR_DAN_TIKET_SUPPORT_2026-11-25.md).
 
-## 10. Alur end-to-end yang diimplementasikan
+## 11. Alur end-to-end yang diimplementasikan
 
 ### A. Persiapan
 
@@ -174,7 +180,7 @@ Bendahara menyiapkan alokasi dari saldo yang sudah direkonsiliasi, atau dari per
 
 Dashboard menyediakan filter kategori dan ringkasan uang/beras. Laporan dapat difilter menurut periode dan jenis laporan serta diekspor ke CSV, XLSX, atau PDF melalui fungsi cetak browser. Paket CSV/XLSX UPZ disediakan sebagai bahan pelaporan bulanan, tetapi belum dikirim langsung ke BAZNAS. Log audit demo memakai rantai hash SHA-256 untuk membantu mendeteksi perubahan yang tidak konsisten.
 
-## 11. Modul tambahan
+## 12. Modul tambahan
 
 - **Master wilayah per lembaga:** setiap lembaga memiliki satu Daerah induk dan hierarki RW → RT yang dikelola Admin pada menu Profil Lembaga. Dataset default hanya memuat Masjid An-Nur / Perumahan VPA - Marbella 2, RW 10 dengan RT 01–06. Preset Multi-Lembaga juga memuat Masjid Al-Hikmah / Kompleks Buana Citra, RW 1 (RT 01–10) dan RW 2 (RT 01–05). Tenant baru mendapat Daerah induk otomatis; Admin-nya mengatur RW/RT sendiri. Formulir identitas Muzakki dan Mustahik menggunakan pilihan Warga daerah atau Non-daerah; warga memilih RW dan RT dari master, bukan mengetik bebas. Status domisili dan ID Daerah/RW/RT disimpan pada identitas per lembaga dan dapat direkap pada menu Muzakki serta Laporan.
 - **Preset dataset prototype:** Dataset Masjid An-Nur adalah default dengan profil lembaga, akun lembaga, Muzakki, 129 Mustahik sintetis, tarif/aturan, master wilayah, dan acuan workbook 1447H; workspace operasionalnya kosong. Dataset Multi-Lembaga memuat profil An-Nur dan Al-Hikmah beserta akun dan data induk yang tersedia, tanpa pengajuan contoh atau data workspace. Kedua preset tidak memiliki periode aktif/draf, transaksi, setoran, alokasi, maupun penyaluran bawaan. Buat periode melalui menu Periode Zakat sebelum memulai transaksi atau menerbitkan tautan publik. Hapus semua data menyisakan hanya akun Admin SiZisNur (Root), tanpa membuat ulang akun tenant yatim pada reload. Jika belum ada lembaga, halaman Muzakki menjelaskan kondisi tersebut; aplikasi dan Master Wilayah tetap tersedia untuk lembaga baru. Hak akses menu mengikuti matriks role V5.
@@ -187,7 +193,7 @@ Dashboard menyediakan filter kategori dan ringkasan uang/beras. Laporan dapat di
 - **Produksi Portal Publik:** sebelum layanan digunakan warga sungguhan, backend harus menyediakan token tautan ter-hash, tenant isolation, OTP provider nyata, rate-limit/anti-bot, pencocokan identitas yang aman, transaksi atomik/idempotent, otorisasi state machine pembatalan, QR bertanda tangan, enkripsi, audit server, retensi privasi, monitoring, backup, dan penetration test. Checklist lengkap ada pada `docs/PORTAL_ZAKAT_PUBLIK_EVALUASI.md`; jangan menganggap prototype sudah memenuhi kontrol tersebut.
 - **Ruang evaluasi prototype:** menginventarisasi aturan bisnis, kebijakan keuangan, syariah, integrasi dan keamanan yang belum disepakati.
 
-## 12. Batasan dan keamanan yang wajib dipahami
+## 13. Batasan dan keamanan yang wajib dipahami
 
 1. Belum ada backend produksi, PostgreSQL, OTP provider nyata, MFA, rate limit server-side, anti-enumeration, otorisasi server-side, enkripsi data-at-rest, backup terjadwal, atau isolasi lembaga tingkat server. Prototype kini memiliki form login email/password dan hash PBKDF2 pada browser, serta simulasi OTP dan pemulihan password yang challenge/statusnya tetap berada di localStorage. Kode OTP ditampilkan di layar dan tidak dikirim ke provider. Kredensial serta sesi dapat dimodifikasi pemilik perangkat. Ini bukan autentikasi produksi atau batas keamanan yang dapat dipercaya. Jangan mempublikasikan build demo dengan data nyata. Sebelum produksi, autentikasi root harus memakai kredensial terpisah, MFA wajib, otorisasi backend khusus platform, pembatasan jaringan/perangkat sesuai risiko, rate limit, pencatatan audit server append-only, serta proses pemulihan akun yang diawasi. Jangan masukkan NIK, nomor rekening, alamat rumah nyata, data keluarga nyata, atau transaksi aktual.
 2. `localStorage` dapat dibaca dan diubah oleh pengguna perangkat. Hash audit SHA-256 pada browser bukan bukti immutable, bukan tanda tangan digital, dan bukan pengganti audit server append-only.
@@ -199,19 +205,23 @@ Dashboard menyediakan filter kategori dan ringkasan uang/beras. Laporan dapat di
 8. Tarif zakat, nisab, lafaz akad, doa, formula distribusi, dan kebijakan mustahik perlu disahkan oleh pihak berwenang dan pembimbing agama. Teks akad hanya pengingat UI dan tidak mengesahkan ibadah. Atribut Daerah/RW/RT administratif pada identitas Mustahik tetap terpisah dari `mustahik.region` (kolom H wilayah penilaian survei). Namun, opsi H kini bersumber dari Master Daerah/RW/RT tenant aktif dan disimpan sebagai ID wilayah: kosong = 0, Non-[Daerah] tenant = 50, dan [Daerah] + RT tenant = 100. Perubahan ini tidak otomatis mengubah domisili administratif warga.
 9. Revisi ini bukan audit hukum. Sebelum rilis, lakukan kajian atas UU 23/2011 tentang Pengelolaan Zakat, PP 14/2014, UU 27/2022 tentang Pelindungan Data Pribadi, peraturan turunannya, kebijakan BAZNAS terkait UPZ, dan ketentuan daerah yang relevan. Konsultasikan dengan penasihat hukum dan BAZNAS.
 
-## 13. Rujukan kebutuhan dan keputusan yang belum selesai
+## 14. Rujukan kebutuhan dan keputusan yang belum selesai
 
 Lihat `docs/CAKUPAN_FITUR.md` untuk pemetaan fitur, `docs/SKENARIO_UAT.md` untuk langkah verifikasi, `docs/QA_HASIL_PENGUJIAN.md` untuk hasil tes, `docs/PORTAL_ZAKAT_PUBLIK_EVALUASI.md` untuk Portal Zakat Publik dan standar keamanan produksi, `docs/IMPLEMENTASI_WORKBOOK_1447H.md` untuk rumus dan angka workbook, dan menu **Evaluasi Prototype** untuk daftar pertanyaan yang perlu diputuskan stakeholder.
 
 Kebijakan prototype saat ini menetapkan batas verifikasi transaksi Pending maksimal 2 jam sejak transaksi dibuat atau sampai periode ditutup, mana yang lebih dahulu. Keputusan lain yang masih perlu ditetapkan antara lain apakah satu transaksi mencakup beberapa jenis zakat, dasar prioritas Mustahik, formula alokasi fleksibel, saldo agregat workbook Tahap 2, struktur laporan UPZ, dan format integrasi email/WhatsApp.
 
-## 14. Build dan pengujian
+## 15. Build dan pengujian
 
 ```bash
 node --check js/app.js
 node --check js/revision-v5.js
 node --check js/platform-admin.js
 node --check js/public-intake.js
+node --check js/error-pages.js
+node --check service-worker.js
+node tests/error-pages.test.cjs
+node --test tests/*.test.cjs
 node tests/workbook-rules.test.cjs
 node tests/dataset-role-reset.test.cjs
 node tests/prototype-settings.test.cjs
@@ -231,7 +241,7 @@ node tests/public-portal.test.cjs
 node tests/public-intake.test.cjs
 ```
 
-Pengujian otomatis memeriksa aturan workbook 1447H, komposisi dataset Mustahik sintetis, preset Dataset Masjid An-Nur dan Multi-Lembaga, hapus semua data yang hanya menyisakan Root, larangan pembuatan ulang akun tenant yatim, alert Muzakki saat belum ada lembaga, master Daerah/RW/RT untuk tenant baru, matriks menu seluruh role, autentikasi simulasi, hash audit, alokasi, validasi relasi lintas lembaga, pemisahan domisili administratif dari kolom H penilaian, serta kontras warna alert/toast dan komponen UI global pada light dan dark mode. Tes tersebut bukan pengganti pengujian browser multi-perangkat, penetration test, uji aksesibilitas, uji beban, maupun UAT resmi bersama stakeholder.
+Pengujian otomatis memeriksa aturan workbook 1447H, komposisi dataset Mustahik sintetis, preset Dataset Masjid An-Nur dan Multi-Lembaga, hapus semua data yang hanya menyisakan Root, larangan pembuatan ulang akun tenant yatim, alert Muzakki saat belum ada lembaga, master Daerah/RW/RT untuk tenant baru, matriks menu seluruh role, autentikasi simulasi, hash audit, alokasi, validasi relasi lintas lembaga, pemisahan domisili administratif dari kolom H penilaian, serta kontras warna alert/toast dan komponen UI global pada light dan dark mode. Tes `error-pages.test.cjs` memeriksa seluruh halaman error dan integrasi status koneksi. Tes tersebut bukan pengganti pengujian browser multi-perangkat, penetration test, uji aksesibilitas, uji beban, maupun UAT resmi bersama stakeholder.
 
 ## Tentang, kontak, dan tiket situs publik
 
@@ -239,7 +249,7 @@ Konten Tentang & Hubungi Kami serta Kebijakan Privasi tersedia sebagai halaman t
 
 Identitas mitra, daftar kanal kontak, alur form publik ke inbox root, batas prototype, serta persiapan go-live dijelaskan dalam [`docs/IDENTITAS_KOLABORASI_DAN_KONTAK.md`](docs/IDENTITAS_KOLABORASI_DAN_KONTAK.md). Alur konsol root tetap didokumentasikan di [`docs/ADMIN_SIZISNUR_ROOT.md`](docs/ADMIN_SIZISNUR_ROOT.md).
 
-## 15. Struktur folder
+## 16. Struktur folder
 
 ```text
 index.html
@@ -285,14 +295,14 @@ README.md
 - Unggah gambar mendukung PNG/JPG/WebP/AVIF maksimal 10 MB dan diproses lokal di browser. Pembacaan kamera maupun gambar memerlukan dukungan `BarcodeDetector`; pada browser yang belum mendukung API ini, gunakan input manual.
 - Untuk penjelasan aturan status, privasi, dan batasan produksi, baca `docs/PORTAL_PUBLIK_TRANSPARANSI_DAN_QR.md`.
 
-## 16. Struk thermal 80 mm
+## 17. Struk thermal 80 mm
 
 - Cetak Thermal 80 mm menggunakan pratinjau roll terpusat dan layout satu kolom bergaya POS dengan font monospace, header tengah, metadata label/nilai sejajar, separator ASCII, rincian pembayaran ringkas, total uang/beras rata kanan, serta QR 28 mm.
 - Data yang tercetak tetap sama dengan struk digital/PDF, termasuk seluruh baris multi-jenis/multi-media, status, token QR, dan disclaimer simulasi.
 - PDF biasa tidak diubah. Thermal memakai dialog cetak browser dan CSS; ini bukan pengiriman perintah ESC/POS mentah. Pada Edge pilih printer thermal, paper size 80 mm roll, skala 100%/Actual size, dan matikan header/footer. Ukuran media, densitas dan cutter tetap mengikuti driver printer.
 - Detail: `docs/INPUT_TRANSAKSI_TERPADU.md`, bagian **Struk yang seragam**.
 
-## 17. Teknologi prototype saat ini
+## 18. Teknologi prototype saat ini
 
 | Komponen        | Implementasi                                    |
 | --------------- | ----------------------------------------------- |
@@ -315,7 +325,7 @@ Database demo mempunyai key `sizisnur_demo_database_v5` dengan entitas seperti:
 
 Model data ini merupakan referensi yang cukup baik untuk merancang schema database produksi.
 
-## 18. Identitas Muzakki, kartu QR per lembaga, dan pencarian konter — 1 Desember 2026
+## 19. Identitas Muzakki, kartu QR per lembaga, dan pencarian konter — 1 Desember 2026
 
 Data akun Muzakki tetap bersifat global. Kartu Muzakki baru dibuat ketika identitas terdaftar sebagai anggota pada suatu Lembaga: melalui input konter (termasuk pendaftaran orang baru), Formulir Publik setelah OTP berhasil, atau ketika akun mandiri bergabung ke Lembaga. Akun yang bergabung ke beberapa Lembaga memiliki membership, person, kode kartu, dan QR yang berbeda untuk masing-masing Lembaga. Pendaftaran akun global saja tidak menerbitkan kartu.
 
