@@ -378,8 +378,8 @@
   function chooseMarkup() {
     return authShell('Selamat datang di SiZisNur', 'Pilih jalur masuk sesuai kebutuhan Anda. Form login dan pendaftaran untuk Muzakki serta Panitia memiliki proses berbeda.',
       `<div class="auth-choice-grid">
-        <button type="button" class="auth-choice" data-auth-view="login-muzakki"><span class="auth-choice-icon">♙</span><b>Login sebagai Muzakki</b><small>Akun pribadi, layanan mandiri, dan pembayaran zakat.</small><strong>Masuk sebagai Muzakki →</strong></button>
-        <button type="button" class="auth-choice" data-auth-view="login-panitia"><span class="auth-choice-icon">▦</span><b>Login sebagai Panitia</b><small>Ruang kerja Admin, Amil, Operator, Bendahara, Relawan, dan Pengurus.</small><strong>Masuk sebagai Panitia →</strong></button>
+        <button type="button" class="auth-choice" data-auth-view="login-muzakki"><span class="auth-choice-icon">👤︎</span><b>Login sebagai Muzakki</b><small>Akun pribadi, layanan mandiri, dan pembayaran zakat.</small><strong>Masuk sebagai Muzakki →</strong></button>
+        <button type="button" class="auth-choice" data-auth-view="login-panitia"><span class="auth-choice-icon">☪︎</span><b>Login sebagai Panitia</b><small>Ruang kerja Admin, Amil, Operator, Bendahara, Relawan, dan Pengurus.</small><strong>Masuk sebagai Panitia →</strong></button>
       </div>
       <div class="auth-demo-separate"><div><b>Perlu menguji role tanpa simulasi login?</b><p>Akses demo langsung disediakan di halaman terpisah dan tidak digabung dengan form login.</p></div><button type="button" class="btn" data-auth-view="demo">Akses Demo Langsung</button></div>
       <div class="auth-public-links"><button type="button" class="btn sm ghost" data-action="public">Portal publik</button></div>`)
