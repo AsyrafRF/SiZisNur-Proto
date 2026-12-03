@@ -1,5 +1,14 @@
 # Changelog SiZisNur Prototype
 
+## Pembatasan transaksi konter Mustahik dan pemisahan daftar Muzakki/Mufdi-Munfiq — 4 Desember 2026
+
+- Mengganti label pemilih menjadi **Identitas terdaftar (opsional)** dan mempertahankan pencarian tenant-scoped untuk Muzakki maupun Mustahik. Hanya record Mustahik berstatus `terverifikasi` yang diperlakukan sebagai penerima pada aturan konter; calon/record ditolak tidak otomatis dibatasi.
+- Untuk Mustahik terverifikasi, dropdown konter hanya menyediakan Fidyah, Kafarat, dan Infak/Sedekah. Zakat Fitrah, Maal, dan Profesi dihilangkan dari pilihan dan divalidasi ulang pada submit. Field tanggungan keluarga dan sinkronisasi jiwa Fitrah dinonaktifkan untuk identitas tersebut. Saat beralih ke person non-Mustahik/input baru, daftar kategori lengkap dipulihkan.
+- Menambahkan klasifikasi `payerType`: transaksi yang memuat jenis zakat dikelompokkan sebagai Muzakki; transaksi non-zakat Fidyah/Kafarat/Infak-Sedekah dikelompokkan sebagai Mufdi/Munfiq. Halaman transaksi kini memisahkan kedua daftar, termasuk empty state, sementara data lama ditafsirkan dari rincian kategori/record Mustahik tanpa migrasi destruktif.
+- Menyelaraskan label nama pihak pembayar, panduan Operator/Amil, judul struk layar/thermal/PNG, laporan shift, laporan penghimpunan, dan ekspor. Fidyah menggunakan hari, Kafarat kasus, dan Infak/Sedekah tanpa satuan kuantitas tidak lagi ditampilkan sebagai jiwa; agregat jiwa dashboard/laporan hanya menghitung rincian Zakat Fitrah.
+- Mempertahankan kalkulator bersama untuk Layanan Mandiri dan Formulir Publik, rumus kategori, aturan media, dialog kelebihan, batas 12 baris, alur Pending–QR dua jam–verifikasi Amil, shift, setoran, rekonsiliasi, jurnal, dan distribusi. Menambah regresi pada `tests/muzakki-registration.test.cjs` dan memperbarui panduan transaksi, glosarium, README, UAT, serta QA.
+- Menaikkan cache service worker ke `sizisnur-shell-v9-20261204-counter-mustahik-non-zakat` agar browser mengambil implementasi terbaru.
+
 ## Penyelarasan dokumentasi keputusan dan implementasi tanggungan keluarga — 3 Desember 2026
 
 - Memperbarui dokumentasi induk dan panduan terkait agar keputusan stakeholder tentang tanggungan keluarga opsional tercatat sebagai keputusan final untuk lingkup prototype, bukan lagi sebagai kebutuhan validasi yang belum diputuskan.

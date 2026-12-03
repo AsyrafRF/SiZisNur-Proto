@@ -14,6 +14,20 @@ Ketiga kanal input memakai satu komponen pembangun form, parser rincian, mesin k
 
 Formulir ketiga kanal tidak mempunyai rumus dan template struk terpisah. Perbedaan antar kanal dibatasi pada cara mengidentifikasi orang, izin akses, sumber transaksi, dan metadata kanal. Nomor transaksi, rincian kategori/media, perhitungan, QR, dan struk mengikuti model transaksi yang sama.
 
+### Identitas pada input konter dan batas kategori Mustahik
+
+Pada Input Transaksi Konter, pemilih **Identitas terdaftar (opsional)** dan pencarian identitas dapat menemukan person Muzakki maupun Mustahik pada Lembaga aktif. Label identitas menunjukkan jenis record yang dikenali sistem. Hanya record Mustahik berstatus **terverifikasi** yang diperlakukan sebagai penerima zakat; calon yang belum diverifikasi atau record yang ditolak tidak otomatis dianggap penerima.
+
+Untuk person yang memiliki record Mustahik terverifikasi, rincian konter hanya menyediakan **Fidyah, Kafarat, dan Infak/Sedekah**. Pilihan Zakat Fitrah, Zakat Maal, dan Zakat Profesi disembunyikan dari daftar kategori dan komposisi yang sama tetap ditolak saat form dikirim. Pembatasan ini diterapkan berdasarkan person dan Lembaga aktif, bukan sekadar label yang tampil di browser. Editor tanggungan keluarga serta sinkronisasi jiwa Fitrah tidak digunakan pada transaksi Mustahik. Person non-Mustahik dan input data baru tetap menggunakan keenam kategori sebagaimana kalkulator bersama.
+
+Pembatasan di atas khusus untuk Input Transaksi Konter. Mesin hitung multi-rincian yang dipakai Layanan Mandiri dan Formulir Publik tetap generik dan tidak diubah oleh aturan konter ini.
+
+### Klasifikasi transaksi dan daftar terpisah
+
+Transaksi dengan setidaknya satu rincian zakat (Fitrah, Maal, atau Profesi) dikelompokkan sebagai **Muzakki**. Transaksi yang tidak berisi kategori zakat dan hanya memuat Fidyah, Kafarat, atau Infak/Sedekah dikelompokkan sebagai **Mufdi/Munfiq**. Jika satu transaksi menggabungkan zakat dengan pembayaran/donasi non-zakat, transaksi tersebut tetap berada pada kelompok Muzakki karena memuat kewajiban zakat.
+
+Halaman transaksi menampilkan dua daftar terpisah: **Daftar transaksi Muzakki** dan **Daftar transaksi Mufdi/Munfiq**. Klasifikasi transaksi lama yang belum memiliki metadata `payerType` diturunkan dari rincian kategori dan, bila rincian lama tidak tersedia, dari record Mustahik terverifikasi yang terkait; data lama tidak perlu diubah hanya untuk ditampilkan. Transaksi baru konter menyimpan `payerType` agar klasifikasi tercatat secara eksplisit.
+
 ## 2. Satu transaksi berisi beberapa rincian
 
 Satu formulir dapat berisi sampai 12 baris rincian. Satu baris mewakili satu kombinasi jenis zakat/donasi dan media. Semua baris disimpan pada satu transaksi, satu nomor transaksi, dan satu QR.
@@ -92,19 +106,19 @@ Satu sumber data/aturan struk menghasilkan pratinjau, cetak/simpan PDF melalui d
 - Layanan Mandiri Muzakki.
 - Formulir Publik.
 
-Struk menampilkan identitas dan nama Lembaga, nomor dan ID transaksi, tanggal, nama Muzakki, sumber input, status, batas waktu QR, setiap rincian jenis/media, jumlah dan satuan bila relevan, dasar perhitungan harta jika ada, total uang, total beras, dan QR selama transaksi masih aktif. Jika transaksi batal/kedaluwarsa/ditolak, QR aktif tidak ditampilkan dan struk menjadi catatan arsip.
+Struk menampilkan identitas dan nama Lembaga, nomor dan ID transaksi, tanggal, nama pihak pembayar (Muzakki atau Mufdi/Munfiq), sumber input, status, batas waktu QR, setiap rincian jenis/media, jumlah dan satuan bila relevan, dasar perhitungan harta jika ada, total uang, total beras, dan QR selama transaksi masih aktif. Jika transaksi batal/kedaluwarsa/ditolak, QR aktif tidak ditampilkan dan struk menjadi catatan arsip.
 
 **Format Sumber Input:** nilai yang ditampilkan memakai format `Amil (INISIAL)`, `Konter (INISIAL)`, `Mandiri (INISIAL)`, atau `Publik (INISIAL)`. Inisial dibentuk dari huruf awal setiap bagian nama pelaku/pemilik transaksi: nama Amil untuk input oleh Amil, nama Operator untuk input konter, nama Muzakki untuk layanan mandiri, dan nama Muzakki yang mengisi formulir publik. Format yang sama dipakai pada struk layar/PDF, thermal, PNG, daftar transaksi, verifikasi Amil, riwayat Muzakki, ringkasan, dan laporan. Label tampilan disimpan sebagai `sourceLabel` pada transaksi baru; enum teknis `source` tetap dipertahankan karena dipakai aturan alur, izin, filter, dan pembatalan.
 
 Pada transaksi lama tanpa `sourceLabel`, aplikasi berusaha menyimpulkan kanal/pelaku dari enum sumber, nomor seri, dan referensi akun yang tersedia. Jika data lama tidak cukup untuk memastikan asal atau nama pelaku, aplikasi menampilkan `Sumber lama (—)` daripada mengarang atribusi. Data historis tersebut dapat diperbarui melalui mekanisme migrasi data yang tervalidasi setelah sumber aslinya diketahui.
 
-Struk berstatus Pending diberi label **STRUK RENCANA ZAKAT · SIMULASI**, bukan bukti pembayaran resmi. Bukti setor hanya dapat diterbitkan setelah proses penerimaan dan verifikasi Amil yang berlaku.
+Struk berstatus Pending untuk transaksi yang memuat zakat diberi label **STRUK RENCANA ZAKAT · SIMULASI**; transaksi non-zakat memakai label rencana pembayaran/donasi yang sesuai. Keduanya bukan bukti pembayaran resmi. Bukti setor hanya dapat diterbitkan setelah proses penerimaan dan verifikasi Amil yang berlaku.
 
 Pada thermal, rincian panjang dapat membungkus ke baris berikutnya tanpa menghilangkan nilai atau satuan. Pratinjau layar dibatasi ke lebar 74 mm dan dipusatkan pada jendela khusus, agar tidak tampak seperti potongan kecil di kiri halaman A4. Aturan halaman cetak diletakkan pada stylesheet di bagian `<head>` (bukan di dalam `<body>`) dan memakai `size: auto`, sehingga ukuran kertas mengikuti media yang dipilih pada driver. CSS tidak dapat menyatakan lebar roll 80 mm dengan tinggi otomatis melalui campuran `80mm auto`; satu nilai `80mm` justru membentuk halaman persegi. Saat mencetak, pilih printer thermal, ukuran kertas/roll 80 mm, skala 100% atau Actual size, dan nonaktifkan header/footer browser bila tersedia. Cetak thermal dijalankan melalui dialog cetak browser dengan CSS yang meniru tata letak POS/ESC-POS; prototype belum mengirim byte/perintah ESC/POS langsung, sehingga pilihan kertas 80 mm, densitas, pemotongan kertas, dan dukungan QR tetap mengikuti driver printer yang digunakan. Jika driver hanya menyediakan A4/Letter, ukuran media perlu ditambahkan pada preferensi printer terlebih dahulu; bila tidak, browser dapat tetap menampilkan area kosong atau mengecilkan struk.
 
 ## 8. Tombol konfirmasi transaksi
 
-Seluruh kanal input menggunakan tombol **Konfirmasi Zakat**. Keterangan di bawah tombol menjelaskan bahwa tindakan tersebut memproses rencana transaksi dan menerbitkan QR untuk ditunjukkan kepada Amil saat verifikasi pembayaran. Tombol ini tidak mengesahkan pembayaran: transaksi tetap berstatus `pending` sampai Amil menerima, memeriksa, dan mengesahkannya.
+Kalkulator bersama mempertahankan tombol default **Konfirmasi Zakat** agar Layanan Mandiri dan Formulir Publik tidak berubah. Pada Input Transaksi Konter, saat person Mustahik terverifikasi dipilih, label tombol berubah menjadi **Konfirmasi Pembayaran** karena pilihan zakat tidak tersedia. Keterangan di bawah tombol tetap menjelaskan bahwa tindakan hanya mencatat rencana transaksi dan menerbitkan QR. Tombol ini tidak mengesahkan pembayaran: transaksi tetap berstatus `pending` sampai Amil menerima, memeriksa, dan mengesahkannya.
 
 ## 9. Aturan transaksi dan batas prototype
 
@@ -134,7 +148,7 @@ Untuk Portal Publik, rujuk juga `docs/PORTAL_ZAKAT_PUBLIK_EVALUASI.md` yang beri
 
 ### Pencarian identitas pada Input Transaksi Konter
 
-Pilihan **Muzakki terdaftar** dan **Input data baru** tetap dipertahankan. Di samping pilihan tersebut, form konter menyediakan pencarian langsung dengan kunci nama, nomor HP, email, ID person/Muzakki, atau kode kartu. Daftar hasil hanya berasal dari `persons` pada tenant aktif. Pemilihan hasil mengisi identitas ke form; Operator/Amil harus tetap mencocokkan nama dan kontak sebelum menyimpan transaksi.
+Pilihan **Identitas terdaftar (opsional)** dan **Input data baru** tetap dipertahankan; identitas terdaftar mencakup Muzakki dan Mustahik yang sudah tercatat di Lembaga. Di samping pilihan tersebut, form konter menyediakan pencarian langsung dengan kunci nama, nomor HP, email, ID person, atau kode kartu. Hasil Mustahik terverifikasi diberi label Mustahik dan otomatis memakai pembatasan kategori pembayaran non-zakat. Daftar hasil hanya berasal dari `persons` pada tenant aktif. Pemilihan hasil mengisi identitas ke form; Operator/Amil harus tetap mencocokkan nama dan kontak sebelum menyimpan transaksi.
 
 Input konter juga menerima QR kartu melalui kamera perangkat, unggah gambar PNG/JPG/WebP/AVIF, atau token QR yang ditempel secara manual. Gambar dibaca lokal di browser dengan batas ukuran dan resolusi frontend; hasilnya tetap melewati validasi tenant/person/kode kartu yang sama. QR diverifikasi menggunakan kombinasi tenant, person, dan kode kartu. Token kartu dari Lembaga lain, kartu tidak aktif, atau data yang tidak cocok ditolak. QR kartu berbeda dari QR transaksi: yang pertama mengidentifikasi membership Muzakki, sedangkan QR transaksi mengidentifikasi rencana pembayaran Pending.
 

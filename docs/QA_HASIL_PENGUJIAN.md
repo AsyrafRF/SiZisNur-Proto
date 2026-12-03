@@ -1,10 +1,10 @@
 # Hasil Pemeriksaan SiZisNur V5
 
-Tanggal pembaruan: 3 Desember 2026
+Tanggal pembaruan: 4 Desember 2026
 
 ## Pemeriksaan statis
 
-Pada verifikasi 3 Desember 2026, seluruh 28 suite otomatis dan pemeriksaan sintaks untuk 13 file JavaScript pada `js/` serta `service-worker.js` lulus. Selain halaman error dan pembersihan arsitektur, rangkaian regresi identitas kini memeriksa keputusan stakeholder tentang tanggungan keluarga: mode nama+hubungan atau jumlah privat pada input konter dan Formulir Publik, pengecualian registrasi akun global, pemuatan person terdaftar, sinkronisasi total jiwa Fitrah lintas media, dan penolakan jumlah baris Fitrah yang melebihi target. Pemeriksaan 2 Desember mencakup filter direktori, helper mati, renderer V5, dependensi aset/offline dan sinkronisasi antar-tab schema V5. Verifikasi 1 Desember sebelumnya mencakup registrasi multi-jalur, pembatasan kontak per Lembaga, kartu tenant-scoped, alur QR publik yang tetap mensyaratkan OTP, dan panduan per role.
+Pada verifikasi ulang 4 Desember 2026, seluruh 28 suite otomatis dan pemeriksaan sintaks untuk 13 file JavaScript pada `js/` serta `service-worker.js` lulus. Regresi 4 Desember menambahkan pemeriksaan pembatasan kategori bagi Mustahik terverifikasi, penolakan saat submit, pencatatan Fidyah, metadata `payerType`, pemisahan daftar Muzakki/Mufdi-Munfiq, label pihak pembayar di laporan/shift/ekspor, dan ringkasan satuan yang hanya menghitung jiwa dari Zakat Fitrah tanpa mengubah kalkulator Layanan Mandiri/Formulir Publik. Selain halaman error dan pembersihan arsitektur, rangkaian regresi identitas kini memeriksa keputusan stakeholder tentang tanggungan keluarga: mode nama+hubungan atau jumlah privat pada input konter dan Formulir Publik, pengecualian registrasi akun global, pemuatan person terdaftar, sinkronisasi total jiwa Fitrah lintas media, dan penolakan jumlah baris Fitrah yang melebihi target. Pemeriksaan 2 Desember mencakup filter direktori, helper mati, renderer V5, dependensi aset/offline dan sinkronisasi antar-tab schema V5. Verifikasi 1 Desember sebelumnya mencakup registrasi multi-jalur, pembatasan kontak per Lembaga, kartu tenant-scoped, alur QR publik yang tetap mensyaratkan OTP, dan panduan per role.
 
 | Perintah | Hasil |
 |---|---|
@@ -16,8 +16,8 @@ Pada verifikasi 3 Desember 2026, seluruh 28 suite otomatis dan pemeriksaan sinta
 | `node --check service-worker.js` | Lulus |
 | `node tests/error-pages.test.cjs` | Lulus — 400, 401, 403, 404, 429, 500, 503, Offline, preview query, koneksi, navigasi aman, retry, draft modal, render error, dan integrasi service worker |
 | `node tests/authentication.test.cjs` | Lulus — login per role, registrasi dan login OTP, pemulihan password dari login/pengaturan akun, verifikasi kontak, lockout 5 percobaan, kedaluwarsa 5 menit, cooldown 30 detik, maksimum 3 kirim ulang, serta akses Akun & Keamanan seluruh role dan root |
-| `node --test tests/*.test.cjs` | Lulus — 28 suite, 28/28 (3 Desember 2026); termasuk regresi seluruh alur prototype |
-| `for f in js/*.js service-worker.js; do node --check "$f"; done` | Lulus — 13 file JavaScript pada `js/` dan 1 service worker (3 Desember 2026) |
+| `node --test tests/*.test.cjs` | Lulus — 28 suite, 28/28 (4 Desember 2026); termasuk regresi Mustahik konter, kategori non-zakat, klasifikasi Mufdi/Munfiq, dan seluruh alur prototype |
+| `for f in js/*.js service-worker.js; do node --check "$f"; done` | Lulus — 13 file JavaScript pada `js/` dan 1 service worker (4 Desember 2026) |
 | `node tests/workbook-rules.test.cjs` | Lulus |
 | `node tests/dataset-role-reset.test.cjs` | Lulus — default An-Nur, preset multi-lembaga, hapus hanya menyisakan Root, tidak membuat ulang Relawan orphan, alert Muzakki tanpa lembaga, master wilayah tenant baru, dan menu role konsisten |
 | `node tests/prototype-settings.test.cjs` | Lulus — reset, preset An-Nur/Multi, export/import, relasi akun Muzakki, Master Wilayah per preset, hapus data, dan kredensial root |
@@ -28,7 +28,7 @@ Pada verifikasi 3 Desember 2026, seluruh 28 suite otomatis dan pemeriksaan sinta
 | `node tests/directory-filters.test.cjs` | Lulus — filter domisili/RW/RT per Lembaga pada Muzakki dan Mustahik, filter asnaf/verifikasi, pencarian, reset, paginasi bersama, serta isolasi tenant |
 | `node tests/architecture-cleanup.test.cjs` | Lulus — tidak ada helper mati yang diuji, renderer V5 tetap terhubung, script/aset shell dan fallback QR tersedia, sinkronisasi menerima schema V5, menolak V4, dan memperbarui referensi data renderer |
 | `node tests/tenant-territories.test.cjs` | Lulus — master wilayah per Lembaga, filter RT mengikuti RW, Non-daerah tanpa RW/RT, dan validasi relasi |
-| `node tests/muzakki-registration.test.cjs` | Lulus — registrasi akun global tanpa form tanggungan; input person konter mode bernama/jumlah privat; sinkronisasi jumlah ke transaksi Fitrah |
+| `node tests/muzakki-registration.test.cjs` | Lulus — registrasi akun global; input tanggungan; pembatasan Mustahik terverifikasi ke Fidyah/Kafarat/Infak; penolakan Zakat Fitrah/Maal/Profesi; klasifikasi Mufdi/Munfiq dan transaksi Fidyah |
 | `node tests/public-intake.test.cjs` | Lulus — mode bernama/jumlah privat pada identitas publik, penyimpanan ke person, OTP demo, dan sinkronisasi total jiwa lintas rincian Fitrah |
 | `node tests/transaction-calculator.test.cjs` | Lulus — jumlah jiwa target lintas Fitrah uang/beras serta penolakan jumlah rincian media yang melebihi tanggungan |
 | `node tests/muzakki-dashboard.test.cjs` | Lulus — dashboard personal Muzakki, status verifikasi dan histori lintas lembaga/periode |
@@ -145,7 +145,7 @@ Lihat `docs/TRANSAKSI_TERPADU_MULTI_JENIS.md` untuk rincian alur transaksi bersa
 
 ## Pembaruan dashboard analitik — 13 November 2026
 
-- Ringkasan dashboard mengembalikan penerimaan uang/beras tercatat, Muzakki terdaftar, jiwa dibayarkan (Muzakki dan tanggungan), serta penyaluran uang/beras.
+- Ringkasan dashboard mengembalikan penerimaan uang/beras tercatat, Muzakki terdaftar, jiwa Zakat Fitrah (Muzakki dan tanggungan; tidak mencampur hari Fidyah/kasus Kafarat), serta penyaluran uang/beras.
 - Grafik enam kategori memiliki filter media Uang/Beras dan status Terverifikasi/Tersalurkan; tidak ada lagi filter kategori dropdown.
 - Grafik Terverifikasi menggunakan transaksi yang tertaut pada berita acara setoran dengan status `terverifikasi`. `Paid` tetap berarti pembayaran disahkan Amil dan belum otomatis terverifikasi Bendahara.
 - Grafik Tersalurkan menggunakan record distribusi yang berstatus `tersalurkan`. Kategori hanya dipakai jika rincian kategori eksplisit dan jumlah rinciannya cocok dengan total uang serta beras; data tanpa rincian atau rincian tidak lengkap ditampilkan pada `Belum dipetakan`.
@@ -245,3 +245,12 @@ Batas: tes menggunakan mock browser. Kamera QR, hasil gambar PNG, dialog Save as
 - Scan/pencarian token QR konter memvalidasi ID lembaga penerbit; token lintas lembaga ditolak.
 - Ekspor PNG memakai QR yang sama dengan kartu; opsi PDF membuka dialog cetak browser untuk disimpan sebagai PDF.
 - Tes otomatis menguji alur data, pembatasan tenant, penerbitan, notifikasi simulasi, dan OTP. Kamera perangkat, hasil cetak/PDF lintas browser, serta tampilan PNG pada perangkat nyata tetap memerlukan UAT manual.
+
+
+## Pemisahan transaksi Mustahik, Muzakki, dan Mufdi/Munfiq — 4 Desember 2026
+
+- Input konter menampilkan identitas Muzakki dan Mustahik dalam pemilih yang sama. Record Mustahik berstatus `terverifikasi` membatasi jenis transaksi ke Fidyah, Kafarat, dan Infak/Sedekah; kategori zakat disembunyikan dari dropdown dan ditolak lagi pada submit. Calon Mustahik/record ditolak tidak otomatis diperlakukan sebagai penerima terverifikasi.
+- Transaksi konter menyimpan `payerType`. Komposisi yang memuat jenis zakat masuk daftar Muzakki; komposisi tanpa zakat masuk daftar Mufdi/Munfiq. Halaman transaksi menampilkan kedua kelompok secara terpisah, termasuk empty state dan kolom Sumber Input.
+- Struk layar/thermal/PNG dan verifikasi Amil menggunakan label pihak yang sesuai; kuantitas Fidyah/Kafarat memakai hari/kasus dan transaksi tanpa unit tidak mendapat label jiwa. State machine Pending–QR–Amil, shift, setoran, rekonsiliasi, dan kalkulator bersama untuk Mandiri/Publik dipertahankan.
+- `node tests/muzakki-registration.test.cjs`, `node tests/transaction-calculator.test.cjs`, `node tests/transaction-line-adaptivity.test.cjs`, serta seluruh `node --test tests/*.test.cjs` — Lulus; total 28/28 suite.
+- Batas: validasi ini masih berada di browser prototype. Backend produksi tetap harus mengulang validasi kategori berdasarkan `tenantId`, status verifikasi Mustahik, dan komposisi rincian sebelum membuat transaksi.

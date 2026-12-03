@@ -251,11 +251,11 @@ fireClick('operator-new');
 const counterMarkup = bridge.state.modal.body;
 assert.equal(bridge.state.modal.title, 'Input transaksi konter');
 assert.ok(counterMarkup.includes('counter-muzakki-search'));
-assert.ok(counterMarkup.includes('Nama · No. HP · Email · Kode / ID Muzakki'));
+assert.ok(counterMarkup.includes('Nama · No. HP · Email · Kode / ID identitas'));
 assert.ok(counterMarkup.includes('counter-muzakki-qr-token'));
 assert.ok(counterMarkup.includes('muzakki-camera-start'));
 assert.ok(counterMarkup.includes('Input data baru'));
-assert.ok(counterMarkup.includes('Muzakki terdaftar (opsional)'));
+assert.ok(counterMarkup.includes('Identitas terdaftar (opsional)'));
 fireInput('counter-muzakki-search', '+62 812-0000-0101');
 assert.ok(elements['counter-muzakki-search-results'].innerHTML.includes('Muzakki Demo 01'), 'formatted phone searches resolve to the same registered person');
 fireInput('counter-muzakki-search', 'muzakki02@demo.invalid');
@@ -305,6 +305,43 @@ assert.deepEqual(JSON.parse(JSON.stringify(namedFamilyPerson.familyDependents)),
 const namedFamilyTx = bridge.db.transactions.find((tx) => tx.personId === namedFamilyPerson.id && tx.source === 'counter');
 assert.equal(namedFamilyTx.jiwa, 2, 'named dependents become the total Fitrah transaction jiwa');
 assert.equal(namedFamilyTx.lines.filter((line) => line.category === 'Zakat Fitrah').reduce((total, line) => total + line.quantity, 0), 2);
+
+// Verified Mustahik identities are treated as recipients, not zakat payers.
+const counterPolicy = window.__SIZISNUR_COUNTER_TRANSACTION_POLICY;
+assert.deepEqual(JSON.parse(JSON.stringify(counterPolicy.allowedCategories('PS-04'))), ['Fidyah', 'Kafarat', 'Infak/Sedekah']);
+assert.deepEqual(JSON.parse(JSON.stringify(counterPolicy.allowedCategories('PS-01'))), ['Zakat Fitrah', 'Zakat Maal', 'Zakat Profesi', 'Fidyah', 'Kafarat', 'Infak/Sedekah']);
+assert.throws(() => counterPolicy.validateCategories('PS-04', { 'lines[0][category]': 'Zakat Fitrah' }), /terdaftar sebagai Mustahik/);
+assert.throws(() => counterPolicy.validateCategories('PS-04', { 'lines[0][category]': 'Zakat Maal' }), /Zakat Fitrah, Zakat Maal, dan Zakat Profesi tidak diperbolehkan/);
+assert.throws(() => counterPolicy.validateCategories('PS-04', { 'lines[0][category]': 'Zakat Profesi' }), /Zakat Fitrah, Zakat Maal, dan Zakat Profesi tidak diperbolehkan/);
+assert.equal(counterPolicy.validateCategories('PS-04', { 'lines[0][category]': 'Fidyah' }), true);
+assert.equal(counterPolicy.payerType({ lines: [{ category: 'Fidyah' }] }), 'mufdi_munfiq');
+assert.equal(counterPolicy.payerType({ lines: [{ category: 'Zakat Fitrah' }, { category: 'Infak/Sedekah' }] }), 'muzakki');
+assert.equal(counterPolicy.quantitySummary({ lines: [{ quantity: 2, unitLabel: 'hari' }, { quantity: 3, unitLabel: 'kasus' }] }), '2 hari · 3 kasus');
+assert.equal(counterPolicy.quantitySummary({ lines: [{ category: 'Infak/Sedekah', quantity: null, unitLabel: '' }], jiwa: 1 }), '—', 'donations do not display a misleading people count');
+assert.equal(counterPolicy.fitrahQuantity({ lines: [{ category: 'Fidyah', quantity: 4, unitLabel: 'hari' }], jiwa: 4 }), 0, 'Fidyah days are excluded from Zakat Fitrah headcount');
+assert.equal(counterPolicy.fitrahQuantity({ lines: [{ category: 'Zakat Fitrah', quantity: 2, unitLabel: 'jiwa' }, { category: 'Kafarat', quantity: 3, unitLabel: 'kasus' }], jiwa: 5 }), 2, 'only Fitrah line quantities contribute to the headcount');
+assert.equal(counterPolicy.fitrahQuantity({ jiwa: 4 }), 4, 'legacy line-less records preserve their historic Fitrah headcount');
+
+const transactionsBeforeMustahik = bridge.db.transactions.length;
+submitForm('operator-transaction', {
+  personId: 'PS-04', name: 'Fatimah (Demo Mustahik)', phone: '080000000104', email: '', address: 'VPA RT 04, Batam', domicileStatus: 'non_daerah',
+  'lines[0][category]': 'Zakat Fitrah', 'lines[0][type]': 'uang', 'lines[0][jiwa]': '1', 'lines[0][value]': '45000',
+});
+assert.equal(bridge.db.transactions.length, transactionsBeforeMustahik, 'a Mustahik Zakat transaction is rejected before a record is created');
+submitForm('operator-transaction', {
+  personId: 'PS-04', name: 'Fatimah (Demo Mustahik)', phone: '080000000104', email: '', address: 'VPA RT 04, Batam', domicileStatus: 'non_daerah',
+  'lines[0][category]': 'Fidyah', 'lines[0][type]': 'uang', 'lines[0][jiwa]': '2', 'lines[0][value]': '130000',
+  note: 'Uji pembayaran Mustahik',
+});
+const mustahikPaymentTx = bridge.db.transactions.find((tx) => tx.personId === 'PS-04' && tx.source === 'counter');
+assert.ok(mustahikPaymentTx, 'a permitted Fidyah transaction is recorded for a verified Mustahik');
+assert.equal(mustahikPaymentTx.payerType, 'mufdi_munfiq');
+assert.deepEqual(JSON.parse(JSON.stringify(mustahikPaymentTx.lines.map((line) => line.category))), ['Fidyah']);
+assert.equal(mustahikPaymentTx.muzakkiCardId, null, 'a non-zakat Mustahik payment does not issue or attach a Muzakki card');
+assert.match(bridge.state.modal.body, /Mufdi\/Munfiq/);
+const splitTransactionMarkup = bridge.transactionsPage();
+assert.match(splitTransactionMarkup, /Daftar transaksi Muzakki/);
+assert.match(splitTransactionMarkup, /Daftar transaksi Mufdi\/Munfiq/);
 
 // Institution Admin can still issue a QR card for an existing membership migrated without a card row.
 bridge.login('US-ADM', false);

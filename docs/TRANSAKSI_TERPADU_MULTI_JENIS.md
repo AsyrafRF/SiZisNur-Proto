@@ -28,6 +28,21 @@ Ketiga rincian tersebut tersimpan di bawah satu nomor transaksi, satu status, sa
 
 Kategori yang didukung: Zakat Fitrah, Zakat Maal, Zakat Profesi, Fidyah, Kafarat, dan Infak/Sedekah. **Batas aturan prototype saat ini:** pilihan beras hanya tersedia untuk Zakat Fitrah; kategori lain menggunakan uang. Jika ada aturan lembaga yang kelak mengizinkan bentuk natura untuk kategori lain, perubahan itu harus dimodelkan dan disetujui tersendiri, bukan diasumsikan oleh kalkulator.
 
+## Identitas konter, kategori Mustahik, dan pemisahan daftar
+
+Pemilih identitas pada Input Transaksi Konter berlabel **Identitas terdaftar (opsional)** dan memuat person Muzakki serta Mustahik pada Lembaga aktif. Status Mustahik untuk aturan transaksi ini hanya berlaku pada record yang sudah berstatus **terverifikasi**; calon yang belum diverifikasi atau record yang ditolak tidak diperlakukan sebagai penerima zakat.
+
+Jika person terverifikasi sebagai Mustahik dipilih, form konter hanya menyediakan **Fidyah, Kafarat, dan Infak/Sedekah**. Ketiga kategori Zakat Fitrah, Zakat Maal, dan Zakat Profesi tidak disediakan pada dropdown, dan validasi saat submit juga menolak payload yang mencoba mengirim kategori zakat. Field tanggungan keluarga dan sinkronisasi jumlah jiwa Fitrah dinonaktifkan pada mode ini. Saat beralih kembali ke person non-Mustahik atau input identitas baru, keenam kategori dipulihkan pada setiap baris.
+
+Pembatasan tersebut berlaku hanya pada form konter. Layanan Mandiri dan Formulir Publik tetap memakai kalkulator bersama tanpa perubahan aturan. Kalkulator, formula tarif, batas 12 baris, aturan media beras, konfirmasi kelebihan, serta state machine Pending–QR–verifikasi Amil dipertahankan.
+
+Daftar transaksi memisahkan dua kelompok berdasarkan komposisi rincian:
+
+- **Muzakki:** transaksi memuat sedikitnya satu jenis zakat (Fitrah, Maal, atau Profesi). Transaksi gabungan zakat dan Fidyah/Kafarat/Infak tetap masuk kelompok ini.
+- **Mufdi/Munfiq:** transaksi tidak memuat zakat dan hanya berisi Fidyah, Kafarat, dan/atau Infak/Sedekah.
+
+Transaksi konter baru menyimpan metadata `payerType`. Untuk data lama atau transaksi dari kanal lain yang belum memiliki metadata tersebut, daftar menurunkan kelompok dari `lines`; jika rincian historis tidak tersedia, record Mustahik terverifikasi yang terhubung menjadi fallback. Data historis tidak dimutasi hanya demi klasifikasi tampilan.
+
 ## Kalkulasi adaptif
 
 Setiap baris menampilkan bidang yang sesuai kategorinya:
@@ -58,7 +73,7 @@ Semua nominal uang memakai format Rupiah Indonesia dengan titik setiap tiga digi
 
 ## Domisili Daerah, RW, dan RT
 
-Pada form Operator/Amil dan formulir publik, identitas dilengkapi pilihan status domisili. Bila memilih warga daerah, pengguna harus memilih RW dan RT dari Master Wilayah yang dikelola Admin untuk Lembaga aktif. Daftar RT berubah mengikuti RW yang dipilih; RT dari RW lain tidak dapat disimpan. Bila memilih Non-daerah, panel RW/RT disembunyikan dan bidang tersebut tidak diwajibkan. Identitas yang dipilih dari daftar Muzakki terdaftar mengisi kembali domisili tersimpan agar dapat diperiksa atau diperbarui.
+Pada form Operator/Amil dan formulir publik, identitas dilengkapi pilihan status domisili. Bila memilih warga daerah, pengguna harus memilih RW dan RT dari Master Wilayah yang dikelola Admin untuk Lembaga aktif. Daftar RT berubah mengikuti RW yang dipilih; RT dari RW lain tidak dapat disimpan. Bila memilih Non-daerah, panel RW/RT disembunyikan dan bidang tersebut tidak diwajibkan. Identitas yang dipilih dari daftar person terdaftar mengisi kembali domisili tersimpan agar dapat diperiksa atau diperbarui.
 
 ## Konfirmasi kelebihan pembayaran
 
@@ -74,7 +89,7 @@ Fidyah dan Kafarat tidak otomatis direklasifikasi menjadi Infak/Sedekah karena p
 
 ## QR dan struk seragam
 
-Ketiga jalur menyimpan array `lines` dan menggunakan perender struk yang sama. Struk menampilkan seluruh rincian, jenis, media, kuantitas/satuan (misalnya jiwa, hari atau kasus), dasar nilai harta jika relevan, total uang dan total beras, nomor transaksi, serta satu QR. Status Pending diberi label sebagai rencana pembayaran dan bukan bukti pembayaran resmi. QR mengacu pada keseluruhan transaksi gabungan, bukan QR terpisah per baris.
+Ketiga jalur menyimpan array `lines` dan menggunakan perender struk yang sama. Struk menampilkan nama pihak sesuai kelompok transaksi (Muzakki atau Mufdi/Munfiq), seluruh rincian, jenis, media, kuantitas/satuan (misalnya jiwa, hari atau kasus), dasar nilai harta jika relevan, total uang dan total beras, nomor transaksi, serta satu QR. Status Pending diberi label sebagai rencana pembayaran dan bukan bukti pembayaran resmi. QR mengacu pada keseluruhan transaksi gabungan, bukan QR terpisah per baris.
 
 ## Istilah antarmuka
 

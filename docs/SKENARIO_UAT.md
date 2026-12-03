@@ -221,7 +221,7 @@ UAT ini perlu dijalankan bersama perwakilan Admin, Operator, Amil, Bendahara, Re
 1. Login sebagai Admin Lembaga pada dataset Multi-Lembaga. Buka Data Muzakki dan pastikan kolom pencarian mencari nama, nomor HP, email, ID person/Muzakki, serta kode kartu hanya pada tenant aktif.
 2. Buka kartu anggota yang sudah memiliki kartu. Pastikan nama, lembaga penerbit, kode, status, dan QR tampil. Unduh PNG; pastikan QR tercetak di gambar. Gunakan Cetak / Simpan PDF dan pilih Save as PDF; pastikan QR juga tampil.
 3. Pilih record legacy yang belum memiliki kartu (atau buat record uji). Terbitkan kartu dari Data Muzakki. Pastikan satu kartu saja dibuat dan modal simulasi pesan muncul; kanal WhatsApp dan email mengikuti kontak yang tersedia dan pratinjau pesan memuat kartu QR.
-4. Login sebagai Operator. Buka Input transaksi konter. Pastikan selector Muzakki terdaftar dan Input data baru tetap tersedia, sementara search tambahan dapat menemukan orang berdasarkan semua kunci yang didukung.
+4. Login sebagai Operator. Buka Input transaksi konter. Pastikan selector identitas terdaftar dan Input data baru tetap tersedia; pencarian menemukan Muzakki maupun Mustahik lembaga berdasarkan semua kunci yang didukung. Ikuti skenario P untuk menguji pembatasan kategori Mustahik dan pemisahan daftar pembayar.
 5. Tempel token QR kartu tenant aktif dan tekan Cari QR. Pastikan person yang benar dipilih. Uji kamera pada HTTPS bila `BarcodeDetector` tersedia, lalu unggah gambar QR PNG/JPG. Gambar tanpa QR dan gambar berisi beberapa QR harus ditolak. Masukkan token dari tenant lain; sistem harus menolaknya.
 6. Daftarkan person baru di konter dengan kontak sintetis. Pastikan pendaftaran menolak nomor HP atau email yang sudah dipakai person lain pada tenant sama. Gunakan kontak unik; simpan transaksi. Pastikan kartu baru dan simulasi pesan disiapkan serta QR transaksi tetap berstatus Pending.
 7. Login sebagai Amil dan ulangi pencarian serta bantuan input konter. Pastikan hak verifikasi tetap hanya di alur Scan QR/shift Amil, bukan pada Operator.
@@ -254,3 +254,24 @@ UAT ini perlu dijalankan bersama perwakilan Admin, Operator, Amil, Bendahara, Re
 14. Pastikan status Pending, QR, kalkulasi kategori selain Fitrah, verifikasi Amil, shift, setoran dan jurnal tidak berubah akibat data keluarga.
 15. Jalankan `node tests/muzakki-registration.test.cjs`, `node tests/public-intake.test.cjs`, `node tests/transaction-calculator.test.cjs`, `node tests/role-guides.test.cjs`, lalu seluruh suite `node --test tests/*.test.cjs`.
 
+
+
+## P. Pemisahan Mustahik pada input konter dan daftar transaksi — 4 Desember 2026
+
+> Jalankan pada dataset sintetis dengan satu Lembaga dan periode aktif. Status pembayaran tetap mengikuti Pending–QR–verifikasi Amil; jangan menganggap submit konter sebagai penerimaan uang.
+
+1. Login sebagai Operator atau Amil, buka **Input transaksi konter**, dan pastikan label pemilih berubah menjadi **Identitas terdaftar (opsional)**. Search serta dropdown harus menampilkan identitas Muzakki dan Mustahik pada Lembaga aktif.
+2. Pilih person Mustahik berstatus **terverifikasi**. Pastikan label identitas menyatakan Mustahik, field tanggungan keluarga disembunyikan/dinonaktifkan, dan sinkronisasi jiwa Fitrah dimatikan.
+3. Buka dropdown jenis pada baris pertama. Pastikan hanya **Fidyah**, **Kafarat**, dan **Infak/Sedekah** yang tersedia. Tambahkan baris kedua dan pastikan pembatasan yang sama diterapkan kembali.
+4. Uji validasi submit dengan payload Zakat Fitrah, Zakat Maal, dan Zakat Profesi secara terpisah. Ketiganya harus ditolak dan tidak boleh membuat record transaksi. Ulangi dengan Fidyah, Kafarat, dan Infak/Sedekah; komposisi non-zakat harus dapat dicatat.
+5. Simpan transaksi Fidyah untuk Mustahik. Pastikan `payerType` bernilai `mufdi_munfiq`, kartu Muzakki tidak diterbitkan hanya karena transaksi non-zakat, ringkasan kuantitas memakai satuan hari, dan status awal tetap `pending`.
+6. Ulangi dengan transaksi Kafarat dan Infak/Sedekah. Pastikan satuan Kafarat adalah kasus dan transaksi Infak/Sedekah tidak menampilkan jumlah jiwa yang tidak relevan.
+7. Pilih kembali person Muzakki terdaftar atau Input data baru. Pastikan dropdown memulihkan keenam kategori; kalkulator bersama dan sinkronisasi tanggungan/jiwa Fitrah berfungsi seperti sebelum pemilihan Mustahik.
+8. Buat transaksi gabungan Zakat Fitrah + Infak/Sedekah untuk person non-Mustahik. Pastikan transaksi dikelompokkan sebagai Muzakki karena memiliki rincian zakat; transaksi murni Fidyah/Kafarat/Infak/Sedekah harus masuk kelompok Mufdi/Munfiq.
+9. Buka halaman **Penerimaan dan Verifikasi Amil**. Pastikan terlihat dua bagian terpisah: **Daftar transaksi Muzakki** dan **Daftar transaksi Mufdi/Munfiq**, masing-masing dengan kolom Sumber Input dan empty state jika belum ada data.
+10. Buka struk digital, cetak thermal, dan pratinjau verifikasi untuk transaksi Mufdi/Munfiq. Pastikan nama pihak pembayar tidak disebut Muzakki, labelnya sesuai kelompok, satuan hari/kasus tidak disebut jiwa, dan panduan verifikasi tidak memuat niat Zakat Fitrah untuk transaksi non-zakat.
+11. Uji record calon Mustahik yang belum terverifikasi dan record yang ditolak. Keduanya tidak boleh otomatis mendapat pembatasan kategori penerima; status verifikasi tetap menjadi acuan.
+12. Verifikasi transaksi Pending dengan prosedur Amil yang sudah ada. Pastikan kewajiban shift, pencocokan uang/beras, akad yang relevan, status Paid, serah terima Bendahara, rekonsiliasi, jurnal, dan audit tidak berubah.
+13. Jalankan `node tests/muzakki-registration.test.cjs`, `node tests/transaction-calculator.test.cjs`, `node tests/transaction-line-adaptivity.test.cjs`, dan seluruh suite `node --test tests/*.test.cjs`.
+
+**Kriteria penerimaan:** Mustahik terverifikasi tidak dapat diproses sebagai pembayar zakat pada Input Transaksi Konter; daftar transaksi mengelompokkan berdasarkan rincian zakat atau non-zakat; dan kalkulator bersama, kanal Mandiri/Publik, status Pending, QR, shift, verifikasi, setoran, serta rekonsiliasi tetap lulus regresi.

@@ -7,7 +7,10 @@
 | **Admin SiZisNur** | Pengelola platform tingkat global yang mengelola pendaftaran, status, visibilitas, dan pengaturan sistem seluruh lembaga. |
 | **Portal Publik** | Halaman baca-saja untuk melihat ringkasan transparansi agregat dari lembaga yang mengizinkan publikasi. |
 | **Tanggungan keluarga** | Anggota keluarga yang jumlahnya menjadi acuan total jiwa Zakat Fitrah; pada identitas per Lembaga dapat dicatat sebagai nama+hubungan atau jumlah saja. |
-| **Person Muzakki / kepala keluarga** | Identitas Muzakki terdaftar pada satu Lembaga yang memuat nama, kontak, domisili, alamat dan, bila diisi, atribut tanggungan keluarga. Berbeda dari akun login Muzakki global. |
+| **Person / identitas terdaftar** | Data seseorang pada satu Lembaga yang memuat nama, kontak, domisili, dan alamat. Satu person dapat dikenali sebagai Muzakki atau mempunyai record Mustahik terverifikasi. Berbeda dari akun login Muzakki global. |
+| **Muzakki** | Pihak pada transaksi yang memuat sedikitnya satu jenis zakat (Fitrah, Maal, atau Profesi). Bila satu transaksi menggabungkan zakat dengan pembayaran lain, transaksi tetap berada pada kelompok Muzakki. |
+| **Mustahik** | Penerima zakat yang terdaftar dan telah berstatus terverifikasi pada Lembaga. Calon yang belum diverifikasi atau record yang ditolak tidak otomatis diperlakukan sebagai Mustahik pada pembatasan transaksi konter. |
+| **Mufdi/Munfiq** | Label kelompok transaksi tanpa rincian zakat, yaitu transaksi yang hanya berisi Fidyah, Kafarat, dan/atau Infak/Sedekah. Istilah ini digunakan untuk membedakan daftar pembayaran/donasi dari daftar transaksi Muzakki. |
 
 ## Catatan kompatibilitas
 
