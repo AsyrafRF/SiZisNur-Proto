@@ -1,5 +1,15 @@
 # Changelog SiZisNur Prototype
 
+## Penolakan transaksi Pending oleh Operator/Amil — 4 Desember 2026
+
+- Menambahkan tindakan **Tolak transaksi** pada daftar Penerimaan & Verifikasi untuk transaksi `pending` yang belum disahkan dan belum ditautkan ke shift/setoran. Operator hanya dapat menolak transaksi yang diinput oleh akunnya sendiri; Amil dapat menolak transaksi dari kanal lain setelah lookup QR/nomor seri.
+- Modal penolakan mewajibkan alasan dan konfirmasi eksplisit. Status berubah menjadi `ditolak`; catatan transaksi tidak dihapus, metadata penolak/waktu/alasan tersimpan, jejak audit ditambah, event sinkronisasi diantrekan, dan notifikasi lokal dibuat untuk pembayar.
+- QR transaksi yang ditolak dinonaktifkan pada struk dan Portal Publik. Struk menampilkan catatan/alasan penolakan; rekap penerimaan, metrik, grafik dan laporan mengecualikan transaksi `ditolak`. Status `ditolak` tetap tidak aktif pada pembatasan satu transaksi per identitas/periode sehingga transaksi konter pengganti dapat dibuat.
+- Membatasi penolakan agar tidak mengubah transaksi Paid, transaksi yang telah memiliki penanda pengesahan, transaksi dalam shift, atau transaksi yang terkait berita acara setoran. Transaksi yang telah diproses tetap memakai alur Koreksi Terkendali.
+- Menambahkan `tests/transaction-rejection.test.cjs` untuk peran Operator/Amil, scope actor/tenant, QR lintas sumber, alasan/konfirmasi, audit/notifikasi/sinkronisasi, guard shift/setoran/Paid/kedaluwarsa, pengeluaran dari total penerimaan, arsip struk dan pembuatan transaksi pengganti.
+- Memperbarui spesifikasi transaksi, panduan role, skenario UAT, panduan in-app dan cache service worker.
+
+
 ## Validasi identitas tenant dan penguatan Akun & Keamanan — 4 Desember 2026
 
 - Menambahkan `js/identity-validation.js` sebagai helper terpusat untuk pencocokan nama sama/mirip dalam tenant aktif, penampilan nama/kontak/alamat tersamarkan, dan validasi nama panggilan berdasarkan kombinasi nama lengkap + tenant.

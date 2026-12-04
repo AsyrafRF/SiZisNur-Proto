@@ -209,7 +209,7 @@
       else { label = 'Terverifikasi Bendahara'; detail = 'Pembayaran telah disahkan dan lulus status rekonsiliasi Bendahara pada data prototype.' }
     } else if (INVALID_STATUSES.has(tx.status)) {
       validity = 'invalid'
-      label = tx.status === 'batal' ? 'Dibatalkan' : 'Kedaluwarsa / ditolak'
+      label = tx.status === 'batal' ? 'Dibatalkan' : tx.status === 'ditolak' ? 'Ditolak petugas' : 'Kedaluwarsa'
       detail = 'Transaksi ini tidak berlaku sebagai bukti pembayaran.'
     } else if (tx.status === 'pending' && transactionExpiryReached(tx)) {
       tx.status = 'expired'

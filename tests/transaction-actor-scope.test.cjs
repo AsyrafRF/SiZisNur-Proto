@@ -115,7 +115,7 @@ assert.ok(html().includes(amilInput.serial))
 assert.ok(html().includes(operatorInputAmilApproved.serial))
 assert.ok(!html().includes(secondAmilInput.serial))
 assert.ok(!html().includes(publicPending.serial))
-assert.ok(html().includes('Transaksi yang Anda input atau sahkan'))
+assert.ok(html().includes('Transaksi yang Anda input, sahkan, atau tolak'))
 
 // A pending public transaction remains discoverable through explicit QR/serial lookup for Amil verification.
 db.shiftSessions.push({ id: 'SH-AML-OPEN', tenantId: 'TN-ANNUR', amilId: 'US-AML', openedAt: '2026-12-04T02:00:00.000Z', status: 'open' })

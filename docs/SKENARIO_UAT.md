@@ -65,13 +65,17 @@ Semua data pada prototype adalah data demo lokal. Jangan memakai identitas warga
 4. Pastikan pratinjau otomatis muncul pada form transaksi dan nominal fitrah berubah mengikuti tarif ketika media atau jumlah jiwa diubah. Uji pula Maal, Profesi, Fidyah, dan Kafarat.
 5. Ulangi pengujian kelebihan pembayaran dan dialog konfirmasi pada jalur Operator; Amil harus menggunakan alur form kalkulator yang sama.
 6. Simpan dan pastikan status transaksi `Pending` serta QR/struk tersedia.
-7. Pastikan Operator tidak memiliki tombol verifikasi, penerimaan kas atau akses shift.
-8. Masuk sebagai Amil. Buka shift.
-9. Scan QR Operator atau Muzakki mandiri melalui kamera dan unggah gambar QR. Pastikan kedua jalur menghasilkan pemeriksaan yang sama: identitas Muzakki, lembaga, nilai, rincian jenis zakat dan identitas Amil terlihat.
-10. Coba sahkan tanpa menandai penerimaan fisik atau akad. Sistem harus menolak.
-11. Konfirmasi penerimaan uang/beras dan akad, sahkan transaksi, lalu pastikan bukti setor zakat muncul.
-12. Tutup shift dan pastikan ringkasan jumlah transaksi, uang, dan beras tersimpan.
-13. Coba scan ulang QR yang telah dibayar. Sistem tidak boleh memproses ulang.
+7. Sebelum transaksi diverifikasi Amil, buka daftar transaksi Operator dan tekan **Tolak transaksi** pada transaksi yang salah input. Pastikan modal meminta alasan wajib dan konfirmasi eksplisit. Simpan penolakan.
+8. Pastikan status berubah menjadi `ditolak`, QR lama tidak berlaku, Portal Publik menunjukkan **Ditolak petugas**, struk menjadi arsip tanpa QR aktif, dan alasan penolakan tercatat. Periksa jejak audit, notifikasi lokal pembayar, serta antrean sinkronisasi.
+9. Pastikan transaksi ditolak tidak masuk total penerimaan, grafik, laporan, atau saldo transaksi aktif. Record lama tetap tersimpan dan tetap dapat ditelusuri.
+10. Buat transaksi pengganti untuk Muzakki yang sama dari konter dengan rincian yang sudah diperbaiki. Sistem harus mengizinkan transaksi baru karena transaksi sebelumnya berstatus `ditolak` dan tidak lagi dihitung sebagai transaksi aktif.
+11. Pastikan Operator tidak memiliki tombol verifikasi, penerimaan kas atau akses shift. Uji juga bahwa Operator tidak dapat menolak transaksi milik Operator lain.
+12. Uji batas penolakan: transaksi `Paid`, transaksi Pending yang sudah terkait shift, dan transaksi yang sudah tertaut ke berita acara setoran tidak boleh menampilkan/menjalankan aksi penolakan. Transaksi Pending yang sudah melewati batas dua jam tetap kedaluwarsa melalui aturan TTL, bukan diubah menjadi `ditolak`.
+13. Masuk sebagai Amil. Buka shift.
+14. Scan QR Operator atau Muzakki mandiri melalui kamera dan unggah gambar QR. Pastikan kedua jalur menghasilkan pemeriksaan yang sama: identitas Muzakki, lembaga, nilai, rincian jenis zakat dan identitas Amil terlihat.
+15. Bila ada ketidaksesuaian pada transaksi Pending dari kanal lain, cari dengan QR/nomor seri lalu gunakan **Tolak transaksi**. Pastikan Amil dapat menolak transaksi lintas sumber yang belum disahkan, alasan tersimpan, dan transaksi muncul dalam cakupan histori Amil yang menolaknya.
+16. Coba sahkan transaksi tanpa menandai penerimaan fisik atau akad. Sistem harus menolak. Untuk transaksi yang benar, konfirmasi penerimaan uang/beras dan akad, sahkan transaksi, lalu pastikan bukti setor zakat muncul.
+17. Tutup shift dan pastikan ringkasan jumlah transaksi, uang, dan beras tersimpan. Coba scan ulang QR yang telah dibayar; sistem tidak boleh memproses ulang.
 
 ## D. Serah terima dan rekonsiliasi Bendahara
 

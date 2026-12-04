@@ -22,8 +22,8 @@ Contoh tampilan pada panduan merupakan ilustrasi pengenal elemen menu, bukan tan
 
 - **Admin** — ringkasan, profil lembaga dan UPZ, akun dan peran, periode zakat, tarif dan rumus, Mustahik dan kelayakan, notifikasi, audit dan arsip, serta acuan workbook.
 - **Muzakki** — tiga halaman terpisah: Dashboard Zakat Saya untuk ringkasan dan riwayat pribadi, Layanan Mandiri untuk daftar lembaga/profil/wilayah/Data keluarga tanggungan/kalkulator, serta Rencana Bayar Zakat untuk menyiapkan pembayaran dan memperoleh QR transaksi. Registrasi akun global tidak meminta tanggungan; menu Data keluarga tanggungan tetap menjadi sumber untuk transaksi mandiri.
-- **Operator** — ringkasan, Data Muzakki Walk-in dengan input tanggungan opsional (nama+hubungan atau jumlah saja), input transaksi konter dengan sinkronisasi jiwa Fitrah, struk digital dan cetak, serta pengajuan koreksi.
-- **Amil** — ringkasan, Mulai Shift, pelacakan shift dan transaksi milik sendiri, input konter saat tidak ada Operator termasuk pendataan tanggungan opsional, pemindaian QR dan verifikasi, bukti setor zakat, ketentuan dan akad, serta notifikasi.
+- **Operator** — ringkasan, Data Muzakki Walk-in dengan input tanggungan opsional (nama+hubungan atau jumlah saja), input transaksi konter dengan sinkronisasi jiwa Fitrah, penolakan transaksi Pending milik sendiri untuk salah input sebelum verifikasi, struk digital dan cetak, serta pengajuan koreksi.
+- **Amil** — ringkasan, Mulai Shift, pelacakan shift dan transaksi milik sendiri, input konter saat tidak ada Operator termasuk pendataan tanggungan opsional, pemindaian QR, penolakan transaksi Pending yang belum disahkan bila ada ketidaksesuaian, verifikasi, bukti setor zakat, ketentuan dan akad, serta notifikasi.
 - **Bendahara** — ringkasan, serah terima dan rekonsiliasi, jurnal dan laporan keuangan, koreksi, alokasi, batch penyaluran, laporan, audit, dan acuan workbook.
 - **Relawan** — ringkasan, daftar batch penyaluran, pemindaian QR Mustahik, konfirmasi penerimaan, serta panduan kendala kamera atau jaringan.
 - **Pengurus** — ringkasan, peninjauan lembaga, pelacakan seluruh shift Amil secara baca-saja, penerimaan, rekonsiliasi, koreksi, persetujuan alokasi, jurnal, laporan, audit, dan acuan workbook dengan akses baca saja kecuali tindakan persetujuan program yang memang disediakan.
@@ -31,6 +31,12 @@ Contoh tampilan pada panduan merupakan ilustrasi pengenal elemen menu, bukan tan
 ## Pelacakan shift
 
 Amil memulai shift dari tombol **Mulai Shift** pada Penerimaan & Verifikasi; catatan tidak dibuat dari form manual atau jadwal. Transaksi secara otomatis ditautkan ke shift ketika Amil mengesahkan pembayaran menjadi `Paid`. Amil hanya dapat melihat riwayat miliknya sendiri. Admin Lembaga dan Pengurus dapat melihat semua shift pada lembaga aktif, termasuk filter, pengurutan, rincian, dan ekspor CSV/XLSX. Logout dan pergantian akun menutup shift melalui aplikasi; penutupan saat tab ditutup bergantung pada event browser dan bukan jaminan server.
+
+## Penolakan transaksi sebelum verifikasi
+
+Operator dapat menolak transaksi `Pending` yang dicatat oleh akunnya sendiri. Amil dapat menolak transaksi Pending yang terlihat pada daftar miliknya atau ditemukan melalui scan QR/nomor seri dari kanal lain. Buka **Penerimaan & Verifikasi**, tekan **Tolak transaksi**, isi alasan, lalu centang konfirmasi. QR lama langsung dinonaktifkan; record tetap disimpan sebagai arsip dan tidak dihitung sebagai penerimaan. Setelah data diperbaiki, Operator/Amil dapat membuat transaksi baru untuk Muzakki yang sama.
+
+Jangan gunakan penolakan untuk transaksi yang sudah disahkan Amil atau sudah terkait shift/setoran. Untuk transaksi yang telah diproses, gunakan **Koreksi Terkendali** agar catatan sumber dan jejak audit tetap utuh. Operator tidak dapat menolak transaksi milik Operator lain.
 
 ## Tarif dan konfigurasi perhitungan (Admin Lembaga)
 
