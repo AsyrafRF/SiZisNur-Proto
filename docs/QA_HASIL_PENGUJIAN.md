@@ -262,3 +262,13 @@ Batas: tes menggunakan mock browser. Kamera QR, hasil gambar PNG, dialog Save as
 - Struk layar/thermal/PNG dan verifikasi Amil menggunakan label pihak yang sesuai; kuantitas Fidyah/Kafarat memakai hari/kasus dan transaksi tanpa unit tidak mendapat label jiwa. State machine Pending–QR–Amil, shift, setoran, rekonsiliasi, dan kalkulator bersama untuk Mandiri/Publik dipertahankan.
 - `node tests/muzakki-registration.test.cjs`, `node tests/transaction-calculator.test.cjs`, `node tests/transaction-line-adaptivity.test.cjs`, serta seluruh `node --test tests/*.test.cjs` — Lulus; total 28/28 pengujian.
 - Batas: validasi ini masih berada di browser prototype. Backend produksi tetap harus mengulang validasi kategori berdasarkan `tenantId`, status verifikasi Mustahik, dan komposisi rincian sebelum membuat transaksi.
+
+
+## Filter Diterima pada Grafik Penerimaan — 4 Desember 2026
+
+- Menambahkan opsi **Diterima** berdampingan dengan **Terverifikasi** dan **Tersalurkan** pada Grafik Penerimaan per Kategori.
+- Grafik Diterima memakai transaksi yang telah melewati pengesahan Amil: status `paid` dan status proses lanjutannya (`disetor`, `kas_diterima`, `terverifikasi`). Nilai tetap terhitung saat transaksi bergerak ke proses Bendahara; Pending, batal, dan kedaluwarsa tidak dihitung.
+- Grafik Terverifikasi tidak berubah: hanya transaksi yang tercantum pada berita acara setoran berstatus `terverifikasi`. Grafik Tersalurkan tetap berasal dari record distribusi `tersalurkan` dan mempertahankan validasi kelengkapan rincian kategori.
+- Filter media **Uang/Beras** tetap bekerja untuk semua pilihan status. Pemilihan filter hanya mengubah agregasi grafik; tidak mengubah transaksi, setoran, shift, jurnal, ataupun status bisnis.
+- `node tests/dashboard-analytics.test.cjs` — Lulus: agregasi kategori Diterima untuk uang/beras, kelanjutan status Paid ke serah terima Bendahara, pemisahan sumber Terverifikasi/Tersalurkan, dan perlindungan regresi grafik lama.
+- Pemeriksaan `node --check` seluruh `js/*.js` dan `service-worker.js`, serta seluruh tes `tests/*.test.cjs` — Lulus pada verifikasi proyek ini.

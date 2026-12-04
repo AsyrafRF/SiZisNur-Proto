@@ -1,5 +1,13 @@
 # Changelog SiZisNur Prototype
 
+## Filter Diterima pada Grafik Penerimaan Dashboard — 4 Desember 2026
+
+- Menambahkan opsi status **Diterima** pada Grafik Penerimaan per Kategori, berdampingan dengan Terverifikasi dan Tersalurkan.
+- Diterima mengambil transaksi yang sudah disahkan Amil (`paid`) beserta status lanjutannya (`disetor`, `kas_diterima`, `terverifikasi`) agar penerimaan tetap tercatat ketika proses bergeser ke Bendahara. Pending, batal, dan kedaluwarsa tidak masuk.
+- Mempertahankan definisi Terverifikasi berdasarkan relasi transaksi ke berita acara setoran berstatus `terverifikasi`, serta Tersalurkan berdasarkan konfirmasi distribusi. Filter media Uang/Beras tetap berlaku untuk ketiga status.
+- Menambahkan regresi grafik untuk nominal kategori uang/beras, transaksi Paid yang berlanjut ke serah terima, dan pemisahan dari grafik Terverifikasi. Seluruh tes otomatis dan pemeriksaan sintaks lulus.
+- Cache service worker dinaikkan agar browser memuat modul Dashboard terbaru.
+
 ## Revisi stakeholder: tujuh kombinasi rincian unik dan validasi pembayaran — 4 Desember 2026
 
 - Mengganti batas input dari 12 menjadi maksimal tujuh kombinasi unik per pembayar/transaksi: Fitrah uang, Fitrah beras, Maal, Profesi, Fidyah, Kafarat, dan Infak/Sedekah. Fitrah uang dan beras merupakan dua kombinasi terpisah; media beras tetap hanya untuk Fitrah.

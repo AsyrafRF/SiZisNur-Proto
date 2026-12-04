@@ -190,7 +190,7 @@ Bendahara menyiapkan alokasi dari saldo yang sudah direkonsiliasi, atau dari per
 
 ### E. Pelaporan dan audit
 
-Dashboard menyediakan filter kategori dan ringkasan uang/beras. Laporan dapat difilter menurut periode dan jenis laporan serta diekspor ke CSV, XLSX, atau PDF melalui fungsi cetak browser. Paket CSV/XLSX UPZ disediakan sebagai bahan pelaporan bulanan, tetapi belum dikirim langsung ke BAZNAS. Log audit demo memakai rantai hash SHA-256 untuk membantu mendeteksi perubahan yang tidak konsisten.
+Dashboard menyediakan grafik penerimaan per kategori dengan filter media Uang/Beras dan status Diterima (disahkan Amil), Terverifikasi (rekonsiliasi Bendahara), serta Tersalurkan, disertai ringkasan uang/beras. Laporan dapat difilter menurut periode dan jenis laporan serta diekspor ke CSV, XLSX, atau PDF melalui fungsi cetak browser. Paket CSV/XLSX UPZ disediakan sebagai bahan pelaporan bulanan, tetapi belum dikirim langsung ke BAZNAS. Log audit demo memakai rantai hash SHA-256 untuk membantu mendeteksi perubahan yang tidak konsisten.
 
 ## 12. Modul tambahan
 

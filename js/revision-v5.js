@@ -3626,8 +3626,14 @@
 
   function dashboardChartRows(metrics, status, medium) {
     if (status === 'tersalurkan') return distributionCategoryChartRows(metrics.d || [], medium)
-    // The only transaction-level chart state is Terverifikasi. Pending/Paid
-    // are workflow steps, not equivalent to a reconciled receipt.
+    if (status === 'diterima') {
+      // Diterima mengikuti otorisasi Amil. Status Paid dan status lanjutan
+      // (disetor/kas_diterima/terverifikasi) tetap dihitung agar penerimaan
+      // tidak hilang dari grafik ketika proses berlanjut ke Bendahara.
+      return transactionCategoryChartRows(metrics.v || [], medium)
+    }
+    // Terverifikasi tetap lebih ketat: transaksi harus terhubung dengan
+    // berita acara setoran yang sudah lulus rekonsiliasi Bendahara.
     const verifiedDepositIds = new Set((metrics.reconciledDeposits || [])
       .flatMap((deposit) => Array.isArray(deposit.transactionIds) ? deposit.transactionIds : []))
     return transactionCategoryChartRows(metrics.t.filter((tx) => verifiedDepositIds.has(tx.id)), medium)
@@ -3637,7 +3643,7 @@
     if (activeUser()?.role === 'Muzakki') { state.page = 'my-zis'; return myZisPage() }
     const m = A.metrics()
     const txs = m.t
-    const chartStatus = ['terverifikasi', 'tersalurkan'].includes(state.filters.dashboardStatus) ? state.filters.dashboardStatus : 'terverifikasi'
+    const chartStatus = ['diterima', 'terverifikasi', 'tersalurkan'].includes(state.filters.dashboardStatus) ? state.filters.dashboardStatus : 'terverifikasi'
     const chartMedium = state.filters.dashboardMedium === 'beras' ? 'beras' : 'uang'
     const chartRows = dashboardChartRows(m, chartStatus, chartMedium)
     const max = Math.max(1, ...chartRows.map((x) => x.value))
@@ -3695,15 +3701,17 @@
     const registeredMuzakki = new Set(A.scoped('muzakki').filter((x) => x.active !== false).map((x) => x.personId || x.id)).size
     const distributionBalance = flexibleBalance()
     const verifiedMustahikCount = A.scoped('mustahiks').filter((x) => x.status === 'terverifikasi').length
-    const chartNote = chartStatus === 'terverifikasi'
-      ? 'Sumber: transaksi yang tercantum pada berita acara setoran berstatus Terverifikasi setelah rekonsiliasi Bendahara. Status Paid dari Amil saja belum cukup.'
-      : 'Sumber: konfirmasi distribusi berstatus Tersalurkan. Kategori hanya ditampilkan jika rincian kategori tersimpan lengkap; data lama tanpa rincian masuk Belum dipetakan.'
+    const chartNote = chartStatus === 'diterima'
+      ? 'Sumber: transaksi yang sudah disahkan Amil (Paid), termasuk transaksi yang telah berlanjut ke serah terima atau rekonsiliasi Bendahara. Pending, batal, dan kedaluwarsa tidak dihitung.'
+      : chartStatus === 'terverifikasi'
+        ? 'Sumber: transaksi yang tercantum pada berita acara setoran berstatus Terverifikasi setelah rekonsiliasi Bendahara. Status Paid dari Amil saja belum cukup.'
+        : 'Sumber: konfirmasi distribusi berstatus Tersalurkan. Kategori hanya ditampilkan jika rincian kategori tersimpan lengkap; data lama tanpa rincian masuk Belum dipetakan.'
     const formatChartValue = (value) => chartMedium === 'uang' ? money(value) : kilos(value)
     const summaryStats = `<div class="cards dashboard-summary-cards">
       ${A.stat('Total uang diterima tercatat', money(m.received), 'Akumulasi transaksi periode aktif')}
       ${A.stat('Total beras diterima tercatat', kilos(m.rice), 'Dicatat dalam kilogram')}
       ${A.stat('Total Muzakki terdaftar', registeredMuzakki, 'Registrasi aktif lembaga')}
-      ${A.stat('Jiwa dibayarkan', `${Number(m.jiwa || 0).toLocaleString('id-ID')} jiwa`, 'Hanya rincian Zakat Fitrah; Fidyah/Kafarat memakai satuan hari/kasus')}
+      ${A.stat('Jiwa dibayarkan', `${Number(m.jiwa || 0).toLocaleString('id-ID')} jiwa`, 'Muzakki dan seluruh tanggungan pada rincian Zakat Fitrah')}
       ${A.stat('Zakat tersalurkan', `<span class="stat-amount-pair"><span>${money(m.sent)}<small>Uang</small></span><span>${kilos(m.sentRice)}<small>Beras</small></span></span>`, 'Berdasarkan konfirmasi penyaluran Relawan')}
     </div>`
     const chart = `<section class="card dashboard-chart-card" data-chart-status="${esc(chartStatus)}" data-chart-medium="${esc(chartMedium)}">
@@ -3716,6 +3724,7 @@
           </select>
           <label class="sr-only" for="dashboard-status-filter">Status penerimaan</label>
           <select id="dashboard-status-filter" aria-label="Filter status penerimaan">
+            <option value="diterima" ${chartStatus === 'diterima' ? 'selected' : ''}>Diterima</option>
             <option value="terverifikasi" ${chartStatus === 'terverifikasi' ? 'selected' : ''}>Terverifikasi</option>
             <option value="tersalurkan" ${chartStatus === 'tersalurkan' ? 'selected' : ''}>Tersalurkan</option>
           </select>
@@ -4423,7 +4432,7 @@
       A.render()
     }
     if (field.id === 'dashboard-status-filter') {
-      state.filters.dashboardStatus = ['terverifikasi', 'tersalurkan'].includes(field.value) ? field.value : 'terverifikasi'
+      state.filters.dashboardStatus = ['diterima', 'terverifikasi', 'tersalurkan'].includes(field.value) ? field.value : 'terverifikasi'
       A.render()
     }
     if (field.id === 'report-period') { state.filters.reportPeriod = field.value; A.render() }

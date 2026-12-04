@@ -16,6 +16,7 @@ source = source.replace(
     "fixtureDb.transactions.push({id:'TR-001',tenantId:'TN-ANNUR',periodId:'PR-1447',serial:'AM-000001',personId:'PS-01',handledBy:'US-AML',jiwa:4,lines:[{category:'Zakat Fitrah',type:'uang',value:180000},{category:'Infak/Sedekah',type:'uang',value:20000}],status:'terverifikasi',createdAt:'2026-03-10T08:00:00Z'});",
     "fixtureDb.transactions.push({id:'TR-002',tenantId:'TN-ANNUR',periodId:'PR-1447',serial:'AM-000002',personId:'PS-02',handledBy:'US-AML',jiwa:3,lines:[{category:'Zakat Fitrah',type:'beras',value:7.5}],status:'terverifikasi',createdAt:'2026-03-10T08:10:00Z'});",
     "fixtureDb.transactions.push({id:'TR-003',tenantId:'TN-ANNUR',periodId:'PR-1447',serial:'AM-000003',personId:'PS-03',handledBy:'US-AML',jiwa:2,lines:[{category:'Zakat Fitrah',type:'uang',value:90000}],status:'tercatat',createdAt:'2026-03-10T09:00:00Z'});",
+    "fixtureDb.transactions.push({id:'TR-004',tenantId:'TN-ANNUR',periodId:'PR-1447',serial:'AM-000004',personId:'PS-04',handledBy:'US-AML',jiwa:2,lines:[{category:'Zakat Fitrah',type:'uang',value:45000},{category:'Zakat Fitrah',type:'beras',value:2.5},{category:'Infak/Sedekah',type:'uang',value:10000}],status:'paid',createdAt:'2026-03-10T09:10:00Z'});",
     "fixtureDb.deposits.push({id:'ST-001',tenantId:'TN-ANNUR',periodId:'PR-1447',amilId:'US-AML',transactionIds:['TR-001','TR-002'],declaredMoney:200000,actualMoney:200000,declaredRice:7.5,actualRice:7.5,status:'terverifikasi',createdAt:'2026-03-10T10:00:00Z'});",
     "fixtureDb.allocations.push({id:'AL-001',tenantId:'TN-ANNUR',periodId:'PR-1448',name:'Rencana Uji',status:'disetujui',items:[{mustahikId:'MS-01',money:100000,rice:0}]});",
     "fixtureDb.distributions.push({id:'DS-001',tenantId:'TN-ANNUR',periodId:'PR-1448',allocationId:'AL-001',mustahikId:'MS-01',money:100000,rice:0,status:'tersalurkan',deliveredAt:'2027-03-12T09:00:00Z'});",
@@ -79,14 +80,39 @@ assert.ok(html.includes('Transaksi Terbaru'), 'latest transactions panel should 
 assert.ok(!html.includes('dashboard-category-filter'), 'category dropdown should be removed');
 assert.ok(html.includes('dashboard-medium-filter') && html.includes('dashboard-status-filter'));
 assert.ok(!html.includes('<option value="tercatat">'), 'retired Tercatat option must not be available in the receipt-status filter');
-assert.ok(/<option value="terverifikasi"[^>]*selected/.test(html) && html.includes('<option value="tersalurkan"'), 'remaining receipt statuses must be preserved');
+assert.ok(/<option value="terverifikasi"[^>]*selected/.test(html) && html.includes('<option value="diterima"') && html.includes('<option value="tersalurkan"'), 'Diterima, Terverifikasi, and Tersalurkan receipt statuses must be available');
 assert.equal(bridge.db.transactions.find((x) => x.id === 'TR-003').status, 'expired', 'legacy Tercatat records migrate to Pending and expire according to the original creation time plus the 2-hour verification window');
 assert.equal(bridge.db.transactions.find((x) => x.id === 'TR-003').expiresAt, '2026-03-10T11:00:00.000Z', 'legacy migration derives the 2-hour QR expiry from the original creation time');
 assert.equal(rowValue(html, 'Zakat Fitrah'), 180000, 'default chart shows only transactions reconciled by the Treasurer');
 assert.equal(rowValue(html, 'Infak/Sedekah'), 20000);
-assert.ok(html.includes('7 jiwa'), 'expired legacy transaction is excluded from active receipt totals');
+assert.ok(html.includes('9 jiwa'), 'expired legacy transaction is excluded from active receipt totals');
 assert.ok(html.includes('Dana terverifikasi Bendahara'));
 assert.ok(html.includes('200.000'), 'verified deposit totals should be shown in distribution status');
+
+bridge.state.filters.dashboardStatus = 'diterima';
+app.navigateRef('dashboard');
+html = app.html();
+assert.ok(/<option value="diterima"[^>]*selected/.test(html), 'Diterima should be selectable as a dashboard chart status');
+assert.ok(html.includes('sudah disahkan Amil (Paid)'), 'Diterima should explain the Amil authorization stage');
+assert.equal(rowValue(html, 'Zakat Fitrah'), 225000, 'Diterima includes transactions authorized by Amil, including downstream statuses');
+assert.equal(rowValue(html, 'Infak/Sedekah'), 30000, 'Diterima aggregates all category details from Amil-authorized transactions');
+bridge.state.filters.dashboardMedium = 'beras';
+app.navigateRef('dashboard');
+html = app.html();
+assert.equal(rowValue(html, 'Zakat Fitrah'), 10, 'Diterima supports the same independent rice-medium filter');
+bridge.db.transactions.find((x) => x.id === 'TR-004').status = 'disetor';
+bridge.state.filters.dashboardMedium = 'uang';
+app.navigateRef('dashboard');
+html = app.html();
+assert.equal(rowValue(html, 'Zakat Fitrah'), 225000, 'Amil-authorized receipts remain in Diterima after moving to Treasurer handover');
+bridge.db.transactions.find((x) => x.id === 'TR-004').status = 'kas_diterima';
+app.navigateRef('dashboard');
+html = app.html();
+assert.equal(rowValue(html, 'Zakat Fitrah'), 225000, 'Diterima remains counted during physical cash reconciliation');
+bridge.db.transactions.find((x) => x.id === 'TR-004').status = 'terverifikasi';
+app.navigateRef('dashboard');
+html = app.html();
+assert.equal(rowValue(html, 'Zakat Fitrah'), 225000, 'Diterima remains counted after Treasurer reconciliation');
 
 bridge.db.transactions.find((x) => x.id === 'TR-003').status = 'paid';
 bridge.state.filters.dashboardStatus = 'terverifikasi';

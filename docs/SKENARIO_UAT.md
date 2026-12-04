@@ -277,3 +277,16 @@ UAT ini perlu dijalankan bersama perwakilan Admin, Operator, Amil, Bendahara, Re
 13. Jalankan `node tests/muzakki-registration.test.cjs`, `node tests/transaction-calculator.test.cjs`, `node tests/transaction-line-adaptivity.test.cjs`, dan seluruh suite `node --test tests/*.test.cjs`.
 
 **Kriteria penerimaan:** Mustahik terverifikasi tidak dapat diproses sebagai pembayar zakat pada Input Transaksi Konter; daftar transaksi mengelompokkan berdasarkan rincian zakat atau non-zakat; dan kalkulator bersama, kanal Mandiri/Publik, status Pending, QR, shift, verifikasi, setoran, serta rekonsiliasi tetap lulus regresi.
+
+
+## Q. Grafik penerimaan per kategori — filter Diterima — 4 Desember 2026
+
+1. Masuk sebagai salah satu role lembaga yang dapat membuka Dashboard. Pastikan panel **Grafik Penerimaan per Kategori** menampilkan filter media **Uang/Beras** dan status **Diterima**, **Terverifikasi**, serta **Tersalurkan**.
+2. Siapkan transaksi uji Pending, Paid yang disahkan Amil, dan transaksi yang telah berlanjut ke `disetor`, `kas_diterima`, serta `terverifikasi`. Pastikan Pending tidak dihitung pada status Diterima, sedangkan transaksi yang sudah disahkan Amil tetap terhitung saat statusnya berlanjut ke proses Bendahara.
+3. Pilih **Diterima**. Cocokkan jumlah per kategori dengan rincian transaksi yang telah disahkan Amil; pastikan uang dan beras dijumlahkan terpisah. Batal dan kedaluwarsa tidak dihitung.
+4. Ubah media Uang ke Beras dan kembali ke Uang. Pastikan hanya satuan yang ditampilkan yang berubah dan nominal kategori mengikuti media yang dipilih.
+5. Pilih **Terverifikasi**. Pastikan grafik hanya mengambil transaksi yang terhubung dengan berita acara setoran berstatus `terverifikasi`; Paid tanpa hubungan berita acara yang lulus rekonsiliasi tidak boleh masuk.
+6. Pilih **Tersalurkan**. Pastikan grafik memakai record distribusi berstatus `tersalurkan`; rincian kategori yang hilang/tidak lengkap/tidak cocok ditampilkan sebagai **Belum dipetakan**, bukan ditebak.
+7. Berpindah antarfilter dan pastikan perubahan hanya memengaruhi tampilan grafik. Status transaksi, shift Amil, berita acara Bendahara, jurnal, alokasi, dan distribusi tidak berubah.
+
+**Kriteria penerimaan:** Diterima merepresentasikan transaksi yang telah disahkan Amil (`paid` dan tahap lanjutannya), Terverifikasi tetap memerlukan berita acara yang lulus rekonsiliasi Bendahara, dan Tersalurkan tetap memerlukan konfirmasi distribusi. Filter Uang/Beras berlaku pada ketiganya tanpa perubahan business logic alur transaksi.
