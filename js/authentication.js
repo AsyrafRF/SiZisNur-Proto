@@ -78,7 +78,18 @@
     db.applications ||= []
     const accounts = [...(db.users || []), ...(db.platformAdmins || [])]
     let changed = false
+    const takenUsernames = new Set(accounts.map((user) => fmtName(user.username)).filter(Boolean))
     for (const user of accounts) {
+      if (!user.username) {
+        const source = String(user.email || user.id || 'pengguna').split('@')[0]
+        let base = source.toLocaleLowerCase('id-ID').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9._-]/g, '').slice(0, 22) || 'pengguna'
+        let candidate = base
+        let suffix = 1
+        while (takenUsernames.has(fmtName(candidate))) { candidate = `${base.slice(0, 18)}${suffix++}` }
+        user.username = candidate
+        takenUsernames.add(fmtName(candidate))
+        changed = true
+      }
       if (!user.passwordAuth) {
         user.passwordAuth = await hashPassword(defaultPassword(user))
         user.mustChangePassword = false
@@ -197,10 +208,14 @@
   }
   async function applyVerifiedProfile(user, data, challenges) {
     const name = String(data.name || '').trim()
+    const username = String(data.username || '').trim().toLowerCase()
     const email = fmtEmail(data.email)
     const phone = String(data.phone || '').trim()
+    const address = String(data.address || '').trim()
     const isMuzakki = user.role === 'Muzakki'
-    if (!name || (isMuzakki ? (!email && !phone) : !email)) throw new Error(isMuzakki ? 'Nama dan minimal satu kontak aktif (email atau nomor HP) wajib diisi.' : 'Nama dan email wajib diisi.')
+    if (!name || !address || !username || (isMuzakki ? (!email && !phone) : !email)) throw new Error(isMuzakki ? 'Username, nama lengkap, alamat lengkap, dan minimal satu kontak aktif wajib diisi.' : 'Username, nama lengkap, email, dan alamat lengkap wajib diisi.')
+    if (!/^[a-z0-9._-]{3,30}$/.test(username)) throw new Error('Username harus 3–30 karakter dan hanya berisi huruf, angka, titik, garis bawah, atau tanda hubung.')
+    if (allAccounts().some((item) => item.id !== user.id && fmtName(item.username) === fmtName(username))) throw new Error('Username sudah digunakan akun lain. Pilih username yang berbeda.')
     if (email && !validEmailInput(email)) throw new Error('Format email belum valid.')
     if (phone && !validPhoneInput(phone)) throw new Error('Nomor HP hanya boleh berisi angka dan tanda pemisah yang wajar (9–15 digit).')
     if (!isMuzakki && user.scope !== 'platform' && !phone) throw new Error('Nomor HP wajib diisi untuk akun panitia.')
@@ -210,19 +225,28 @@
       const phoneOwner = allAccounts().find((item) => item.id !== user.id && fmtPhone(item.phone) === fmtPhone(phone) && (user.scope === 'platform' || item.scope === 'platform' || (user.role === 'Muzakki' ? item.role === 'Muzakki' : item.tenantId === user.tenantId && item.role === user.role)))
       if (phoneOwner) throw new Error('Nomor HP sudah digunakan oleh akun lain pada cakupan yang sama.')
     }
-    const marks = Object.fromEntries(challenges.map((item) => [item.channel, item.verifiedAt || A.now()]))
     const oldEmail = fmtEmail(user.email)
     const oldPhone = fmtPhone(user.phone)
     user.name = name
+    user.username = String(data.username || user.username || '').trim().toLowerCase()
     user.email = email
     user.phone = phone
-    user.emailVerifiedAt = marks.email || (oldEmail === email ? user.emailVerifiedAt || null : null)
-    user.phoneVerifiedAt = marks.phone || (oldPhone === fmtPhone(phone) ? user.phoneVerifiedAt || null : null)
+    user.address = String(data.address || user.address || '').trim()
+    user.emailVerifiedAt = oldEmail === email ? user.emailVerifiedAt || null : null
+    user.phoneVerifiedAt = oldPhone === fmtPhone(phone) ? user.phoneVerifiedAt || null : null
     if (user.role === 'Muzakki') {
       const account = db.accounts.find((item) => item.userId === user.id)
-      if (account) Object.assign(account, { displayName: name, email, phone })
-      const memberIds = new Set(db.muzakkiMemberships.filter((item) => item.userId === user.id).map((item) => item.personId))
-      db.persons.filter((item) => memberIds.has(item.id)).forEach((person) => Object.assign(person, { name, email, phone }))
+      if (account) Object.assign(account, { displayName: name, username: user.username, email, phone, address: user.address })
+      const memberships = db.muzakkiMemberships.filter((item) => item.userId === user.id)
+      memberships.forEach((membership) => {
+        const person = db.persons.find((item) => item.id === membership.personId && item.tenantId === membership.tenantId)
+        if (person) Object.assign(person, { name, email, phone, address: user.address, callName: data.callNameByPerson?.[person.id] || person.callName || '' })
+      })
+    } else if (user.scope !== 'platform' && user.tenantId) {
+      if (data.personId) user.personId = data.personId
+      if (data.callName !== undefined) user.callName = data.callName
+      const person = user.personId && db.persons.find((item) => item.id === user.personId && item.tenantId === user.tenantId)
+      if (person) Object.assign(person, { name, email, phone, address: user.address, callName: user.callName || person.callName || '' })
     }
     auditSecurity('ACCOUNT_PROFILE_UPDATED', `Profil dan kontak akun ${user.id} diperbarui; kanal kontak yang berubah telah diverifikasi.`, user)
     A.persist()
@@ -233,7 +257,7 @@
     const title = flow?.purpose === 'login' ? 'Verifikasi kontak sebelum masuk' :
       flow?.purpose === 'password-reset' ? 'Verifikasi pemulihan password' :
       flow?.purpose === 'password-change' ? 'Konfirmasi perubahan password' :
-      flow?.purpose === 'profile-update' ? 'Verifikasi perubahan kontak' :
+      flow?.purpose === 'profile-update' ? 'Verifikasi perubahan profil dan kontak' :
       flow?.purpose === 'account-verify' ? 'Verifikasi kontak akun' : 'Verifikasi kontak'
     const pending = challenges.filter((item) => item.status !== 'verified')
     const fields = pending.map((item) => `<div class="field"><label for="auth-otp-${esc(item.channel)}">Kode OTP ${item.channel === 'email' ? 'Email' : 'Nomor HP'} · ${esc(maskContact(item.destination, item.channel))}</label><input id="auth-otp-${esc(item.channel)}" name="otp_${esc(item.channel)}" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></div>`).join('')
@@ -260,10 +284,17 @@
     const account = db.accounts.find((item) => item.userId === user.id)
     const emailVerified = Boolean(user.emailVerifiedAt)
     const phoneVerified = Boolean(user.phoneVerifiedAt)
-    return `<section class="card"><div class="card-top"><div><h2>Profil dan kontak akun</h2><p class="caption">Perubahan email atau nomor HP baru berlaku setelah OTP pada kontak yang berubah berhasil diverifikasi.</p></div><span class="tag info">${esc(user.role || 'Admin SiZisNur')}</span></div>
-      <form data-auth-form="account-profile" ${user.role === 'Muzakki' ? 'data-require-contact="email-or-phone"' : ''}><div class="grid-form">${A.fld('Nama lengkap / nama tampilan *','name',user.name || account?.displayName || '','text','required autocomplete="name"')}${A.fld('Email akun'+(user.role === 'Muzakki' ? ' (opsional)' : ' *'),'email',user.email || account?.email || '','email',user.role === 'Muzakki' ? 'autocomplete="email"' : 'required autocomplete="email"')}${A.fld('Nomor HP'+(user.scope === 'platform' || user.role === 'Muzakki' ? ' (opsional)' : ' *'),'phone',user.phone || account?.phone || '','tel',user.scope === 'platform' || user.role === 'Muzakki' ? 'autocomplete="tel"' : 'required autocomplete="tel"')}</div><div class="alert light">${user.role === 'Muzakki' ? 'Minimal salah satu kontak aktif (email atau nomor HP) wajib tersedia. Kontak baru wajib diverifikasi dengan OTP.' : 'Email dan nomor HP wajib diisi untuk akun panitia. Perubahan kontak diverifikasi dengan OTP.'}</div><div class="form-actions"><button class="btn primary" type="submit">Simpan profil dan verifikasi kontak</button></div></form>
+    const socialProviders = ['Google', 'Facebook', 'Microsoft']
+    const linkedProviders = user.socialAccounts || []
+    const socialMarkup = socialProviders.map((provider) => {
+      const linked = linkedProviders.find((item) => item.provider === provider)
+      return `<div class="mini-item"><span><b>${provider}</b><small>${linked ? `Tertaut · ${esc(new Date(linked.linkedAt || Date.now()).toLocaleDateString('id-ID'))}` : 'Belum ditautkan'}</small></span><button type="button" class="btn sm" data-auth-link-provider="${provider}" ${linked ? 'disabled' : ''}>${linked ? 'Tertaut' : 'Hubungkan'}</button></div>`
+    }).join('')
+    return `<section class="card"><div class="card-top"><div><h2>Profil dan kontak akun</h2><p class="caption">Setiap perubahan username, nama lengkap, kontak, atau alamat wajib dikonfirmasi melalui OTP pada kontak akun yang sudah terdaftar.</p></div><span class="tag info">${esc(user.role || 'Admin SiZisNur')}</span></div>
+      <form data-auth-form="account-profile" ${user.role === 'Muzakki' ? 'data-require-contact="email-or-phone"' : ''}><div class="grid-form">${A.fld('Username *','username',user.username || '','text','required minlength="3" maxlength="30" pattern="[A-Za-z0-9._-]{3,30}" autocomplete="username"')}${A.fld('Nama lengkap *','name',user.name || account?.displayName || '','text','required autocomplete="name"')}${A.fld('Email akun'+(user.role === 'Muzakki' ? ' (opsional)' : ' *'),'email',user.email || account?.email || '','email',user.role === 'Muzakki' ? 'autocomplete="email"' : 'required autocomplete="email"')}${A.fld('Nomor HP'+(user.scope === 'platform' || user.role === 'Muzakki' ? ' (opsional)' : ' *'),'phone',user.phone || account?.phone || '','tel',user.scope === 'platform' || user.role === 'Muzakki' ? 'autocomplete="tel"' : 'required autocomplete="tel"')}${A.textarea('Alamat lengkap *','address',user.address || account?.address || '')}</div><div class="alert light">Username hanya boleh berisi huruf, angka, titik, garis bawah, atau tanda hubung (3–30 karakter) dan harus unik secara global. Minimal salah satu kontak aktif (email atau nomor HP) wajib tersedia bagi Muzakki. Email dan nomor HP wajib diisi bagi Panitia.</div><div class="form-actions"><button class="btn primary" type="submit">Simpan profil · verifikasi OTP</button></div></form>
       <h3>Status verifikasi kontak</h3><div class="mini-list"><div class="mini-item"><span>Email · ${esc(maskContact(user.email, 'email'))}</span><b>${emailVerified ? '<span class="tag ok">Terverifikasi</span>' : '<span class="tag warn">Belum diverifikasi</span>'}</b></div><div class="mini-item"><span>Nomor HP · ${esc(maskContact(user.phone, 'phone'))}</span><b>${user.phone ? (phoneVerified ? '<span class="tag ok">Terverifikasi</span>' : '<span class="tag warn">Belum diverifikasi</span>') : '<span class="tag muted">Belum diisi</span>'}</b></div></div>
       ${((user.email && !emailVerified) || (user.phone && !phoneVerified)) ? '<div class="form-actions"><button type="button" class="btn" data-auth-action="verify-account-contacts">Verifikasi kontak sekarang</button></div>' : ''}</section>
+      <section class="card"><h2>Akun tertaut & login cepat</h2><p class="caption">Tautkan akun eksternal untuk simulasi MFA dan sign-in. Verifikasi OTP ke kontak SiZisNur tetap diperlukan pada prototype ini.</p><div class="mini-list">${socialMarkup}</div><div class="alert warn">Koneksi OAuth Google, Facebook, dan Microsoft belum tersedia pada prototype browser. Status tautan di bawah hanya simulasi lokal dan belum membuktikan kepemilikan akun provider.</div></section>
       <section class="card"><h2>Keamanan password</h2><p class="caption">Perubahan password memerlukan password saat ini dan verifikasi OTP pada semua kontak akun yang tersedia.</p><form data-auth-form="change-password"><div class="grid-form">${A.fld('Password saat ini *','currentPassword','','password','required autocomplete="current-password"')}${A.fld('Password baru *','password','','password','required minlength="8" autocomplete="new-password"')}${A.fld('Ulangi password baru *','passwordConfirm','','password','required minlength="8" autocomplete="new-password"')}</div><div class="form-actions"><button class="btn primary" type="submit">Ubah password</button><button class="btn ghost" type="button" data-auth-action="forgot-from-account">Lupa password?</button></div></form></section>
       <div class="alert light">SiZisNur masih berupa prototype browser. OTP demo terlihat pada layar dan data tersimpan di perangkat ini; jangan gunakan data atau password pribadi yang sebenarnya.</div>`
   }
@@ -294,8 +325,8 @@
       <div class="auth-social-grid">
         <button type="button" class="auth-social" data-auth-social="Google"><b class="social-google">G</b>Google</button>
         <button type="button" class="auth-social" data-auth-social="Facebook"><b class="social-facebook">f</b>Facebook</button>
-        <button type="button" class="auth-social" data-auth-social="Apple"><b class="social-apple">●</b>Apple</button>
-      </div><p class="caption">Login sosial ditampilkan sebagai rancangan antarmuka. Integrasi OAuth memerlukan konfigurasi provider dan backend.</p>`
+        <button type="button" class="auth-social" data-auth-social="Microsoft"><b class="social-microsoft">M</b>Microsoft</button>
+      </div><p class="caption">Login sosial tersedia sebagai simulasi alur. OAuth sebenarnya tetap memerlukan konfigurasi provider dan backend.</p>`
   }
   function loginMarkup(role) {
     const isMuzakki = role === 'muzakki'
@@ -306,7 +337,7 @@
     `<button type="button" class="btn sm ghost" data-auth-view="choose">← Ganti jenis login</button>
       <form class="auth-form" data-auth-form="login" data-role="${role}">
         ${!isMuzakki ? `<div class="field"><label for="auth-account-role">Peran Panitia</label><select id="auth-account-role" name="accountRole" required><option value="">Pilih role akun</option>${A.ROLES.filter((item) => item !== 'Muzakki').map((item) => `<option value="${esc(item)}">${esc(item)}</option>`).join('')}</select></div>` : ''}
-        <div class="field"><label for="auth-identifier">Email atau Nomor HP</label><input id="auth-identifier" name="identifier" type="text" data-contact-mode="email-or-phone" placeholder="${isMuzakki ? 'nama@email.com atau nomor HP' : 'email atau nomor HP panitia'}" autocomplete="username" required></div>
+        <div class="field"><label for="auth-identifier">Email, Nomor HP, atau Username</label><input id="auth-identifier" name="identifier" type="text" data-contact-mode="email-or-phone" placeholder="${isMuzakki ? 'email, nomor HP, atau username' : 'email, nomor HP, atau username panitia'}" autocomplete="username" required></div>
         <div class="field"><label for="auth-password">Password</label><input id="auth-password" name="password" type="password" placeholder="Masukkan password" autocomplete="current-password" required></div>
         <label class="check auth-remember"><input type="checkbox" name="remember"> Ingat saya di perangkat ini</label>
         <div class="form-actions"><button class="btn primary auth-submit" type="submit">Login sebagai ${label}</button></div>
@@ -462,9 +493,12 @@
     return credentialPromise.then((credential) => {
       const userId = A.id('US')
       const accountId = A.id('ACC')
-      const user = { id: userId, tenantId: null, name, role: 'Muzakki', email, phone, emailVerifiedAt: verified.email || null, phoneVerifiedAt: verified.phone || null, active: true, personId: null, accountId, passwordAuth: credential, mustChangePassword: false, createdAt: A.now() }
+      const usernameBase = String(email || phone || userId).split('@')[0].toLowerCase().replace(/[^a-z0-9._-]/g, '').slice(0, 22) || `muzakki${userId.slice(-4).toLowerCase()}`
+      let defaultUsername = usernameBase, usernameSuffix = 1
+      while (allAccounts().some((item) => fmtName(item.username) === fmtName(defaultUsername))) defaultUsername = `${usernameBase.slice(0, 26)}${usernameSuffix++}`
+      const user = { id: userId, tenantId: null, name, username: defaultUsername, address, role: 'Muzakki', email, phone, emailVerifiedAt: verified.email || null, phoneVerifiedAt: verified.phone || null, active: true, personId: null, accountId, passwordAuth: credential, mustChangePassword: false, createdAt: A.now() }
       db.users.push(user)
-      db.accounts.push({ id: accountId, userId, displayName: name, phone, email, address, consentAt: null, createdAt: A.now() })
+      db.accounts.push({ id: accountId, userId, displayName: name, username: defaultUsername, phone, email, address, consentAt: null, createdAt: A.now() })
       A.aud('MUZAKKI_REGISTER', `Akun Muzakki mandiri ${userId} dibuat setelah verifikasi kontak yang didaftarkan`)
       A.persist()
       state.authFlow = null
@@ -534,15 +568,33 @@
       finalizeInstitutionApplication(flow.data, challenges)
       return
     }
-    if (flow.purpose === 'login') {
+    if (flow.purpose === 'login' || flow.purpose === 'social-login') {
       if (!user || user.active === false) throw new Error('Akun tidak lagi aktif. Silakan hubungi Admin.')
-      if (verifiedAt.email) user.emailVerifiedAt = verifiedAt.email
-      if (verifiedAt.phone) user.phoneVerifiedAt = verifiedAt.phone
-      auditSecurity('LOGIN_CONTACT_VERIFIED', `Kontak akun ${user.id} diverifikasi sebelum login.`, user)
+      if (flow.purpose === 'login') {
+        if (verifiedAt.email) user.emailVerifiedAt = verifiedAt.email
+        if (verifiedAt.phone) user.phoneVerifiedAt = verifiedAt.phone
+        auditSecurity('LOGIN_CONTACT_VERIFIED', `Kontak akun ${user.id} diverifikasi sebelum login.`, user)
+      } else {
+        const provider = String(flow.data.provider || 'provider sosial')
+        auditSecurity('SOCIAL_LOGIN_MFA', `Login simulasi ${provider} dilanjutkan setelah OTP kontak akun diverifikasi.`, user)
+      }
       A.persist()
       const remember = Boolean(flow.data.remember)
-      const role = flow.role
+      const role = flow.role || (user.role === 'Muzakki' ? 'muzakki' : 'panitia')
       finishLogin(user, remember, role)
+      return
+    }
+    if (flow.purpose === 'social-link') {
+      if (!user || A.user()?.id !== user.id) throw new Error('Sesi akun berubah. Ulangi proses menautkan akun.')
+      const provider = String(flow.data.provider || '')
+      if (!['Google', 'Facebook', 'Microsoft'].includes(provider)) throw new Error('Provider tidak dikenal.')
+      user.socialAccounts ||= []
+      if (!user.socialAccounts.some((item) => item.provider === provider)) user.socialAccounts.push({ provider, providerUserId: `prototype:${provider.toLowerCase()}:${user.id}`, linkedAt: A.now(), verifiedAt: A.now(), mode: 'local-simulation' })
+      auditSecurity('SOCIAL_ACCOUNT_LINKED', `Akun ${provider} ditautkan melalui simulasi OTP ke akun ${user.id}.`, user)
+      A.persist()
+      state.authFlow = null
+      A.render()
+      A.toast(`Akun ${provider} ditandai tertaut pada simulasi prototype.`, 'success')
       return
     }
     if (flow.purpose === 'password-reset') {
@@ -597,7 +649,8 @@
   async function authenticate(identifier, password, role, accountRole = '') {
     await initializeCredentials()
     const loginValue = String(identifier || '').trim()
-    if (loginValue.includes('@') ? !validEmailInput(loginValue) : !validPhoneInput(loginValue)) throw new Error('Masukkan email dengan format yang benar atau nomor HP yang hanya berisi angka (9–15 digit).')
+    const validIdentifier = loginValue.includes('@') ? validEmailInput(loginValue) : validPhoneInput(loginValue) || /^[A-Za-z0-9._-]{3,30}$/.test(loginValue)
+    if (!validIdentifier) throw new Error('Masukkan email, nomor HP (9–15 digit), atau username yang valid.')
     let candidates = findAccounts(loginValue).filter((account) => account.active !== false)
     if (role === 'muzakki') {
       candidates = candidates.filter((account) => account.role === 'Muzakki')
@@ -682,25 +735,45 @@
     const user = A.user()
     if (!user) throw new Error('Sesi akun tidak ditemukan.')
     const name = String(data.name || '').trim()
+    const username = String(data.username || '').trim().toLowerCase()
     const email = fmtEmail(data.email)
     const phone = String(data.phone || '').trim()
+    const address = String(data.address || '').trim()
     const isMuzakki = user.role === 'Muzakki'
-    if (!name || (isMuzakki ? (!email && !phone) : !email)) throw new Error(isMuzakki ? 'Nama dan minimal satu kontak aktif (email atau nomor HP) wajib diisi.' : 'Nama dan email akun wajib diisi.')
+    if (!name || !address || !username || (isMuzakki ? (!email && !phone) : !email)) throw new Error(isMuzakki ? 'Username, nama, alamat, dan minimal satu kontak aktif (email atau nomor HP) wajib diisi.' : 'Username, nama, email, dan alamat lengkap wajib diisi.')
+    if (!/^[a-z0-9._-]{3,30}$/.test(username)) throw new Error('Username harus 3–30 karakter dan hanya berisi huruf, angka, titik, garis bawah, atau tanda hubung.')
+    if (allAccounts().some((item) => item.id !== user.id && fmtName(item.username) === fmtName(username))) throw new Error('Username sudah digunakan akun lain. Pilih username yang berbeda.')
     if (email && !validEmailInput(email)) throw new Error('Format email belum valid.')
     if (phone && !validPhoneInput(phone)) throw new Error('Nomor HP hanya boleh berisi angka dan tanda pemisah yang wajar (9–15 digit).')
     if (!isMuzakki && user.scope !== 'platform' && !phone) throw new Error('Nomor HP wajib diisi untuk akun panitia.')
-    const channels = contactChannels(user, true, { email, phone })
-    if (fmtEmail(user.email) !== email) channels.push({ channel: 'email', destination: email })
-    if (fmtPhone(user.phone) !== fmtPhone(phone) && phone) channels.push({ channel: 'phone', destination: phone })
-    const unique = [...new Map(channels.map((item) => [item.channel, item])).values()]
-    if (!unique.length) {
-      await applyVerifiedProfile(user, { name, email, phone }, [])
-      A.render()
-      A.toast('Profil akun berhasil diperbarui.', 'success')
-      return
+    const channels = contactChannels(user, false)
+    if (!channels.length) throw new Error('Akun belum memiliki kontak terdaftar untuk autentikasi. Hubungi Admin atau dukungan SiZisNur sebelum mengubah profil.')
+    const identity = window.__SIZISNUR_IDENTITY
+    const callNameByPerson = {}
+    let profileCallName = user.callName || ''
+    let profilePersonId = user.personId || null
+    if (name !== String(user.name || '').trim() && identity) {
+      if (user.role === 'Muzakki') {
+        const memberships = (db.muzakkiMemberships || []).filter((item) => item.userId === user.id)
+        for (const membership of memberships) {
+          const person = db.persons.find((item) => item.id === membership.personId && item.tenantId === membership.tenantId)
+          if (!person) continue
+          const decision = await identity.resolve(membership.tenantId, name, { excludePersonId: person.id, excludeUserId: user.id })
+          if (decision.cancelled) return
+          if (decision.same && decision.person?.id !== person.id) throw new Error('Ditemukan record identitas lain yang Anda tandai sebagai orang yang sama. Penggabungan otomatis dinonaktifkan agar riwayat transaksi dan kartu tidak berpindah tanpa pemeriksaan Admin lembaga.')
+          if (!decision.same && decision.callName) callNameByPerson[person.id] = decision.callName
+        }
+      } else if (user.tenantId && user.scope !== 'platform') {
+        const decision = await identity.resolve(user.tenantId, name, { excludePersonId: user.personId, excludeUserId: user.id })
+        if (decision.cancelled) return
+        if (decision.same && decision.person) {
+          if (user.personId && decision.person.id !== user.personId) throw new Error('Nama tersebut cocok dengan record identitas lain. Penggabungan otomatis dinonaktifkan agar riwayat operasional tidak berpindah tanpa pemeriksaan Admin lembaga.')
+          profilePersonId = decision.person.id
+        } else if (decision.callName) profileCallName = decision.callName
+      }
     }
-    startOtpFlow({ purpose: 'profile-update', user, channels: unique, data: { name, email, phone }, origin: 'account' })
-    A.toast('Verifikasi OTP diperlukan pada setiap kontak yang belum terverifikasi atau baru diubah.', 'success')
+    startOtpFlow({ purpose: 'profile-update', user, channels, data: { name, username, email, phone, address, callNameByPerson, callName: profileCallName, personId: profilePersonId }, origin: 'account' })
+    A.toast('Verifikasi OTP dikirim sebagai simulasi ke kontak akun yang sudah terdaftar sebelum perubahan profil disimpan.', 'success')
   }
   async function changeAccountPassword(data) {
     const user = A.user()
@@ -735,7 +808,7 @@
     let user = id ? db.users.find((item) => item.id === id && item.tenantId === tenantId) : null
     if (id && (!user || user.role === 'Muzakki')) throw new Error('Akun Panitia tidak ditemukan.')
     const name = String(data.name || '').trim()
-    const callName = String(data.callName || '').trim()
+    let callName = String(data.callName || '').trim()
     const email = fmtEmail(data.email)
     const phone = String(data.phone || '').trim()
     const phoneKey = fmtPhone(phone)
@@ -751,11 +824,21 @@
       const matched = fmtEmail(duplicate.email) === email ? 'email' : 'nomor HP'
       throw new Error(`Akun ${role} dengan ${matched} tersebut sudah terdaftar pada Lembaga ini. Satu kontak tidak boleh digandakan dalam role yang sama.`)
     }
-    const sameName = db.users.filter((item) => item.id !== id && item.tenantId === tenantId && item.role !== 'Muzakki' && fmtName(item.name) === fmtName(name))
-    const sameNameDifferentPerson = sameName.some((item) => fmtEmail(item.email) !== email || fmtPhone(item.phone) !== phoneKey)
-    if (sameNameDifferentPerson && (!callName || fmtName(callName) === fmtName(name))) throw new Error('Nama lengkap ini sudah dipakai pengguna lain. Isi Nama panggilan / penanda yang berbeda dari nama lengkap agar keduanya dapat dibedakan.')
-    if (sameNameDifferentPerson && sameName.some((item) => fmtName(item.callName) && fmtName(item.callName) === fmtName(callName))) {
-      throw new Error('Nama panggilan / penanda sudah digunakan oleh pengguna dengan nama lengkap yang sama.')
+    let personId = user?.personId || null
+    const identity = window.__SIZISNUR_IDENTITY
+    if (identity) {
+      const decision = await identity.resolve(tenantId, name, { excludeUserId: user?.id, excludePersonId: personId })
+      if (decision.cancelled) return
+      if (decision.same) { personId = decision.person?.id || personId; if (!callName) { /* use the established identity's display marker */ } }
+      else if (decision.callName) {
+        identity.validateCallName(tenantId, name, decision.callName, { excludeUserId: user?.id, excludePersonId: personId })
+        callName = decision.callName
+      }
+    } else {
+      const sameName = db.users.filter((item) => item.id !== id && item.tenantId === tenantId && item.role !== 'Muzakki' && fmtName(item.name) === fmtName(name))
+      const sameNameDifferentPerson = sameName.some((item) => fmtEmail(item.email) !== email || fmtPhone(item.phone) !== phoneKey)
+      if (sameNameDifferentPerson && (!callName || fmtName(callName) === fmtName(name))) throw new Error('Nama lengkap ini sudah dipakai pengguna lain. Isi Nama panggilan / penanda yang berbeda.')
+      if (sameNameDifferentPerson && sameName.some((item) => fmtName(item.callName) === fmtName(callName))) throw new Error('Nama panggilan sudah digunakan oleh nama lengkap yang sama.')
     }
     const password = String(data.password || '')
     const confirm = String(data.passwordConfirm || '')
@@ -766,7 +849,13 @@
     const isNew = !user
     if (!user) user = { id: A.id('US'), tenantId, active: true, createdAt: A.now() }
     const contactChanged = fmtEmail(user.email) !== email || fmtPhone(user.phone) !== phoneKey
-    Object.assign(user, { name, callName, email, phone, role, active: true })
+    const existingCandidate = identity && personId ? db.persons.find((item) => item.id === personId && item.tenantId === tenantId) : null
+    if (identity && existingCandidate && !callName) callName = existingCandidate.callName || ''
+    const usernameBase = user.username || (email.split('@')[0].toLowerCase().replace(/[^a-z0-9._-]/g, '').slice(0, 22) || `panitia${String(user.id).slice(-4).toLowerCase()}`)
+    let defaultUsername = usernameBase
+    let usernameSuffix = 1
+    while (allAccounts().some((item) => item.id !== user.id && fmtName(item.username) === fmtName(defaultUsername))) defaultUsername = `${usernameBase.slice(0, 26)}${usernameSuffix++}`
+    Object.assign(user, { name, callName, email, phone, role, active: true, username: defaultUsername, ...(personId ? { personId } : {}) })
     if (contactChanged) {
       user.emailVerifiedAt = null
       user.phoneVerifiedAt = null
@@ -897,8 +986,41 @@
     }
     const demo = event.target.closest('[data-auth-demo]')
     if (demo) { event.preventDefault(); state.authFlow = null; A.login(demo.dataset.authDemo, false); return }
+    const socialLink = event.target.closest('[data-auth-link-provider]')
+    if (socialLink) {
+      event.preventDefault()
+      try {
+        const user = A.user()
+        const provider = socialLink.dataset.authLinkProvider
+        if (!user) throw new Error('Sesi akun tidak ditemukan.')
+        if ((user.socialAccounts || []).some((item) => item.provider === provider)) throw new Error(`Akun ${provider} sudah ditautkan.`)
+        startOtpFlow({ purpose: 'social-link', user, channels: contactChannels(user, false), data: { provider }, origin: 'account' })
+        A.toast(`Verifikasi OTP diperlukan sebelum akun ${provider} ditandai tertaut.`, 'success')
+      } catch (error) { A.toast(error.message || String(error), 'error') }
+      return
+    }
+    const socialSelect = event.target.closest('[data-auth-social-select]')
+    if (socialSelect) {
+      event.preventDefault()
+      try {
+        const account = allAccounts().find((item) => item.id === socialSelect.dataset.authSocialSelect && item.active !== false)
+        const provider = socialSelect.dataset.provider || ''
+        if (!account || !(account.socialAccounts || []).some((item) => item.provider === provider)) throw new Error('Tautan akun provider tidak ditemukan.')
+        const channels = contactChannels(account, false)
+        startOtpFlow({ purpose: 'social-login', user: account, channels, role: account.role === 'Muzakki' ? 'muzakki' : 'panitia', data: { provider, remember: false }, origin: 'login' })
+        A.toast(`Verifikasi MFA melalui kontak SiZisNur diperlukan untuk login ${provider}.`, 'success')
+      } catch (error) { A.toast(error.message || String(error), 'error') }
+      return
+    }
     const social = event.target.closest('[data-auth-social]')
-    if (social) { event.preventDefault(); A.toast(`Login ${social.dataset.authSocial} belum dihubungkan. Gunakan email dan password pada prototype ini.`, 'error'); return }
+    if (social) {
+      event.preventDefault()
+      const provider = social.dataset.authSocial
+      const linked = allAccounts().filter((account) => account.active !== false && (account.socialAccounts || []).some((item) => item.provider === provider))
+      if (!linked.length) { A.toast(`Belum ada akun ${provider} yang ditautkan. Masuk dengan email/username dan password, lalu tautkan provider dari Akun & Keamanan.`, 'error'); return }
+      A.modal(`Login dengan ${provider}`, `<p>Pilih akun lokal yang ditautkan ke ${provider}. Untuk MFA simulasi, OTP tetap dikirim ke kontak SiZisNur yang terdaftar.</p><div class="auth-demo-grid">${linked.map((account) => `<button type="button" class="auth-demo-tile" data-auth-social-select="${esc(account.id)}" data-provider="${provider}"><b>${esc(account.name)}</b><span>${esc(account.username || account.email || account.id)} · ${esc(account.role)}</span></button>`).join('')}</div><button type="button" class="btn ghost" data-auth-close-modal>Batal</button>`)
+      return
+    }
     const close = event.target.closest('[data-auth-close-modal]')
     if (close) { A.saveModalDrafts?.(); state.modal = null; A.render(); return }
   })

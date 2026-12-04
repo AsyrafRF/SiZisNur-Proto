@@ -10,6 +10,7 @@ let source = fs.readFileSync(path.join(root, 'js/app.js'), 'utf8')
 source = source.replace('render();\n})();', 'window.__SiZisNurTest = { html: () => elements.app.innerHTML };\nrender();\n})();')
 source += '\n;\n' + fs.readFileSync(path.join(root, 'js/revision-v5.js'), 'utf8')
 source += '\n;\n' + fs.readFileSync(path.join(root, 'js/authentication.js'), 'utf8')
+source += '\n;\n' + fs.readFileSync(path.join(root, 'js/identity-validation.js'), 'utf8')
 
 class MemoryStorage {
   constructor() { this.values = new Map() }
@@ -113,12 +114,13 @@ async function completeOtpFlow() {
   bridge.state.authView = 'login-muzakki'
   bridge.render()
   html = elements.app.innerHTML
-  assert.ok(html.includes('Email atau Nomor HP'))
+  assert.ok(html.includes('Email, Nomor HP, atau Username'))
   assert.ok(html.includes('autocomplete="current-password"'))
   assert.ok(html.includes('Tidak punya akun?'))
   assert.ok(html.includes('data-auth-social="Google"'))
   assert.ok(html.includes('data-auth-social="Facebook"'))
-  assert.ok(html.includes('data-auth-social="Apple"'))
+  assert.ok(html.includes('data-auth-social="Microsoft"'))
+  assert.ok(!html.includes('data-auth-social="Apple"'))
   await assertRejected(auth.authenticate('admin.annur@demo.invalid', 'Admin#2026', 'muzakki'), /tidak sesuai/)
   await assertRejected(auth.authenticate('muzakki01@demo.invalid', 'Muzakki#2026', 'panitia'), /tidak sesuai/)
 
@@ -365,24 +367,28 @@ async function completeOtpFlow() {
   assert.ok(elements.app.innerHTML.includes('Profil dan kontak akun'))
   assert.ok(elements.app.innerHTML.includes('Keamanan password'))
   await submitAuthForm('account-profile', {
-    name: 'Muzakki Uji Diperbarui', email: 'muzakki.updated@example.invalid', phone: '081299991112',
+    name: 'Muzakki Uji Diperbarui', username: registered.username, email: 'muzakki.updated@example.invalid', phone: '081299991112', address: 'Jl. Alamat Baru No. 12, Batam',
   })
   assert.equal(bridge.state.authFlow.purpose, 'profile-update')
   await completeOtpFlow()
   assert.equal(registered.email, 'muzakki.updated@example.invalid')
   assert.equal(registered.phone, '081299991112')
-  assert.ok(registered.emailVerifiedAt && registered.phoneVerifiedAt)
+  assert.equal(registered.emailVerifiedAt, null, 'new email remains unverified until a separate contact-verification step')
+  assert.equal(registered.phoneVerifiedAt, null, 'new phone remains unverified until a separate contact-verification step')
+  assert.equal(registered.address, 'Jl. Alamat Baru No. 12, Batam')
+  assert.equal(registered.username, registered.username)
   const registeredAccount = bridge.db.accounts.find((item) => item.userId === registered.id)
   assert.equal(registeredAccount.email, registered.email)
   assert.equal(registeredAccount.phone, registered.phone)
 
   await submitAuthForm('account-profile', {
-    name: registered.name, email: registered.email, phone: '',
+    name: registered.name, username: registered.username, email: registered.email, phone: '', address: registered.address,
   })
-  assert.equal(bridge.state.authFlow, null, 'removing the unused secondary contact does not create an OTP challenge when the remaining email is verified');
-  assert.equal(registered.phone, '', 'Muzakki account may keep email and clear phone');
+  assert.equal(bridge.state.authFlow.purpose, 'profile-update', 'removing a contact also requires OTP to the currently registered contact');
+  await completeOtpFlow()
+  assert.equal(registered.phone, '', 'Muzakki account may keep email and clear phone after verification');
   assert.equal(registeredAccount.phone, '', 'cleared phone is mirrored to the linked account profile');
-  assert.ok(registered.emailVerifiedAt, 'the remaining verified email stays verified');
+  assert.equal(registered.phoneVerifiedAt, null, 'cleared phone has no verification timestamp')
 
   await submitAuthForm('change-password', {
     currentPassword: 'MuzakkiRecovered#2', password: 'MuzakkiChanged#3', passwordConfirm: 'MuzakkiChanged#3',

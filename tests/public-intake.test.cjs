@@ -10,7 +10,7 @@ const atob = (value) => Buffer.from(value, 'base64').toString('binary')
 const root = path.resolve(__dirname, '..')
 let source = fs.readFileSync(path.join(root, 'js/app.js'), 'utf8')
 source = source.replace('render();\n})();', 'window.__SiZisNurTest={html:()=>elements.app.innerHTML};\nrender();\n})();')
-for (const file of ['js/revision-v5.js', 'js/authentication.js', 'js/public-intake.js']) {
+for (const file of ['js/revision-v5.js', 'js/authentication.js', 'js/identity-validation.js', 'js/public-intake.js']) {
   source += `\n;\n${fs.readFileSync(path.join(root, file), 'utf8')}`
 }
 
@@ -315,6 +315,62 @@ assert.equal(alHikmahLookup.person, null)
 const hiddenCrossTenantTx = { id: 'TR-CROSS', tenantId: 'TN-ALHIKMAH', periodId: 'PR-T2', personId: session.personId, status: 'pending', source: 'public-intake' }
 A.db.transactions.push(hiddenCrossTenantTx)
 assert.ok(!portal.activeTransactionsFor(ctx, session.personId).some((item) => item.id === hiddenCrossTenantTx.id))
+
+// Public identity duplicate-name review runs after OTP and even when contact/address differ.
+const knownDuplicate = {
+  id: 'PS-PUBLIC-DUPLICATE-1', tenantId: 'TN-ANNUR', name: 'Warga Duplikasi Publik', callName: 'Jo',
+  phone: '081200001000', email: 'dupe.known@example.invalid',
+  address: 'Jl. Rahasia Nomor 889, RT 09, RW 02, Yogyakarta',
+}
+A.db.persons.push(knownDuplicate)
+// A contact match does not bypass the name confirmation when the submitted address differs.
+session.stage = 'identity'; session.identity = null; session.otpChallenges = []; session.cardPrefill = null; session.scannedCardPersonId = null; session.scannedCardToken = null
+portal.beginIdentity(newForm('identity', {
+  name: knownDuplicate.name, phone: knownDuplicate.phone, email: knownDuplicate.email,
+  address: 'Jl. Pindah Rumah Nomor 22, RT 06', domicileStatus: 'non_daerah', otpChannel: 'whatsapp', consent: 'yes',
+}), session, ctx)
+const addressOtp = session.otpChallenges.find((item) => item.channel === 'whatsapp').code
+const addressEmailOtp = session.otpChallenges.find((item) => item.channel === 'email').code
+portal.verifyIdentityOtp(newForm('otp', { otp: addressOtp, otp_email: addressEmailOtp }), session, ctx)
+assert.equal(session.stage, 'duplicate-name', 'same contact with a changed address must still prompt for identity confirmation')
+portal.selectPublicNameMatch(`p:${knownDuplicate.id}`)
+assert.equal(knownDuplicate.address, 'Jl. Rahasia Nomor 889, RT 09, RW 02, Yogyakarta', 'public OTP and same-name confirmation must not overwrite a registered address')
+
+session.stage = 'identity'; session.identity = null; session.otpChallenges = []; session.cardPrefill = null; session.scannedCardPersonId = null; session.scannedCardToken = null
+portal.beginIdentity(newForm('identity', {
+  name: knownDuplicate.name, phone: '081200001001', email: 'dupe.new.one@example.invalid',
+  address: 'Jl. Alamat Pengaju Nomor 17, RT 04', domicileStatus: 'non_daerah', otpChannel: 'whatsapp', consent: 'yes',
+}), session, ctx)
+assert.equal(session.stage, 'otp')
+const duplicateOtpOne = session.otpChallenges.find((item) => item.channel === 'whatsapp').code
+const duplicateEmailOtpOne = session.otpChallenges.find((item) => item.channel === 'email').code
+portal.verifyIdentityOtp(newForm('otp', { otp: duplicateOtpOne, otp_email: duplicateEmailOtpOne }), session, ctx)
+assert.equal(session.stage, 'duplicate-name', 'same full name prompts after OTP even when address and contacts do not match any registered person')
+assert.ok(elements.app.innerHTML.includes('Nama terdaftar yang sama atau serupa ditemukan'))
+assert.ok(elements.app.innerHTML.includes(knownDuplicate.name))
+assert.ok(!elements.app.innerHTML.includes(knownDuplicate.address), 'registered full address must be partially masked in duplicate review')
+assert.throws(() => portal.createPublicDistinctPerson('Jo'), /sudah dipakai/i, 'same full name cannot reuse an existing person’s nickname')
+portal.createPublicDistinctPerson('Joko Baru')
+const newlyDistinct = A.db.persons.find((item) => item.id === session.personId)
+assert.ok(newlyDistinct && newlyDistinct.id !== knownDuplicate.id)
+assert.equal(newlyDistinct.callName, 'Joko Baru')
+assert.equal(session.stage, 'match')
+
+// A returning public applicant can explicitly confirm the matched record as the same person.
+session.stage = 'identity'; session.identity = null; session.otpChallenges = []; session.cardPrefill = null; session.scannedCardPersonId = null; session.scannedCardToken = null
+portal.beginIdentity(newForm('identity', {
+  name: knownDuplicate.name, phone: '081200001002', email: 'dupe.new.two@example.invalid',
+  address: 'Jl. Alamat Pengaju Nomor 18, RT 05', domicileStatus: 'non_daerah', otpChannel: 'whatsapp', consent: 'yes',
+}), session, ctx)
+const duplicateOtpTwo = session.otpChallenges.find((item) => item.channel === 'whatsapp').code
+const duplicateEmailOtpTwo = session.otpChallenges.find((item) => item.channel === 'email').code
+portal.verifyIdentityOtp(newForm('otp', { otp: duplicateOtpTwo, otp_email: duplicateEmailOtpTwo }), session, ctx)
+assert.equal(session.stage, 'duplicate-name')
+portal.selectPublicNameMatch(`p:${knownDuplicate.id}`)
+assert.equal(session.personId, knownDuplicate.id, 'same-person confirmation links to the selected person record rather than creating another one')
+assert.equal(knownDuplicate.phone, '081200001000', 'a public self-claim cannot overwrite the registered phone without proving ownership of that record')
+assert.equal(knownDuplicate.email, 'dupe.known@example.invalid', 'a public self-claim cannot overwrite the registered email')
+assert.equal(knownDuplicate.address, 'Jl. Rahasia Nomor 889, RT 09, RW 02, Yogyakarta', 'a public self-claim cannot overwrite the registered address')
 
 // Revoke a public link and ensure it can no longer open the form.
 setUser('US-ADM')

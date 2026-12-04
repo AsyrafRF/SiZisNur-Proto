@@ -2505,7 +2505,7 @@
     const selected = available[0]
     A.modal('Daftar ke lembaga', `<form data-v5-form="join-tenant">${A.sel('Pilih lembaga yang ingin diikuti', 'tenantId', available.map((x) => [x.id, `${x.name} · ${x.publicCode || x.id}`]), selected.id)}<div id="tenant-join-preview">${tenantJoinProfileMarkup(selected)}</div><div class="grid-form"><div data-domicile-fields>${domicileFieldMarkup(null, selected.id)}</div>${A.textarea('Alamat lengkap untuk lembaga ini', 'address', account.address || '')}</div><div class="alert light">Periksa nama, ID unik, daerah, alamat, peta, dan foto sebelum mendaftar agar tidak tertukar dengan lembaga bernama mirip. Pendaftaran akun pribadi sudah selesai; pemilihan lembaga dilakukan dari dalam akun.</div><label class="check"><input type="checkbox" name="consent" value="yes" required> Saya menyetujui penggunaan data akun dan domisili untuk layanan lembaga yang dipilih</label>${formButton('Daftar dan hubungkan lembaga')}</form>`)
   }
-  function selfProfileSave(d) {
+  function selfProfileSave(d, identityDecision = null) {
     const member = memberForUser()
     const account = accountForUser()
     if (!member || !account) throw new Error('Membership atau akun tidak ditemukan')
@@ -2533,6 +2533,7 @@
     if (contactChanged) throw new Error('Email dan nomor HP akun hanya dapat diubah melalui menu Akun & Keamanan agar OTP kontak baru wajib diverifikasi terlebih dahulu.')
     applyDomicile(person, d, currentTenantId())
     Object.assign(person, { name, phone, email, address: String(d.address).trim() })
+    if (identityDecision && !identityDecision.same && identityDecision.callName) person.callName = identityDecision.callName
     if (isNewPerson) {
       const household = householdForUser(user.id)
       if (household.length) person.familyDependents = { mode: 'named', count: household.length, members: household.map((item) => ({ name: item.name, relationship: item.relation || '' })) }
@@ -3489,7 +3490,7 @@
       <div class="counter-muzakki-lookup"><div class="field"><label for="counter-muzakki-search">Cari Muzakki / Mustahik terdaftar</label><input id="counter-muzakki-search" type="search" autocomplete="off" placeholder="Nama · No. HP · Email · Kode / ID identitas"></div><div id="counter-muzakki-search-results" class="counter-muzakki-results"><small>Ketik nama, nomor HP, email, kode kartu, atau ID identitas untuk mencari Muzakki maupun Mustahik pada lembaga aktif.</small></div><div class="field"><label for="counter-muzakki-qr-token">Scan QR kartu Muzakki</label><div class="scan-inline"><input id="counter-muzakki-qr-token" name="muzakkiQrToken" type="text" placeholder="Tempel token QR kartu Muzakki"><button type="button" class="btn" data-v5-action="muzakki-qr-lookup">Cari QR</button><button type="button" class="btn" data-v5-action="muzakki-camera-start">Kamera</button><button type="button" class="btn" data-qr-image-trigger="counter-muzakki-qr-image">Unggah gambar QR</button><input id="counter-muzakki-qr-image" class="qr-image-input" type="file" accept="image/png,image/jpeg,image/webp,image/avif" data-qr-image-scan="muzakki-card" hidden></div><video id="muzakki-camera" class="camera-preview" playsinline muted hidden></video><small class="caption">QR kartu harus berasal dari lembaga aktif. Kartu lembaga lain akan ditolak.</small></div></div>
       <div class="grid-form">
         ${A.sel('Identitas terdaftar (opsional)', 'personId', [['', 'Input data baru'], ...people], '')}
-        ${A.fld('Nama lengkap', 'name', '', 'text', 'required')}${A.fld('Nomor HP', 'phone', '', 'tel')}${A.fld('Email', 'email', '', 'email')}
+        ${A.fld('Nama lengkap', 'name', '', 'text', 'required')}${A.fld('Nama panggilan / penanda (opsional)', 'callName', '', 'text', 'autocomplete="nickname"')}${A.fld('Nomor HP', 'phone', '', 'tel')}${A.fld('Email', 'email', '', 'email')}
         <div data-domicile-fields>${domicileFieldMarkup(null, currentTenantId())}</div>${A.textarea('Alamat lengkap', 'address', '')}
       </div>
       <div data-counter-person-note class="alert light">Pilih identitas terdaftar atau masukkan data pembayar baru. Kontak email dan nomor HP bersifat opsional; perubahan data Muzakki terdaftar akan meminta konfirmasi tambahan sebelum transaksi disimpan.</div>
@@ -3510,12 +3511,22 @@
     return true
   }
 
-  function submitOperatorTransaction(d) {
+  async function submitOperatorTransaction(d) {
     if (!['Operator', 'Amil'].includes(activeUser()?.role)) throw new Error('Hanya Operator atau Amil yang dapat membuat transaksi konter')
     const period = currentPeriod()
     if (!period || ['ditutup', 'closed', 'selesai'].includes(String(period.status || '').toLowerCase())) throw new Error('Periode tidak menerima transaksi baru')
     let person = d.personId ? db.persons.find((x) => x.id === d.personId && x.tenantId === currentTenantId()) : null
     if (d.personId && !person) throw new Error('Identitas tidak ditemukan pada lembaga aktif')
+    let selectedByName = false
+    if (!person) {
+      const identity = window.__SIZISNUR_IDENTITY
+      if (identity) {
+        const decision = await identity.resolve(currentTenantId(), d.name)
+        if (decision.cancelled) return
+        if (decision.same) { person = decision.person; selectedByName = true }
+        else d.callName = decision.callName
+      }
+    }
     const isMustahik = Boolean(person && mustahikRecordForPerson(person.id, currentTenantId()))
     validateIdentityContactFormats(d.phone, d.email)
     validateCounterCategoriesForPerson(person, d)
@@ -3524,7 +3535,7 @@
     if (!person) {
       if (!d.name.trim() || !d.address.trim()) throw new Error('Nama dan alamat lengkap wajib diisi')
       
-      person = { id: newId('PS'), tenantId: currentTenantId() }
+      person = { id: newId('PS'), tenantId: currentTenantId(), callName: d.callName || '' }
     }
     if (oneTxPerTenantPeriod(null, currentTenantId(), period.id, person.id)) throw new Error('Identitas ini sudah memiliki transaksi aktif pada lembaga dan periode ini')
     const effectiveFamily = isMustahik ? null : submittedFamily || person.familyDependents || null
@@ -3535,9 +3546,8 @@
     const hasZakat = payment.lines.some((line) => ZAKAT_TRANSACTION_CATEGORIES.has(line.category))
     if (submittedFamily) person.familyDependents = submittedFamily
     if (d.domicileStatus) applyDomicile(person, d, currentTenantId())
-    const updatedIdentity = { name: String(d.name || '').trim() || person.name, phone: String(d.phone || '').trim(), email: String(d.email || '').trim(), address: String(d.address || '').trim() || person.address || '' }
-    validateTenantMuzakkiContacts(currentTenantId(), updatedIdentity, isNewPerson ? null : person.id)
-    Object.assign(person, updatedIdentity)
+    const updatedIdentity = selectedByName ? {} : { name: String(d.name || '').trim() || person.name, phone: String(d.phone || '').trim(), email: String(d.email || '').trim(), address: String(d.address || '').trim() || person.address || '' }
+    if (Object.keys(updatedIdentity).length) { validateTenantMuzakkiContacts(currentTenantId(), updatedIdentity, isNewPerson ? null : person.id); Object.assign(person, updatedIdentity) }
     let issuedCard = null
     if (isNewPerson) {
       db.persons.push(person)
@@ -4610,7 +4620,7 @@
     return true
   }
 
-  document.addEventListener('submit', (event) => {
+  document.addEventListener('submit', async (event) => {
     const form = event.target.closest('form[data-v5-form]')
     if (!form) return
     event.preventDefault()
@@ -4623,6 +4633,16 @@
         // alone must not allow a stale or edited draft to exceed dependents.
         const householdCount = householdForUser().length || 1
         synchronizeFitrahData(d, householdCount)
+      }
+      let selfProfileIdentityDecision = null
+      if (form.dataset.v5Form === 'self-profile' && window.__SIZISNUR_IDENTITY) {
+        const member = memberForUser()
+        const currentPerson = member ? db.persons.find((item) => item.id === member.personId && item.tenantId === currentTenantId()) : null
+        selfProfileIdentityDecision = await window.__SIZISNUR_IDENTITY.resolve(currentTenantId(), d.name, { excludePersonId: currentPerson?.id, excludeUserId: activeUser()?.id })
+        if (selfProfileIdentityDecision.cancelled) return
+        if (selfProfileIdentityDecision.same && selfProfileIdentityDecision.person?.id !== currentPerson?.id) {
+          throw new Error('Anda menandai nama tersebut sebagai orang yang sama dengan record lain. Sistem tidak menggabungkan record person secara otomatis karena dapat mengubah rujukan transaksi, kartu, dan membership. Minta Admin lembaga meninjau duplikasi sebelum perubahan nama disimpan.')
+        }
       }
       if (form.dataset.v5Form === 'operator-transaction') {
         // Normalize Fitrah jiwa before validation/confirmation so the preview
@@ -4641,7 +4661,7 @@
       }
       switch (form.dataset.v5Form) {
         case 'muzakki-register': submitMuzakkiRegistration(d); A.clearModalDraft?.(form); return
-        case 'self-profile': selfProfileSave(d); break
+        case 'self-profile': selfProfileSave(d, selfProfileIdentityDecision); break
         case 'family-save': familySave(form); break
         case 'join-tenant': {
           const user = activeUser()
@@ -4657,10 +4677,12 @@
           // no second family form is added to the self-service account flow.
           const accountHousehold = householdForUser(user.id)
           const familyDependents = accountHousehold.length ? { mode: 'named', count: accountHousehold.length, members: accountHousehold.map((item) => ({ name: item.name, relationship: item.relation || '' })) } : null
-          const person = { id: newId('PS'), tenantId: tenant.id, name: account.displayName, phone: account.phone, email: account.email, address: String(d.address).trim(), ...(familyDependents ? { familyDependents } : {}) }
-          validateTenantMuzakkiContacts(tenant.id, person)
-          applyDomicile(person, d, tenant.id)
-          db.persons.push(person)
+          const identity = window.__SIZISNUR_IDENTITY
+          const decision = identity ? await identity.resolve(tenant.id, account.displayName, { excludeUserId: user.id }) : { same: false, callName: '' }
+          if (decision.cancelled) return
+          const person = decision.same ? decision.person : { id: newId('PS'), tenantId: tenant.id, name: account.displayName, callName: decision.callName || '', phone: account.phone, email: account.email, address: String(d.address).trim(), ...(familyDependents ? { familyDependents } : {}) }
+          if (!decision.same) { validateTenantMuzakkiContacts(tenant.id, person); applyDomicile(person, d, tenant.id); db.persons.push(person) }
+          else if (familyDependents && !person.familyDependents) person.familyDependents = familyDependents
           const consentAt = timestamp()
           const membership = { id: newId('MBR'), userId: user.id, tenantId: tenant.id, personId: person.id, joinedAt: consentAt, consentAt }
           mirrorMembershipDomicile(membership, person)
@@ -4693,7 +4715,7 @@
           break
         }
         case 'allocation-flexible-create': createFlexibleAllocation(d); break
-        case 'operator-transaction': submitOperatorTransaction(d); A.clearModalDraft?.(form); return
+        case 'operator-transaction': await submitOperatorTransaction(d); A.clearModalDraft?.(form); return
         case 'amil-verify': {
           expirePending()
           if (activeUser()?.role !== 'Amil') throw new Error('Hanya Amil yang dapat mengesahkan transaksi')
@@ -4913,10 +4935,12 @@
           if (!String(d.name || '').trim() || !String(d.address || '').trim()) throw new Error('Nama dan alamat lengkap wajib diisi')
           validateIdentityContactFormats(d.phone, d.email)
           const familyDependents = parseFamilyDependents(d)
-          const p = { id: newId('PS'), tenantId: currentTenantId(), name: d.name.trim(), phone: d.phone.trim(), email: d.email.trim(), address: d.address.trim(), ...(familyDependents ? { familyDependents } : {}) }
-          validateTenantMuzakkiContacts(currentTenantId(), p)
-          applyDomicile(p, d, currentTenantId())
-          db.persons.push(p)
+          const identity = window.__SIZISNUR_IDENTITY
+          const decision = identity ? await identity.resolve(currentTenantId(), d.name) : { same: false, callName: '' }
+          if (decision.cancelled) return
+          const p = decision.same ? decision.person : { id: newId('PS'), tenantId: currentTenantId(), name: d.name.trim(), callName: decision.callName || '', phone: d.phone.trim(), email: d.email.trim(), address: d.address.trim(), ...(familyDependents ? { familyDependents } : {}) }
+          if (!decision.same) { validateTenantMuzakkiContacts(currentTenantId(), p); applyDomicile(p, d, currentTenantId()); db.persons.push(p) }
+          else if (familyDependents && !p.familyDependents) p.familyDependents = familyDependents
           const issued = ensureMuzakkiCard(p, 'counter-registration')
           if (issued.created) simulateMuzakkiCardDelivery(p, issued.card)
           A.aud('MUZAKKI', `Muzakki walk-in ${p.name} didaftarkan dan kartu ${issued.card.cardCode} diterbitkan`)

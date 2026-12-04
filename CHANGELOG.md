@@ -1,5 +1,16 @@
 # Changelog SiZisNur Prototype
 
+## Validasi identitas tenant dan penguatan Akun & Keamanan — 4 Desember 2026
+
+- Menambahkan `js/identity-validation.js` sebagai helper terpusat untuk pencocokan nama sama/mirip dalam tenant aktif, penampilan nama/kontak/alamat tersamarkan, dan validasi nama panggilan berdasarkan kombinasi nama lengkap + tenant.
+- Mengintegrasikan pemeriksaan pada Data Muzakki/Mustahik, pembuatan akun Panitia, input transaksi konter, join Muzakki ke lembaga, profil person Muzakki, serta Formulir Publik setelah OTP. Pendaftaran akun Muzakki global tetap tidak membuat person dan tidak melakukan pencarian tenant sampai pengguna memilih lembaga.
+- Pilihan “orang yang sama” menggunakan person tenant yang ditemukan pada jalur pembuatan identitas baru. Formulir Publik tidak menimpa kontak, alamat, atau data keluarga person terdaftar hanya berdasarkan OTP ke kontak yang diajukan. Tidak ada merge otomatis atas record person yang sudah memiliki relasi transaksi/kartu/membership; perubahan yang berisiko memutus referensi dihentikan.
+- Menambahkan pengubahan username, nama lengkap, email/nomor HP, alamat dan password pada Akun & Keamanan. Perubahan dilindungi OTP simulasi ke kontak lama/terdaftar; kontak baru yang diubah ditandai belum terverifikasi sampai kanal baru diverifikasi.
+- Mengganti tombol Apple dengan Microsoft pada form login, serta menambahkan UI tautkan/login Google, Facebook dan Microsoft. Provider sosial masih berstatus `local-simulation`, bukan OAuth/OIDC sesungguhnya.
+- Menambahkan `tests/identity-validation.test.cjs` serta memperluas tes autentikasi dan Formulir Publik untuk pencocokan nama, kontak/alamat berbeda, batas tenant, nama panggilan dan status verifikasi.
+- Menambahkan `docs/VALIDASI_IDENTITAS_DAN_AKUN_KEAMANAN.md`, memperbarui petunjuk login dan README, serta menaikkan versi cache service worker agar helper identitas baru dimuat.
+- Batas: localStorage, OTP yang ditampilkan di browser, dan penanda provider lokal hanya untuk simulasi. Backend, OTP provider, MFA/OAuth nyata, isolasi tenant server-side, dan workflow merge person terotorisasi tetap diperlukan sebelum produksi.
+
 ## Cakupan transaksi berdasarkan sumber dan actor — 4 Desember 2026
 
 - Menyatukan pembatasan baca transaksi berbasis ID actor pada helper tenant-scoped. Operator hanya melihat transaksi yang diinput akun sendiri; Amil melihat gabungan transaksi yang diinput atau disahkan sendiri. Dashboard, penerimaan, laporan, riwayat kontekstual, struk dan ekspor mengikuti cakupan yang sama.

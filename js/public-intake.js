@@ -348,11 +348,79 @@
     const channels = [person.phone ? `WhatsApp ${esc(person.phone)}` : '', person.email ? `Email ${esc(person.email)}` : ''].filter(Boolean)
     return `<div class="pi-card-delivery-overlay"><section class="pi-card-delivery-dialog" role="dialog" aria-modal="true" aria-label="Simulasi pengiriman Kartu Muzakki"><div class="pi-card-delivery-head"><div><small>PESAN OTOMATIS · SIMULASI</small><h2>Kartu Muzakki diterbitkan</h2></div><button type="button" class="btn" data-public-intake-action="card-delivery-dismiss">Tutup</button></div><div class="alert ok"><b>Pendaftaran identitas pada ${esc(ctx.tenant.name)} berhasil.</b><p>Kartu QR ini disiapkan sebagai gambar pada pesan simulasi ke ${channels.join(' dan ') || 'kontak yang tersedia'}.</p><small>Pengiriman WhatsApp / email sungguhan belum aktif pada prototype.</small></div>${window.__SIZISNUR_MUZAKKI_CARDS.markup(person, card)}<div class="form-actions"><button type="button" class="btn primary" data-public-intake-action="card-download-png" data-id="${esc(person.id)}">Unduh kartu PNG</button><button type="button" class="btn" data-public-intake-action="card-download-pdf" data-id="${esc(person.id)}">Cetak / Simpan PDF</button></div><p class="caption">QR hanya berlaku untuk ${esc(ctx.tenant.name)}. Pindai QR tidak menggantikan verifikasi OTP pada formulir publik.</p></section></div>`
   }
+  function identityDuplicateStage(ctx, session) {
+    const identity = window.__SIZISNUR_IDENTITY
+    const matches = identity?.findMatches?.(ctx.link.tenantId, session.identity?.name) || []
+    const cards = matches.map((candidate) => `<article class="identity-match-card"><div class="identity-match-title"><b>${esc(candidate.name)}</b>${candidate.exact ? '<span class="tag warn">Nama sama</span>' : '<span class="tag info">Nama mirip</span>'}</div><div class="identity-match-meta"><span>Kontak: ${esc(identity.maskPhone(candidate.phone))} · ${esc(identity.maskEmail(candidate.email))}</span><span>Alamat: ${esc(identity.maskAddress(candidate.address))}</span></div><button type="button" class="btn sm primary" data-public-intake-action="name-match-same" data-identity-target="${esc(candidate.key)}">Ya, ini orang yang sama</button></article>`).join('')
+    return `<section class="card pi-form-card"><div class="pi-step-label">LANGKAH 3 · KONFIRMASI IDENTITAS</div><h2>Nama terdaftar yang sama atau serupa ditemukan</h2><div class="alert warn"><b>Kontak yang Anda masukkan sudah diverifikasi melalui OTP.</b><p>Di lembaga ini terdapat nama lengkap yang sama atau mirip. Periksa kontak dan alamat terdaftar yang disamarkan sebelum memilih. OTP ini tidak membuktikan kepemilikan record orang yang sudah terdaftar. Jika memilih orang yang sama, kontak, alamat, dan data keluarga yang sudah terdaftar tidak akan ditimpa dari formulir publik.</p></div><div class="identity-match-list">${cards || '<div class="alert light">Data pembanding tidak lagi tersedia. Ulangi pengisian identitas.</div>'}</div><section class="identity-different"><h3>Orang yang berbeda?</h3><p>Isi nama panggilan / penanda. Nama panggilan harus berbeda hanya dari orang lain dengan nama lengkap yang sama persis di lembaga ini. Nama panggilan yang sama tetap boleh digunakan oleh orang dengan nama lengkap berbeda.</p><div class="field"><label for="pi-identity-callname">Nama panggilan / penanda *</label><input id="pi-identity-callname" data-public-identity-callname maxlength="50" autocomplete="nickname" placeholder="Contoh: Jo / Joko Utara"></div><button type="button" class="btn" data-public-intake-action="name-match-different">Bukan orang yang sama · lanjutkan</button><button type="button" class="btn ghost" data-public-intake-action="back-identity">Ubah data</button></section></section>`
+  }
+  function finalizePublicIdentity(ctx, session, person = null, callName = '') {
+    const dataStore = ensureCollections()
+    const identity = session.identity
+    const isNewPerson = !person
+    if (!person) {
+      person = {
+        id: A.id('PS'), tenantId: ctx.link.tenantId, name: identity.name, callName,
+        phone: identity.phone, email: identity.email, address: identity.address,
+        domicileStatus: identity.domicileStatus, areaId: identity.areaId || null,
+        rwId: identity.rwId || null, rtId: identity.rtId || null,
+        ...(identity.familyDependents ? { familyDependents: identity.familyDependents } : {}),
+        intakeSource: 'public-intake', registeredAt: A.now(),
+      }
+      window.__SIZISNUR_MUZAKKI_CARDS?.validateContacts?.(ctx.link.tenantId, person)
+      dataStore.persons.push(person)
+      audit(ctx.link.tenantId, 'PUBLIC_MUZAKKI_REGISTERED', `Identitas ${person.id} didaftarkan setelah OTP terverifikasi`)
+    } else {
+      // OTP proves access to the submitted contact, not ownership of this existing person record.
+      // Keep registered contact, address, and household data unchanged on a public self-claim.
+      audit(ctx.link.tenantId, 'PUBLIC_IDENTITY_MATCH_CONFIRMED', `Identitas publik setelah OTP ditautkan ke record ${person.id}; data profil terdaftar dipertahankan`)
+    }
+    if (isNewPerson && identity.familyDependents && !person.familyDependents) person.familyDependents = identity.familyDependents
+    const cards = window.__SIZISNUR_MUZAKKI_CARDS
+    if (!cards?.ensure) throw new Error('Modul penerbitan kartu belum tersedia. Muat ulang prototype.')
+    const issued = cards.ensure(person, 'public-intake')
+    if (issued.created) {
+      cards.delivery(person, issued.card)
+      session.cardDelivery = { tenantId: ctx.link.tenantId, personId: person.id, cardId: issued.card.id, newlyIssued: true }
+      audit(ctx.link.tenantId, 'MUZAKKI_CARD_ISSUED', `Kartu ${issued.card.cardCode} diterbitkan dan pesan simulasi disiapkan`)
+    } else session.cardDelivery = null
+    session.personId = person.id
+    session.lookupError = ''
+    session.pendingNameMatches = null
+    session.verifiedUntil = Date.now() + 10 * 60 * 1000
+    session.stage = 'match'
+    A.persist()
+    A.render()
+    return person
+  }
+  function selectPublicNameMatch(targetKey) {
+    const ctx = currentPublicContext()
+    if (!ctx.link) throw new Error(ctx.error || 'Tautan tidak tersedia.')
+    const session = sessionFor(ctx.token)
+    if (session.stage !== 'duplicate-name' || Date.now() > session.verifiedUntil) throw new Error('Sesi verifikasi identitas sudah berakhir. Ulangi OTP.')
+    const candidates = window.__SIZISNUR_IDENTITY?.findMatches?.(ctx.link.tenantId, session.identity?.name) || []
+    const candidate = candidates.find((item) => item.key === targetKey)
+    if (!candidate) throw new Error('Data pembanding sudah berubah. Periksa ulang identitas.')
+    const person = window.__SIZISNUR_IDENTITY.ensurePersonForMatch(candidate, ctx.link.tenantId)
+    if (!person) throw new Error('Data identitas terdaftar tidak dapat dibuka.')
+    finalizePublicIdentity(ctx, session, person)
+    A.toast('Identitas berhasil ditautkan ke data terdaftar setelah OTP dan konfirmasi.', 'success')
+  }
+  function createPublicDistinctPerson(callNameInput = null) {
+    const ctx = currentPublicContext()
+    if (!ctx.link) throw new Error(ctx.error || 'Tautan tidak tersedia.')
+    const session = sessionFor(ctx.token)
+    if (session.stage !== 'duplicate-name' || Date.now() > session.verifiedUntil) throw new Error('Sesi verifikasi identitas sudah berakhir. Ulangi OTP.')
+    const callName = String(callNameInput ?? document.querySelector('[data-public-identity-callname]')?.value ?? '').trim()
+    window.__SIZISNUR_IDENTITY?.validateCallName?.(ctx.link.tenantId, session.identity.name, callName)
+    finalizePublicIdentity(ctx, session, null, callName)
+    A.toast('Identitas baru berhasil didaftarkan dengan nama panggilan unik.', 'success')
+  }
   function renderIntake() {
     const ctx = currentPublicContext()
     if (ctx.error) return `<div class="pi-public-shell"><div class="pi-public-card"><div class="pi-logo"><img src="assets/sizisnur-logo-mark.png" alt="SiZisNur"><b>SiZisNur</b></div>${simulationBanner()}<div class="alert danger"><b>Formulir tidak dapat dibuka</b><br>${esc(ctx.error)}</div><button type="button" class="btn" data-public-intake-action="back-home">Kembali ke beranda</button></div></div>`
     const session = sessionFor(ctx.token)
-    return `<div class="pi-public-shell"><main class="pi-public-card">${simulationBanner()}${publicHeader(ctx.tenant, ctx.period)}<section class="pi-welcome"><span class="eyebrow">LAYANAN PENDATAAN MANDIRI</span><h1>Assalamu'alaikum!</h1><p>Silakan isi data dan rencana zakat untuk <b>${esc(ctx.tenant.name)}</b>. Anda tidak perlu mempunyai akun atau login SiZisNur.</p><div class="pi-mini-facts"><span>${esc(ctx.tenant.daerah || 'Wilayah lembaga')}</span><span>${esc(ctx.period.name || 'Periode aktif')}</span></div></section>${session.stage === 'identity' ? identityForm(ctx, session) : session.stage === 'otp' ? otpForm(ctx, session) : session.stage === 'match' ? `<section class="pi-verified-banner"><span>✓</span><div><b>Kontak terverifikasi (simulasi)</b><small>Hasil pencarian dibatasi pada lembaga dan periode ini.</small></div></section>${Date.now() > session.verifiedUntil ? `<div class="alert warn">Sesi verifikasi telah berakhir. Ulangi verifikasi kontak sebelum melihat atau mengubah transaksi.</div><button type="button" class="btn primary" data-public-intake-action="back-identity">Verifikasi ulang</button>` : session.lookupError ? `<div class="alert warn"><b>Perlu pemeriksaan petugas</b><br>${esc(session.lookupError)}<p>Untuk mencegah data warga tertukar, formulir transaksi baru dan akses transaksi lama dinonaktifkan sampai identitas diperiksa.</p></div><button type="button" class="btn" data-public-intake-action="back-identity">Periksa kembali data</button>` : renderExistingTransactions(ctx, session)}` : `<section class="card pi-form-card"><h2>Rencana zakat berhasil dicatat</h2><div class="alert ok">Rencana transaksi disimpan dengan status Pending. Ini belum menjadi bukti pembayaran resmi.</div>${session.createdTransactionId ? `<button type="button" class="btn primary" data-public-intake-action="view-receipt" data-id="${esc(session.createdTransactionId)}">Lihat / unduh bukti dan QR</button>` : ''}<button type="button" class="btn" data-public-intake-action="restart">Kembali ke awal formulir</button></section>`}${cardDeliveryPopup(ctx, session)}<footer class="pi-public-footer">SiZisNur · Formulir publik lembaga · Evaluasi simulasi, bukan layanan transaksi nyata.</footer><button type="button" class="btn ghost" data-public-intake-action="back-home">Keluar dari formulir</button></main><div id="modal-root"></div></div>`
+    return `<div class="pi-public-shell"><main class="pi-public-card">${simulationBanner()}${publicHeader(ctx.tenant, ctx.period)}<section class="pi-welcome"><span class="eyebrow">LAYANAN PENDATAAN MANDIRI</span><h1>Assalamu'alaikum!</h1><p>Silakan isi data dan rencana zakat untuk <b>${esc(ctx.tenant.name)}</b>. Anda tidak perlu mempunyai akun atau login SiZisNur.</p><div class="pi-mini-facts"><span>${esc(ctx.tenant.daerah || 'Wilayah lembaga')}</span><span>${esc(ctx.period.name || 'Periode aktif')}</span></div></section>${session.stage === 'identity' ? identityForm(ctx, session) : session.stage === 'otp' ? otpForm(ctx, session) : session.stage === 'duplicate-name' ? identityDuplicateStage(ctx, session) : session.stage === 'match' ? `<section class="pi-verified-banner"><span>✓</span><div><b>Kontak terverifikasi (simulasi)</b><small>Hasil pencarian dibatasi pada lembaga dan periode ini.</small></div></section>${Date.now() > session.verifiedUntil ? `<div class="alert warn">Sesi verifikasi telah berakhir. Ulangi verifikasi kontak sebelum melihat atau mengubah transaksi.</div><button type="button" class="btn primary" data-public-intake-action="back-identity">Verifikasi ulang</button>` : session.lookupError ? `<div class="alert warn"><b>Perlu pemeriksaan petugas</b><br>${esc(session.lookupError)}<p>Untuk mencegah data warga tertukar, formulir transaksi baru dan akses transaksi lama dinonaktifkan sampai identitas diperiksa.</p></div><button type="button" class="btn" data-public-intake-action="back-identity">Periksa kembali data</button>` : renderExistingTransactions(ctx, session)}` : `<section class="card pi-form-card"><h2>Rencana zakat berhasil dicatat</h2><div class="alert ok">Rencana transaksi disimpan dengan status Pending. Ini belum menjadi bukti pembayaran resmi.</div>${session.createdTransactionId ? `<button type="button" class="btn primary" data-public-intake-action="view-receipt" data-id="${esc(session.createdTransactionId)}">Lihat / unduh bukti dan QR</button>` : ''}<button type="button" class="btn" data-public-intake-action="restart">Kembali ke awal formulir</button></section>`}${cardDeliveryPopup(ctx, session)}<footer class="pi-public-footer">SiZisNur · Formulir publik lembaga · Evaluasi simulasi, bukan layanan transaksi nyata.</footer><button type="button" class="btn ghost" data-public-intake-action="back-home">Keluar dari formulir</button></main><div id="modal-root"></div></div>`
   }
   function renderReceipt(tx) {
     if (expireIfNeeded(tx)) A.persist()
@@ -506,32 +574,27 @@
     if (session.scannedCardPersonId && lookup.person?.id !== session.scannedCardPersonId) {
       session.stage = 'match'; session.lookupError = 'Kontak OTP tidak cocok dengan kartu yang dipindai. Pastikan nomor HP pemilik kartu yang diverifikasi.'; session.personId = null; session.verifiedUntil = Date.now() + 10 * 60 * 1000; A.render(); return
     }
-    const dataStore = ensureCollections()
-    let person = lookup.person || null
-    if (!person) {
-      person = { id: A.id('PS'), tenantId: ctx.link.tenantId, name: session.identity.name, phone: session.identity.phone, email: session.identity.email, address: session.identity.address, domicileStatus: session.identity.domicileStatus, areaId: session.identity.areaId || null, rwId: session.identity.rwId || null, rtId: session.identity.rtId || null, ...(session.identity.familyDependents ? { familyDependents: session.identity.familyDependents } : {}), intakeSource: 'public-intake', registeredAt: A.now() }
-      window.__SIZISNUR_MUZAKKI_CARDS?.validateContacts?.(ctx.link.tenantId, person)
-      dataStore.persons.push(person)
-      audit(ctx.link.tenantId, 'PUBLIC_MUZAKKI_REGISTERED', `Identitas ${person.id} didaftarkan setelah OTP terverifikasi`)
-    } else if (session.identity.familyDependents) {
-      person.familyDependents = session.identity.familyDependents
+    const identity = window.__SIZISNUR_IDENTITY
+    const nameMatches = identity?.findMatches?.(ctx.link.tenantId, session.identity.name) || []
+    const lookupPersonId = lookup.person?.id || null
+    const otherNameMatches = nameMatches.filter((item) => !(item.kind === 'person' && item.id === lookupPersonId))
+    const matchedNameRecord = nameMatches.find((item) => item.kind === 'person' && item.id === lookupPersonId)
+    const normalizePhone = (value) => String(value || '').replace(/\D/g, '').replace(/^0/, '62')
+    const normalizeAddress = (value) => String(value || '').trim().toLocaleLowerCase('id-ID').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim()
+    const submittedDiffersFromMatched = Boolean(matchedNameRecord && (
+      normalizePhone(session.identity.phone) !== normalizePhone(matchedNameRecord.phone) ||
+      String(session.identity.email || '').trim().toLowerCase() !== String(matchedNameRecord.email || '').trim().toLowerCase() ||
+      normalizeAddress(session.identity.address) !== normalizeAddress(matchedNameRecord.address)
+    ))
+    const needsChoice = otherNameMatches.length > 0 || submittedDiffersFromMatched || (!lookup.person && nameMatches.length > 0)
+    if (needsChoice) {
+      session.pendingNameMatches = nameMatches.map((item) => item.key)
+      session.stage = 'duplicate-name'
+      session.verifiedUntil = Date.now() + 10 * 60 * 1000
+      A.render()
+      return
     }
-    const cards = window.__SIZISNUR_MUZAKKI_CARDS
-    if (!cards?.ensure) throw new Error('Modul penerbitan kartu belum tersedia. Muat ulang prototype.')
-    const issued = cards.ensure(person, 'public-intake')
-    if (issued.created) {
-      cards.delivery(person, issued.card)
-      session.cardDelivery = { tenantId: ctx.link.tenantId, personId: person.id, cardId: issued.card.id, newlyIssued: true }
-      audit(ctx.link.tenantId, 'MUZAKKI_CARD_ISSUED', `Kartu ${issued.card.cardCode} diterbitkan dan pesan simulasi disiapkan`)
-    } else {
-      session.cardDelivery = null
-    }
-    session.personId = person.id
-    session.lookupError = ''
-    session.verifiedUntil = Date.now() + 10 * 60 * 1000
-    session.stage = 'match'
-    A.persist()
-    A.render()
+    finalizePublicIdentity(ctx, session, lookup.person || null, '', false)
   }
   function transactionData(form) { return Object.fromEntries(new FormData(form).entries()) }
   function createPublicTransaction(form, ctx, session, preparedData = null) {
@@ -633,7 +696,9 @@
     const ctx = currentPublicContext()
     const session = ctx.link ? sessionFor(ctx.token) : null
     if (action === 'back-home') { stopPublicCardCamera(); state.page = A.user() ? (A.user().scope === 'platform' ? 'platform-admin' : 'dashboard') : 'landing'; state.publicIntakeToken = null; state.modal = null; A.render(); return }
-    if (action === 'back-identity') { stopPublicCardCamera(); if (session) { session.stage = 'identity'; session.otp = null; session.otpChallenges = []; session.verifiedUntil = 0 }; A.render(); return }
+    if (action === 'back-identity') { stopPublicCardCamera(); if (session) { session.stage = 'identity'; session.otp = null; session.otpChallenges = []; session.verifiedUntil = 0; session.pendingNameMatches = null }; A.render(); return }
+    if (action === 'name-match-same') { selectPublicNameMatch(button.dataset.identityTarget); return }
+    if (action === 'name-match-different') { createPublicDistinctPerson(); return }
     if (action === 'lookup-card') { const token = $('pi-card-token')?.value || ''; applyPublicCardToken(token, ctx, session); return }
     if (action === 'scan-card') { startPublicCardCamera(ctx, session).catch((error) => A.toast(error.message || String(error), 'error')); return }
     if (action === 'card-delivery-dismiss') { session.cardDelivery = null; A.render(); return }
@@ -736,7 +801,7 @@
   window.__SIZISNUR_PUBLIC_INTAKE = {
     createLink, revokeLink, findLink, portalUrl, currentPublicContext, identityLookup,
     activeTransactionsFor, canCancelPublic, createOtp, getSession: () => intakeSession,
-    createPublicTransaction, cancelPublicTransaction, applyPublicCardToken, verifyIdentityOtp, beginIdentity,
+    createPublicTransaction, cancelPublicTransaction, applyPublicCardToken, verifyIdentityOtp, beginIdentity, selectPublicNameMatch, createPublicDistinctPerson,
     get DEMO_NOTICE() { return DEMO_NOTICE },
   }
   document.addEventListener('click', onClick)
