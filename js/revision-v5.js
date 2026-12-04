@@ -28,6 +28,7 @@
   const transactionFormActionMarkup = () => `<div class="form-actions transaction-submit-actions"><button type="submit" class="btn primary">Konfirmasi Zakat</button><p class="caption transaction-submit-note">Tekan tombol ini untuk memproses transaksi dan menerbitkan QR. Tunjukkan QR kepada Amil untuk verifikasi pembayaran; transaksi belum lunas sampai disahkan Amil.</p></div>`
   const ZAKAT_TRANSACTION_CATEGORIES = new Set(['Zakat Fitrah', 'Zakat Maal', 'Zakat Profesi'])
   const MUSTAHIK_COUNTER_CATEGORIES = new Set(['Fidyah', 'Kafarat', 'Infak/Sedekah'])
+  const MAX_TRANSACTION_INPUT_LINES = 7
   const NON_ZAKAT_PAYER_CATEGORIES = new Set(['Fidyah', 'Kafarat', 'Infak/Sedekah'])
   const alert = (text, kind = 'light') => `<div class="alert ${kind}">${text}</div>`
   const cardTitle = (title, note = '') => `<div class="card-top"><h3>${title}</h3><span class="caption">${note}</span></div>`
@@ -1748,6 +1749,31 @@
     ['Zakat Fitrah', 'Zakat fitrah'], ['Zakat Maal', 'Zakat maal'], ['Zakat Profesi', 'Zakat profesi'],
     ['Fidyah', 'Fidyah'], ['Kafarat', 'Kafarat'], ['Infak/Sedekah', 'Infak / sedekah'],
   ]
+  // Tujuh pilihan input adalah enam kategori, dengan Zakat Fitrah dipisah
+  // menjadi dua kombinasi media: Uang dan Beras.
+  const TRANSACTION_INPUT_COMBINATIONS = [
+    { category: 'Zakat Fitrah', type: 'uang' }, { category: 'Zakat Fitrah', type: 'beras' },
+    ...TRANSACTION_CATEGORIES.filter(([category]) => category !== 'Zakat Fitrah').map(([category]) => ({ category, type: 'uang' })),
+  ]
+  function transactionLineKey(category, type = 'uang') {
+    return category === 'Zakat Fitrah' ? `Zakat Fitrah|${type === 'beras' ? 'beras' : 'uang'}` : String(category || '')
+  }
+  function transactionCombinationForRow(row) {
+    const category = String(row?.querySelector?.('[data-line-field="category"]')?.value || '')
+    const type = category === 'Zakat Fitrah' && row?.querySelector?.('[data-line-field="type"]')?.value === 'beras' ? 'beras' : 'uang'
+    return { category, type, key: transactionLineKey(category, type) }
+  }
+  function allowedTransactionCategoriesForForm(form) {
+    const counterForm = form?.matches?.('form[data-v5-form="operator-transaction"]') ? form : form?.closest?.('form[data-v5-form="operator-transaction"]')
+    return counterForm?.dataset?.counterPersonKind === 'mustahik'
+      ? TRANSACTION_CATEGORIES.filter(([value]) => MUSTAHIK_COUNTER_CATEGORIES.has(value))
+      : TRANSACTION_CATEGORIES
+  }
+  function nextTransactionCombination(form, rows = [...(form?.querySelectorAll?.('[data-transaction-line]') || [])]) {
+    const allowed = new Set(allowedTransactionCategoriesForForm(form).map(([category]) => category))
+    const used = new Set(rows.map((row) => transactionCombinationForRow(row).key))
+    return TRANSACTION_INPUT_COMBINATIONS.find((choice) => allowed.has(choice.category) && !used.has(transactionLineKey(choice.category, choice.type))) || null
+  }
 
   function estimateZakat(category, type, units, assetsValue = 0, haulComplete = 'no', kafaratType = 'yamin', rule = A.rule(), options = {}) {
     const cfg = rule || {}
@@ -1817,7 +1843,9 @@
         detail = 'Infak/sedekah bersifat sukarela, tidak memiliki nilai kewajiban minimum.'
     }
 
-    const splitExcessEligible = ['Zakat Fitrah', 'Zakat Maal', 'Zakat Profesi'].includes(category) && due > 0
+    // Semua kategori dengan kewajiban terhitung memakai aturan yang sama:
+    // pembayaran minimal harus memenuhi kewajiban dan kelebihannya dialihkan ke Infak/Sedekah.
+    const splitExcessEligible = ['Zakat Fitrah', 'Zakat Maal', 'Zakat Profesi', 'Fidyah', 'Kafarat'].includes(category) && due > 0
     return {
       category, type: selectedType, count, due: Math.max(0, due), detail, eligible,
       nisabAnnual, nisabMonthly, professionNisabAnnual, professionNisabMonthly, meals, splitExcessEligible,
@@ -1842,13 +1870,13 @@
     return { ...estimate, type, paid, excess, shortfall }
   }
 
-  function transactionLineMarkup(prefix, index, units = 1, defaultValue = '') {
-    const catOptions = TRANSACTION_CATEGORIES.map(([value, label]) => `<option value="${esc(value)}" ${value === 'Zakat Fitrah' ? 'selected' : ''}>${esc(label)}</option>`).join('')
+  function transactionLineMarkup(prefix, index, units = 1, defaultValue = '', defaultCategory = 'Zakat Fitrah', defaultType = 'uang') {
+    const catOptions = TRANSACTION_CATEGORIES.map(([value, label]) => `<option value="${esc(value)}" ${value === defaultCategory ? 'selected' : ''}>${esc(label)}</option>`).join('')
     return `<section class="transaction-line card" data-transaction-line data-line-index="${index}">
       <div class="transaction-line-head"><div><b>Rincian pembayaran ${index + 1}</b><small>Satu baris untuk satu jenis zakat dan satu media</small></div><button type="button" class="btn sm danger" data-shared-transaction-action="remove-line" ${index === 0 ? 'hidden' : ''}>Hapus baris</button></div>
       <div class="grid-form transaction-line-fields">
         <div class="field"><label>Jenis zakat / donasi</label><select name="lines[${index}][category]" data-line-field="category" required>${catOptions}</select></div>
-        <div class="field" data-line-wrap="media"><label>Media pembayaran</label><select name="lines[${index}][type]" data-line-field="type"><option value="uang" selected>Uang (Rp)</option><option value="beras">Beras (kg)</option></select></div>
+        <div class="field" data-line-wrap="media"><label>Media pembayaran</label><select name="lines[${index}][type]" data-line-field="type"><option value="uang" ${defaultType === 'uang' ? 'selected' : ''}>Uang (Rp)</option><option value="beras" ${defaultType === 'beras' ? 'selected' : ''}>Beras (kg)</option></select></div>
         <div class="field" data-line-wrap="quantity"><label data-line-label="quantity">Jumlah jiwa</label><input name="lines[${index}][jiwa]" data-line-field="jiwa" type="number" min="1" step="1" value="${Math.max(1, Number(units) || 1)}" required></div>
         <div class="field" data-line-wrap="assets" hidden><label data-line-label="assets">Harta bersih yang menjadi objek zakat (Rp)</label><input name="lines[${index}][assetsValue]" data-line-field="assetsValue" type="text" inputmode="numeric" data-format="idr" value=""></div>
         <div class="field" data-line-wrap="profession-period" hidden><label>Periode penghasilan profesi</label><select name="lines[${index}][professionPeriod]" data-line-field="professionPeriod"><option value="monthly">Penghasilan bulanan</option><option value="annual">Akumulasi penghasilan satu tahun</option></select></div>
@@ -1858,16 +1886,16 @@
         <div class="field transaction-line-amount"><label data-line-label="value">Nominal dibayarkan (Rp)</label><input name="lines[${index}][value]" data-line-field="value" type="text" inputmode="numeric" data-format="idr" data-auto-fill="true" value="${esc(defaultValue)}" required></div>
       </div>
       <div class="alert light transaction-line-preview" data-line-preview aria-live="polite">Kewajiban akan dihitung otomatis mengikuti tarif lembaga.</div>
-      <label class="check transaction-line-excess" data-line-wrap="excess" hidden><input type="checkbox" name="lines[${index}][autoExcess]" data-line-field="autoExcess" value="yes"> Pisahkan kelebihan pembayaran baris ini sebagai infak/sedekah.</label>
+      <label class="check transaction-line-excess" data-line-wrap="excess" hidden><input type="checkbox" name="lines[${index}][autoExcess]" data-line-field="autoExcess" value="yes"> Setujui pengalihan kelebihan pembayaran baris ini menjadi Infak/Sedekah.</label>
     </section>`
   }
 
   function transactionCalculatorFields(prefix, units = 1, defaultValue = '45.000', syncFitrahCount = true) {
     return `<div class="shared-transaction-form" data-shared-transaction="yes" data-transaction-prefix="${esc(prefix)}" data-default-fitrah-count="${Math.max(1, Number(units) || 1)}" data-sync-fitrah-count="${syncFitrahCount ? 'yes' : 'no'}" data-next-line-index="1">
-      <div class="alert light shared-transaction-intro"><b>Satu transaksi, beberapa jenis pembayaran.</b><br>Tambahkan beberapa baris untuk menggabungkan zakat fitrah, maal, profesi, fidyah, kafarat, atau infak/sedekah dalam satu nomor transaksi dan satu QR. Setiap baris memiliki jenis dan media sendiri. Sesuai aturan kalkulasi prototype saat ini, media beras hanya tersedia untuk zakat fitrah; kategori lainnya menggunakan uang.</div>
+      <div class="alert light shared-transaction-intro"><b>Satu transaksi, maksimal tujuh jenis pembayaran.</b><br>Setiap jenis hanya boleh memiliki satu rincian: Zakat Fitrah Uang, Zakat Fitrah Beras, Zakat Maal, Zakat Profesi, Fidyah, Kafarat, dan Infak/Sedekah. Media beras hanya tersedia untuk Zakat Fitrah. Baris yang sudah dipakai tidak dapat ditambahkan kembali; gunakan Hapus baris bila perlu mengubah pilihan.</div>
       <div class="alert warn transaction-expiry-notice"><b>Batas verifikasi Amil: 2 jam sejak transaksi disimpan.</b><br>Segera bawa atau tunjukkan QR ini ke meja Amil agar rincian, akad, dan pembayaran dapat diperiksa sebelum batas waktunya. Setelah 2 jam, transaksi otomatis kedaluwarsa dan QR tidak dapat digunakan; Anda perlu membuat rencana transaksi baru.</div>
       <div class="shared-transaction-lines" data-transaction-lines>${transactionLineMarkup(prefix, 0, units, defaultValue)}</div>
-      <div class="form-actions"><button type="button" class="btn" data-shared-transaction-action="add-line">＋ Tambah jenis zakat / media</button></div>
+      <div class="form-actions"><button type="button" class="btn" data-shared-transaction-action="add-line">＋ Tambah rincian jenis pembayaran</button></div>
       <div class="alert light transaction-calculation-preview" data-transaction-summary aria-live="polite">Total kewajiban dan pembayaran akan dihitung otomatis.</div>
     </div>`
   }
@@ -1899,16 +1927,41 @@
   function transactionPaymentFromData(data, rules = A.rule()) {
     const rows = parseTransactionLineData(data)
     if (!rows.length) throw new Error('Tambahkan minimal satu jenis pembayaran.')
+    if (rows.length > MAX_TRANSACTION_INPUT_LINES) throw new Error(`Satu transaksi maksimal memuat ${MAX_TRANSACTION_INPUT_LINES} rincian jenis pembayaran.`)
+    const seenCombinations = new Set()
+    rows.forEach((row, index) => {
+      const category = String(row.category || '').trim()
+      if (!TRANSACTION_CATEGORIES.some(([value]) => value === category)) throw new Error(`Pilih jenis zakat yang valid pada baris ${index + 1}.`)
+      const type = category === 'Zakat Fitrah' && row.type === 'beras' ? 'beras' : 'uang'
+      const key = transactionLineKey(category, type)
+      if (seenCombinations.has(key)) {
+        const detail = category === 'Zakat Fitrah' ? `Zakat Fitrah media ${type === 'beras' ? 'Beras' : 'Uang'}` : category
+        throw new Error(`${detail} sudah memiliki rincian. Setiap jenis pembayaran hanya boleh diinput satu kali.`)
+      }
+      seenCombinations.add(key)
+    })
     const lines = []
+    const lineIndexes = new Map()
+    const addOrAccumulateLine = (line) => {
+      const key = transactionLineKey(line.category, line.type)
+      const existingIndex = lineIndexes.get(key)
+      if (existingIndex !== undefined) lines[existingIndex].value += line.value
+      else { lineIndexes.set(key, lines.length); lines.push(line) }
+    }
     const breakdown = []
     let paidMoney = 0, paidRice = 0, dueMoney = 0, dueRice = 0
     let excessMoney = 0, excessRice = 0, excessAllocatedMoney = 0, excessAllocatedRice = 0
     let fitrahUnits = 0, otherUnits = 0
     rows.forEach((row, index) => {
       const category = String(row.category || '').trim()
-      if (!TRANSACTION_CATEGORIES.some(([value]) => value === category)) throw new Error(`Pilih jenis zakat yang valid pada baris ${index + 1}.`)
       const result = lineEstimate(row, rules)
       if (!Number.isFinite(result.paid) || result.paid <= 0) throw new Error(`Nominal pembayaran pada baris ${index + 1} harus lebih besar dari nol.`)
+      if (result.due > 0 && result.paid + 0.001 < result.due) {
+        const unit = result.type === 'beras' ? 'kg' : 'Rp'
+        const dueText = result.type === 'beras' ? kilos(result.due) : money(result.due)
+        const paidText = result.type === 'beras' ? kilos(result.paid) : money(result.paid)
+        throw new Error(`Pembayaran ${category} pada rincian ${index + 1} belum memenuhi kewajiban. Minimal ${dueText}; nilai yang diinput ${paidText}. Pembayaran tidak boleh kurang.`)
+      }
       const quantityBased = ['Zakat Fitrah', 'Fidyah', 'Kafarat'].includes(category)
       const quantity = quantityBased ? Number(row.jiwa || 1) : 1
       if (!Number.isInteger(quantity) || quantity < 1) throw new Error(`Jumlah jiwa / unit pada baris ${index + 1} harus bilangan bulat positif.`)
@@ -1919,12 +1972,14 @@
       else { paidMoney += result.paid; dueMoney += result.due; excessMoney += result.excess }
       if (category === 'Zakat Fitrah') fitrahUnits += quantity
       else otherUnits += quantity
-      const splitExcess = result.splitExcessEligible && row.autoExcess === 'yes' && result.excess > 0.001
+      // Kelebihan dari semua kategori dengan kewajiban positif hanya dapat
+      // dialihkan ke Infak/Sedekah, tidak ditambahkan ke nilai zakat asal.
+      const splitExcess = result.splitExcessEligible && result.excess > 0.001
       const zakatValue = splitExcess ? result.due : result.paid
       const unitLabel = category === 'Zakat Fitrah' ? 'jiwa' : category === 'Fidyah' ? 'hari' : category === 'Kafarat' ? 'kasus' : category === 'Zakat Profesi' ? (row.professionPeriod === 'annual' ? 'tahun penghasilan' : 'bulan penghasilan') : category === 'Zakat Maal' ? 'perhitungan harta' : ''
-      lines.push({ category, type: result.type, value: zakatValue, quantity: unitLabel ? quantity : null, unitLabel, assetsValue })
+      addOrAccumulateLine({ category, type: result.type, value: zakatValue, quantity: unitLabel ? quantity : null, unitLabel, assetsValue })
       if (splitExcess) {
-        lines.push({ category: 'Infak/Sedekah', type: result.type, value: result.excess, quantity: null, unitLabel: '' })
+        addOrAccumulateLine({ category: 'Infak/Sedekah', type: result.type, value: result.excess, quantity: null, unitLabel: '' })
         if (result.type === 'beras') excessAllocatedRice += result.excess
         else excessAllocatedMoney += result.excess
       }
@@ -2008,43 +2063,73 @@
     if (!form?.matches?.('[data-shared-transaction="yes"]')) return
     const formRules = rulesForSharedTransaction(form)
     const rows = [...form.querySelectorAll('[data-transaction-line]')]
+    const allowed = isMustahikCounter
+      ? TRANSACTION_CATEGORIES.filter(([value]) => MUSTAHIK_COUNTER_CATEGORIES.has(value))
+      : TRANSACTION_CATEGORIES
+    // Repair a restored/legacy duplicate Fitrah media row predictably by
+    // assigning the remaining medium to the later row. Other duplicate types
+    // remain blocked in the options and are rejected by submit validation.
+    const usedInOrder = new Set()
+    rows.forEach((row) => {
+      const category = row.querySelector('[data-line-field="category"]')?.value || 'Zakat Fitrah'
+      const typeInput = row.querySelector('[data-line-field="type"]')
+      if (category !== 'Zakat Fitrah') { usedInOrder.add(transactionLineKey(category, 'uang')); return }
+      let type = typeInput?.value === 'beras' ? 'beras' : 'uang'
+      if (usedInOrder.has(transactionLineKey(category, type))) {
+        const alternative = ['uang', 'beras'].find((candidate) => !usedInOrder.has(transactionLineKey(category, candidate)))
+        if (alternative) { type = alternative; if (typeInput) typeInput.value = type }
+      }
+      usedInOrder.add(transactionLineKey(category, type))
+    })
     rows.forEach((row) => {
       const select = row.querySelector('[data-line-field="category"]')
       if (!select) return
-      // Rebuild from the canonical category list on every identity change. This
-      // both restricts Mustahik transactions and restores all six categories
-      // when the operator switches back to a non-Mustahik identity.
-      const allowed = isMustahikCounter
-        ? TRANSACTION_CATEGORIES.filter(([value]) => MUSTAHIK_COUNTER_CATEGORIES.has(value))
-        : TRANSACTION_CATEGORIES
-      const current = select.value
-      const currentOptions = [...(select.options || [])].map((option) => option.value)
-      const nextValues = allowed.map(([value]) => value)
-      if (currentOptions.length !== nextValues.length || nextValues.some((value) => !currentOptions.includes(value))) {
-        select.innerHTML = allowed.map(([value, label]) => `<option value="${esc(value)}">${esc(label)}</option>`).join('')
+      const current = select.value || (isMustahikCounter ? 'Fidyah' : 'Zakat Fitrah')
+      const currentType = current === 'Zakat Fitrah' && row.querySelector('[data-line-field="type"]')?.value === 'beras' ? 'beras' : 'uang'
+      const usedByOthers = new Set(rows.filter((other) => other !== row).map((other) => transactionCombinationForRow(other).key))
+      select.innerHTML = allowed.map(([value, label]) => {
+        const unavailable = value === 'Zakat Fitrah'
+          ? ['uang', 'beras'].every((medium) => usedByOthers.has(transactionLineKey(value, medium)))
+          : usedByOthers.has(transactionLineKey(value, 'uang'))
+        return `<option value="${esc(value)}" ${unavailable && value !== current ? 'disabled' : ''}>${esc(label)}</option>`
+      }).join('')
+      select.value = allowed.some(([value]) => value === current) ? current : (isMustahikCounter ? 'Fidyah' : 'Zakat Fitrah')
+      const typeInput = row.querySelector('[data-line-field="type"]')
+      if (typeInput && select.value === 'Zakat Fitrah') {
+        const availableMedia = ['uang', 'beras'].filter((medium) => !usedByOthers.has(transactionLineKey('Zakat Fitrah', medium)))
+        const selectedMedium = availableMedia.includes(currentType) ? currentType : (availableMedia[0] || currentType)
+        typeInput.innerHTML = ['uang', 'beras'].map((medium) => `<option value="${medium}" ${medium === selectedMedium ? 'selected' : ''} ${usedByOthers.has(transactionLineKey('Zakat Fitrah', medium)) ? 'disabled' : ''}>${medium === 'uang' ? 'Uang (Rp)' : 'Beras (kg)'}</option>`).join('')
+        typeInput.value = selectedMedium
       }
-      select.value = nextValues.includes(current) ? current : (isMustahikCounter ? 'Fidyah' : 'Zakat Fitrah')
     })
     if (counterForm) {
       const intro = form.querySelector('.shared-transaction-intro')
       const addLine = form.querySelector('[data-shared-transaction-action="add-line"]')
       if (isMustahikCounter) {
-        if (intro) intro.innerHTML = '<b>Transaksi Fidyah, Kafarat, atau Infak/Sedekah.</b><br>Identitas ini terdaftar sebagai Mustahik. Pilihan zakat fitrah, zakat maal, dan zakat profesi tidak tersedia pada transaksi ini.'
+        if (intro) intro.innerHTML = '<b>Transaksi Mustahik · maksimal tiga jenis pembayaran.</b><br>Identitas ini terdaftar sebagai Mustahik. Hanya Fidyah, Kafarat, dan Infak/Sedekah yang tersedia; masing-masing hanya boleh satu rincian.'
         if (addLine) addLine.textContent = '＋ Tambah jenis pembayaran'
-        form.querySelectorAll('.transaction-line-head small').forEach((item) => { item.textContent = 'Satu baris untuk satu jenis pembayaran dan satu media' })
+        form.querySelectorAll('.transaction-line-head small').forEach((item) => { item.textContent = 'Satu baris untuk satu jenis pembayaran' })
         const submitButton = counterForm.querySelector('.transaction-submit-actions button[type="submit"]')
         if (submitButton) submitButton.textContent = 'Konfirmasi Pembayaran'
         const submitNote = counterForm.querySelector('.transaction-submit-note')
         if (submitNote) submitNote.textContent = 'Transaksi dicatat sebagai Pending. Tunjukkan QR kepada Amil untuk verifikasi pembayaran; transaksi belum lunas sampai disahkan Amil.'
       } else {
-        if (intro) intro.innerHTML = '<b>Satu transaksi, beberapa jenis pembayaran.</b><br>Tambahkan beberapa baris untuk menggabungkan zakat fitrah, maal, profesi, fidyah, kafarat, atau infak/sedekah dalam satu nomor transaksi dan satu QR. Setiap baris memiliki jenis dan media sendiri. Sesuai aturan kalkulasi prototype saat ini, media beras hanya tersedia untuk zakat fitrah; kategori lainnya menggunakan uang.'
-        if (addLine) addLine.textContent = '＋ Tambah jenis zakat / media'
-        form.querySelectorAll('.transaction-line-head small').forEach((item) => { item.textContent = 'Satu baris untuk satu jenis zakat dan satu media' })
+        if (intro) intro.innerHTML = '<b>Satu transaksi, maksimal tujuh jenis pembayaran.</b><br>Setiap jenis hanya boleh memiliki satu rincian: Zakat Fitrah Uang, Zakat Fitrah Beras, Zakat Maal, Zakat Profesi, Fidyah, Kafarat, dan Infak/Sedekah. Media beras hanya tersedia untuk Zakat Fitrah. Kelebihan dari kewajiban yang terhitung dialihkan ke Infak/Sedekah.'
+        if (addLine) addLine.textContent = '＋ Tambah rincian jenis pembayaran'
+        form.querySelectorAll('.transaction-line-head small').forEach((item) => { item.textContent = 'Satu baris per jenis; Fitrah Uang dan Beras terpisah' })
         const submitButton = counterForm.querySelector('.transaction-submit-actions button[type="submit"]')
         if (submitButton) submitButton.textContent = 'Konfirmasi Zakat'
         const submitNote = counterForm.querySelector('.transaction-submit-note')
         if (submitNote) submitNote.textContent = 'Tekan tombol ini untuk memproses transaksi dan menerbitkan QR. Tunjukkan QR kepada Amil untuk verifikasi pembayaran; transaksi belum lunas sampai disahkan Amil.'
       }
+    }
+    const addLineButton = form.querySelector('[data-shared-transaction-action="add-line"]')
+    const nextChoice = nextTransactionCombination(form, rows)
+    if (addLineButton) {
+      addLineButton.disabled = rows.length >= MAX_TRANSACTION_INPUT_LINES || !nextChoice
+      addLineButton.textContent = rows.length >= MAX_TRANSACTION_INPUT_LINES
+        ? `Maksimal ${MAX_TRANSACTION_INPUT_LINES} rincian tercapai`
+        : nextChoice ? '＋ Tambah rincian jenis pembayaran' : 'Semua jenis pembayaran sudah ditambahkan'
     }
     const fitrahSync = synchronizeFitrahFormRows(form, rows)
     let totalMoney = 0, totalRice = 0, dueMoney = 0, dueRice = 0
@@ -2103,7 +2188,7 @@
       if (preview && estimate) {
         const dueText = type === 'beras' ? kilos(estimate.due) : money(estimate.due)
         const paidText = type === 'beras' ? kilos(estimate.paid) : money(estimate.paid)
-        const diff = estimate.excess > 0.001 ? `<div class="mini-item"><span>Kelebihan dari kewajiban</span><b>${type === 'beras' ? kilos(estimate.excess) : money(estimate.excess)}</b></div>` : estimate.shortfall > 0.001 ? `<div class="mini-item"><span>Masih kurang dari kewajiban</span><b>${type === 'beras' ? kilos(estimate.shortfall) : money(estimate.shortfall)}</b></div>` : ''
+        const diff = estimate.excess > 0.001 ? `<div class="mini-item"><span>Dialihkan ke Infak/Sedekah</span><b>${type === 'beras' ? kilos(estimate.excess) : money(estimate.excess)}</b></div>` : estimate.shortfall > 0.001 ? `<div class="mini-item"><span>Masih kurang dari kewajiban</span><b>${type === 'beras' ? kilos(estimate.shortfall) : money(estimate.shortfall)}</b></div>` : ''
         preview.innerHTML = `<b>${esc(category)} · ${type === 'beras' ? 'Beras' : 'Uang'}</b><p>${esc(estimate.detail)}</p><div class="mini-list"><div class="mini-item"><span>Kewajiban / estimasi</span><b>${dueText}</b></div><div class="mini-item"><span>Nilai dibayarkan</span><b>${paidText}</b></div>${diff}</div>${estimate.note ? `<small>${esc(estimate.note)}</small>` : ''}`
       }
       const remove = row.querySelector('[data-shared-transaction-action="remove-line"]')
@@ -2125,11 +2210,13 @@
   function addSharedTransactionLine(form) {
     const container = form?.querySelector('[data-transaction-lines]')
     if (!container) return
-    const rows = container.querySelectorAll('[data-transaction-line]')
-    if (rows.length >= 12) throw new Error('Satu transaksi dibatasi maksimal 12 rincian untuk menjaga keterbacaan struk.')
+    const rows = [...container.querySelectorAll('[data-transaction-line]')]
+    if (rows.length >= MAX_TRANSACTION_INPUT_LINES) throw new Error(`Satu transaksi maksimal memuat ${MAX_TRANSACTION_INPUT_LINES} rincian jenis pembayaran.`)
+    const next = nextTransactionCombination(form, rows)
+    if (!next) throw new Error('Seluruh jenis pembayaran yang tersedia sudah memiliki rincian. Hapus baris bila ingin mengganti jenis atau media.')
     const index = Number(form.dataset.nextLineIndex || rows.length)
     form.dataset.nextLineIndex = String(index + 1)
-    container.insertAdjacentHTML('beforeend', transactionLineMarkup(form.dataset.transactionPrefix || 'tx', index, 1, ''))
+    container.insertAdjacentHTML('beforeend', transactionLineMarkup(form.dataset.transactionPrefix || 'tx', index, 1, '', next.category, next.type))
     updateSharedTransactionForm(form)
   }
 
@@ -2156,7 +2243,7 @@
     const descriptions = excessRows.map((line) => `<div class="mini-item"><span>${esc(line.category)} · ${line.type === 'beras' ? 'Beras' : 'Uang'}</span><b>${line.type === 'beras' ? kilos(line.excess) : money(line.excess)}</b></div>`).join('')
     const overlay = document.createElement('div')
     overlay.className = 'excess-confirm-backdrop'
-    overlay.innerHTML = `<section class="excess-confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="excess-confirm-title"><h3 id="excess-confirm-title">Konfirmasi kelebihan pembayaran</h3><p>Satu atau beberapa rincian melebihi estimasi kewajiban. Periksa kembali sebelum menyimpan satu transaksi gabungan ini.</p><div class="mini-list">${descriptions}</div><div class="actions"><button type="button" class="btn" data-excess-action="keep">Tidak, tetap catat sesuai kategori di atas</button><button type="button" class="btn primary" data-excess-action="accept">Ya, pisahkan kelebihannya menjadi infak/sedekah</button><button type="button" class="btn ghost" data-excess-action="back">Kembali periksa formulir</button></div></section>`
+    overlay.innerHTML = `<section class="excess-confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="excess-confirm-title"><h3 id="excess-confirm-title">Konfirmasi pengalihan kelebihan</h3><p>Setiap pembayaran dengan kewajiban terhitung harus memenuhi nilai minimal. Kelebihan pembayaran berikut akan dialihkan menjadi Infak/Sedekah pada media yang sama.</p><div class="mini-list">${descriptions}</div><div class="actions"><button type="button" class="btn primary" data-excess-action="accept">Ya, alihkan kelebihan menjadi Infak/Sedekah</button><button type="button" class="btn ghost" data-excess-action="back">Kembali periksa formulir</button></div></section>`
     overlay.__transactionForm = form
     overlay.__excessRows = excessRows
     document.body.appendChild(overlay)
@@ -2189,7 +2276,7 @@
         if (checkbox) checkbox.checked = true
       }
       form.dataset.excessDecision = 'split'
-    } else form.dataset.excessDecision = 'keep'
+    }
     form.requestSubmit()
   })
 
@@ -2830,7 +2917,7 @@
           { menu: 'Layanan Mandiri · Profil dan Wilayah Alamat', goal: 'Memastikan identitas, kontak, Daerah, RT, dan alamat tidak salah.', steps: ['Buka menu Layanan Mandiri. Pada bagian Profil dan wilayah alamat, isi atau periksa Nama lengkap.', 'Periksa Nomor HP dan Email. Minimal satu kontak perlu tersedia agar lembaga dapat mengenali akun Anda.', 'Pilih Warga daerah atau Non-daerah. Bila warga daerah, pilih RW dan RT yang sesuai dari master wilayah lembaga. Bila Non-daerah, pilihan RW dan RT tidak diperlukan.', 'Isi Alamat lengkap dengan jelas, misalnya nama jalan, nomor rumah, blok, atau patokan yang membantu petugas.', 'Centang persetujuan penggunaan data, lalu tekan Simpan profil.'], preview: [['Nama lengkap', 'Nama sesuai identitas'], ['Nomor HP / Email', 'Minimal satu kontak'], ['Status domisili', 'Warga daerah / Non-daerah'], ['RW / RT', 'Dipilih dari master wilayah lembaga'], ['Tombol', 'Simpan profil']], result: 'Profil lembaga aktif tersimpan dan informasi wilayah bisa digunakan untuk rekap Muzakki.' },
           { menu: 'Layanan Mandiri · Data Keluarga Tanggungan', goal: 'Menyimpan nama orang yang menjadi tanggungan agar jumlah jiwa mudah digunakan kembali.', steps: ['Buka menu Layanan Mandiri, lalu cari bagian Data keluarga tanggungan.', 'Masukkan nama setiap anggota keluarga pada satu baris. Isi hubungan seperti Kepala keluarga, Pasangan, atau Anak.', 'Tekan Tambah anggota bila perlu menambahkan baris baru.', 'Bila ada baris yang salah, tekan Hapus pada baris tersebut.', 'Setelah daftar lengkap, tekan Simpan data keluarga. Periksa kembali jumlah anggota yang tampil pada ringkasan.', 'Data keluarga pada menu ini menjadi sumber akun mandiri dan dicerminkan ke person pada seluruh lembaga yang sudah terhubung. Jumlahnya menjadi nilai awal jiwa Fitrah pada rencana transaksi mandiri.'], preview: [['Baris anggota', 'Nama anggota keluarga'], ['Hubungan', 'Kepala keluarga / Pasangan / Anak'], ['Tombol tambah', 'Tambah anggota'], ['Tombol simpan', 'Simpan data keluarga']], result: 'Jumlah anggota keluarga tersimpan dan menjadi nilai awal jumlah jiwa pada perhitungan fitrah.', caution: 'Registrasi akun Muzakki global tidak meminta data keluarga lagi. Kelola keluarga hanya dari menu ini. Periksa data sebelum membuat transaksi; satu transaksi aktif pada lembaga dan periode membatasi pembuatan transaksi berikutnya.' },
           { menu: 'Layanan Mandiri · Kalkulator Zakat', goal: 'Menghitung perkiraan kewajiban sebelum menyimpan rencana transaksi.', steps: ['Buka menu Layanan Mandiri. Pada bagian Kalkulator zakat, pilih jenis perhitungan seperti Zakat fitrah, Zakat maal, Fidyah, Kafarat, atau Infak / sedekah.', 'Pilih media perhitungan Uang atau Beras sesuai ketentuan lembaga.', 'Isi Jumlah jiwa atau hari. Untuk zakat maal, isi Nilai harta. Harga emas dipakai sebagai parameter perhitungan yang ditampilkan.', 'Tekan Hitung estimasi dan baca hasil yang muncul di kotak hasil.', 'Bila ragu dengan tarif atau hasil, tanyakan kepada Amil atau pengelola lembaga sebelum membuat transaksi.'], preview: [['Jenis perhitungan', 'Zakat fitrah / maal / lainnya'], ['Media', 'Uang (Rp) atau Beras (kg)'], ['Jumlah', 'Jiwa / hari'], ['Hasil', 'Estimasi kalkulator'], ['Tombol', 'Hitung estimasi']], result: 'Estimasi nominal atau kilogram tampil untuk membantu Anda menyiapkan pembayaran.', caution: 'Kalkulator adalah alat bantu berdasarkan parameter lembaga. Hasilnya bukan fatwa dan tidak menggantikan konsultasi apabila jenis kewajiban atau dasar perhitungannya belum jelas.' },
-          { menu: 'Rencana Bayar Zakat', goal: 'Menyimpan rencana pembayaran mandiri agar Amil dapat memeriksanya melalui QR.', steps: ['Pastikan lembaga yang dipilih benar dan periode zakat sedang aktif.', 'Buka menu Rencana Bayar Zakat pada sidebar, lalu tekan Mulai rencana bayar zakat.', 'Pilih jenis zakat, media pembayaran, dan jumlah jiwa atau unit. Periksa nominal uang dalam rupiah atau berat dalam kilogram.', 'Pilih saluran notifikasi yang diinginkan. Pilihan email dan WhatsApp pada prototype masih berupa simulasi.', 'Baca catatan transaksi. Centang pernyataan bahwa status transaksi masih Pending sampai diperiksa Amil.', 'Tekan Konfirmasi Zakat untuk memproses transaksi dan menerbitkan QR. Tunjukkan QR kepada Amil untuk verifikasi pembayaran. Simpan struk digital pada perangkat Anda.'], preview: [['Jenis zakat', 'Zakat Fitrah'], ['Media pembayaran', 'Uang (Rp) / Beras (kg)'], ['Jumlah jiwa / unit', 'Isi sesuai kewajiban'], ['Nominal', 'Contoh Rp 180.000'], ['Status setelah simpan', 'Pending'], ['Tombol', 'Konfirmasi Zakat / Pembayaran']], result: 'Nomor transaksi dan QR tampil pada struk. Bawa QR tersebut ke meja Amil untuk pemeriksaan dan pembayaran.', caution: 'Satu akun hanya dapat membuat satu transaksi dalam satu lembaga pada satu periode. QR Pending berlaku maksimal 2 jam sejak transaksi dibuat atau sampai periode ditutup, mana yang lebih dahulu. QR bukan bukti pembayaran lunas.' },
+          { menu: 'Rencana Bayar Zakat', goal: 'Menyimpan rencana pembayaran mandiri agar Amil dapat memeriksanya melalui QR.', steps: ['Pastikan lembaga yang dipilih benar dan periode zakat sedang aktif.', 'Buka menu Rencana Bayar Zakat pada sidebar, lalu tekan Mulai rencana bayar zakat.', 'Isi rincian yang diperlukan. Maksimal ada tujuh kombinasi unik: Zakat Fitrah uang, Zakat Fitrah beras, Zakat Maal, Zakat Profesi, Fidyah, Kafarat, dan Infak/Sedekah. Setiap kombinasi hanya satu kali; Fitrah boleh muncul dua kali hanya jika medianya berbeda. Pilihan yang sudah dipakai tidak dapat dipilih ulang. Gunakan Tambah rincian untuk pilihan yang tersisa dan Hapus baris bila ingin mengganti pilihan.', 'Untuk Fitrah, jumlah jiwa uang dan beras disinkronkan dengan seluruh tanggungan keluarga. Pastikan total rincian media tidak melampaui jumlah tanggungan.', 'Periksa nilai kewajiban dan nominal pembayaran setiap baris. Kewajiban positif tidak boleh dibayar kurang. Pembayaran lebih dari Fitrah, Maal, Profesi, Fidyah, atau Kafarat hanya dapat dilanjutkan dengan mengalihkan selisih menjadi Infak/Sedekah pada media yang sama melalui persetujuan/konfirmasi. Kewajiban nol tidak dipaksa memiliki minimum.', 'Pilih saluran notifikasi yang diinginkan. Pilihan email dan WhatsApp pada prototype masih berupa simulasi.', 'Baca catatan transaksi. Centang pernyataan bahwa status transaksi masih Pending sampai diperiksa Amil.', 'Tekan Konfirmasi Zakat untuk memproses transaksi dan menerbitkan QR. Tunjukkan QR kepada Amil untuk verifikasi pembayaran. Simpan struk digital pada perangkat Anda.'], preview: [['Batas rincian', '7 kombinasi unik'], ['Kategori/media', 'Fitrah uang + beras · Maal · Profesi · Fidyah · Kafarat · Infak'], ['Jumlah jiwa Fitrah', 'Sinkron dengan tanggungan'], ['Validasi pembayaran', 'Tidak boleh kurang dari kewajiban positif'], ['Kelebihan', 'Dialihkan ke Infak/Sedekah'], ['Status setelah simpan', 'Pending · QR'], ['Tombol', 'Konfirmasi Zakat / Pembayaran']], result: 'Nomor transaksi dan QR tampil pada struk. Bawa QR tersebut ke meja Amil untuk pemeriksaan dan pembayaran.', caution: 'Satu akun hanya dapat membuat satu transaksi dalam satu lembaga pada satu periode. QR Pending berlaku maksimal 2 jam sejak transaksi dibuat atau sampai periode ditutup, mana yang lebih dahulu. QR bukan bukti pembayaran lunas.' },
           { menu: 'Riwayat dan Bukti Transaksi', goal: 'Melihat transaksi periode sebelumnya dan membuka bukti atau QR milik akun sendiri.', steps: ['Pada dashboard pribadi, buka tabel Riwayat zakat sebelumnya untuk periode yang telah berlalu atau lembaga lain yang terhubung.', 'Periksa tanggal, periode/lembaga, nomor transaksi, jenis zakat, nilai uang/beras, serta status.', 'Tekan Lihat bukti pada baris transaksi yang ingin diperiksa.', 'Pada struk, gunakan Unduh gambar PNG, Cetak / Simpan PDF, atau Cetak thermal bila diperlukan.', 'Status Terverifikasi hanya muncul bila berita acara Bendahara yang memuat transaksi tersebut sudah lulus rekonsiliasi.'], preview: [['Riwayat', 'Periode · Lembaga · Nomor'], ['Nilai', 'Uang (Rp) · Beras (kg)'], ['Status', 'Tahap Amil dan Bendahara'], ['Aksi bukti', 'Lihat bukti']], result: 'Anda dapat membuka kembali bukti transaksi dari periode sebelumnya yang terhubung dengan identitas pribadi.' },
         ],
         faqs: [['Apakah saya harus memilih lembaga saat daftar akun?', 'Tidak. Pendaftaran awal hanya meminta nama lengkap, nomor HP, email, dan alamat. Pilih lembaga setelah login melalui menu Layanan Mandiri.'], ['Apakah QR berarti saya sudah membayar?', 'Belum. QR hanya identitas rencana transaksi. Pembayaran dicatat setelah Amil memeriksa rincian, menerima pembayaran, dan mengesahkannya.'], ['Mengapa tombol Mulai rencana bayar zakat tidak tersedia?', 'Periksa apakah lembaga sudah dipilih, periode sudah aktif, dan Anda belum membuat transaksi untuk lembaga dan periode yang sama.'], ['Apakah akun dapat bergabung ke banyak lembaga?', 'Ya. Namun transaksi, QR, dan verifikasi tetap terpisah untuk setiap lembaga.'], ['Apakah email atau WhatsApp sudah pasti terkirim?', 'Belum. Pada prototype, kanal tersebut hanya pilihan simulasi dan belum terhubung ke layanan pengiriman.']]
@@ -2842,7 +2929,7 @@
         modules: [
           { menu: 'Ringkasan', goal: 'Melihat periode aktif dan mengetahui pintasan ke menu transaksi.', steps: ['Periksa nama lembaga dan periode pada bagian atas halaman.', 'Lihat jumlah transaksi menunggu verifikasi agar Anda mengetahui antrean yang perlu dilayani.', 'Tekan menu Penerimaan & Verifikasi untuk membuat transaksi konter.'], preview: [['Role', 'Operator'], ['Lembaga / periode', 'Pastikan benar'], ['Pintasan', 'Penerimaan & Verifikasi']], result: 'Anda siap melayani transaksi pada lembaga dan periode yang benar.' },
           { menu: 'Data Muzakki', goal: 'Mencari, memeriksa, dan mengelola identitas, tanggungan, serta kartu digital warga pada lembaga aktif.', steps: ['Buka Data Muzakki.', 'Gunakan pencarian untuk nama, nomor HP, email, ID person/Muzakki, atau kode kartu. Hasil dibatasi pada lembaga aktif.', 'Buka Kartu QR pada baris orang untuk melihat QR, mengunduh PNG, atau Cetak / Simpan PDF. Admin dapat menerbitkan kartu untuk anggota lembaga yang belum memiliki kartu.', 'Bila warga belum terdaftar, tekan Tambah Muzakki.', 'Isi Nama lengkap, alamat, dan minimal satu kontak. Setiap nomor HP dan email yang diisi harus unik di dalam lembaga ini; kontak yang dipakai orang lain akan ditolak.', 'Pada bagian Tanggungan keluarga (opsional), pilih isi nama lengkap + hubungan setiap anggota, atau isi jumlah saja tanpa nama bila warga memilih menjaga privasi. Bila tidak dibutuhkan, biarkan tidak diisi.', 'Tekan Simpan data Muzakki. Ringkasan tanggungan tampil pada kolom direktori; untuk pendaftaran baru sistem juga menerbitkan kartu dan menampilkan simulasi pesan.', 'Bila warga sudah terdaftar, jangan membuat duplikasi. Pilih data yang ditemukan saat mengisi transaksi; data tanggungan tersimpan akan dimuat sebagai acuan Fitrah.'], preview: [['Pencarian', 'Nama · HP · Email · ID · Kode'], ['Tanggungan', 'Nama + hubungan / jumlah saja'], ['Kartu', 'QR · PNG · PDF'], ['Kontak', 'Unik pada lembaga aktif'], ['Tombol', 'Tambah Muzakki · Kartu QR']], result: 'Data warga, tanggungan opsional dan kartu digital terikat pada lembaga aktif serta dapat dipakai saat input konter.', caution: 'Akun Muzakki mandiri bersifat global, sedangkan kartu dan tanggungan person adalah data membership per lembaga. Akun mandiri mengelola daftar keluarga melalui Layanan Mandiri.' },
-          { menu: 'Penerimaan & Verifikasi · Input Konter', goal: 'Mencatat rencana zakat atau pembayaran non-zakat dari warga walk-in sebagai Pending serta memastikan identitas pembayar benar.', steps: ['Buka Penerimaan & Verifikasi, lalu tekan Input transaksi konter.', 'Gunakan pemilih Identitas terdaftar (opsional) atau kotak pencarian untuk mencari Muzakki maupun Mustahik berdasarkan nama, nomor HP, email, ID person, atau kode kartu pada lembaga aktif.', 'Alternatifnya, pindai QR kartu Muzakki dengan kamera, unggah gambar QR, atau tempel token QR secara manual lalu tekan Cari QR. QR lembaga lain akan ditolak. Setelah identitas dipilih, periksa nama dan kontak. Jika person adalah Mustahik terverifikasi, form hanya menyediakan Fidyah, Kafarat, dan Infak/Sedekah serta menonaktifkan tanggungan keluarga.', 'Bila orang belum terdaftar, pilih Input data baru lalu lengkapi nama, alamat, serta minimal satu kontak. Kontak yang sama tidak boleh dipakai dua identitas dalam lembaga ini.', 'Pada Tanggungan keluarga (opsional), pilih nama lengkap + hubungan atau jumlah saja tanpa nama. Jika dilewati dan identitas belum memiliki tanggungan, nilai awal Fitrah adalah satu jiwa.', 'Pilih status Warga daerah atau Non-daerah. Bila warga, pilih RW dan RT dari master lembaga, lalu periksa alamat.', 'Pilih kategori pembayaran yang tersedia. Untuk identitas Mustahik terverifikasi hanya Fidyah, Kafarat, dan Infak/Sedekah yang dapat dipilih. Untuk person non-Mustahik, keenam kategori tetap tersedia; jumlah jiwa lintas baris Zakat Fitrah uang/beras harus mengikuti jumlah tanggungan.', 'Periksa kembali rincian dan angka yang tampil. Isi catatan bila diperlukan, lalu tekan tombol konfirmasi yang sesuai (Konfirmasi Zakat atau Konfirmasi Pembayaran) untuk mencatat transaksi dan menerbitkan QR.', 'Jika identitas baru membuat transaksi yang memuat zakat, kartu Muzakki lembaga diterbitkan dan simulasi pesan kartu QR ditampilkan. Transaksi non-zakat tidak otomatis menerbitkan kartu Muzakki.', 'Setelah struk muncul, berikan QR transaksi kepada pembayar dan arahkan ke meja Amil. Jangan menerima uang atau menekan verifikasi pembayaran.'], preview: [['Pencarian', 'Nama · HP · Email · ID · Kode kartu'], ['QR kartu', 'Kamera · unggah gambar · token manual'], ['Tanggungan', 'Nama + hubungan / jumlah saja'], ['Status awal', 'Pending'], ['Kartu baru', 'Simulasi pesan · PNG · PDF'], ['Tombol', 'Konfirmasi Zakat']], result: 'Transaksi muncul dengan status Pending dan QR transaksi untuk Amil; identitas baru juga memiliki kartu QR khusus lembaga.', caution: 'QR kartu Muzakki berbeda dari QR transaksi. QR kartu hanya mengidentifikasi keanggotaan pada lembaga penerbit dan tidak mengesahkan pembayaran. Operator tidak menerima uang atau mengubah status menjadi Paid.' },
+          { menu: 'Penerimaan & Verifikasi · Input Konter', goal: 'Mencatat rencana zakat atau pembayaran non-zakat dari warga walk-in sebagai Pending serta memastikan identitas pembayar benar.', steps: ['Buka Penerimaan & Verifikasi, lalu tekan Input transaksi konter.', 'Gunakan pemilih Identitas terdaftar (opsional) atau kotak pencarian untuk mencari Muzakki maupun Mustahik berdasarkan nama, nomor HP, email, ID person, atau kode kartu pada lembaga aktif.', 'Alternatifnya, pindai QR kartu Muzakki dengan kamera, unggah gambar QR, atau tempel token QR secara manual lalu tekan Cari QR. QR lembaga lain akan ditolak. Setelah identitas dipilih, periksa nama dan kontak. Jika person adalah Mustahik terverifikasi, form hanya menyediakan Fidyah, Kafarat, dan Infak/Sedekah serta menonaktifkan tanggungan keluarga.', 'Bila orang belum terdaftar, pilih Input data baru lalu lengkapi nama, alamat, serta minimal satu kontak. Kontak yang sama tidak boleh dipakai dua identitas dalam lembaga ini.', 'Pada Tanggungan keluarga (opsional), pilih nama lengkap + hubungan atau jumlah saja tanpa nama. Jika dilewati dan identitas belum memiliki tanggungan, nilai awal Fitrah adalah satu jiwa.', 'Pilih status Warga daerah atau Non-daerah. Bila warga, pilih RW dan RT dari master lembaga, lalu periksa alamat.', 'Pilih rincian yang tersedia. Untuk person non-Mustahik, maksimal tujuh kombinasi unik: Fitrah uang, Fitrah beras, Maal, Profesi, Fidyah, Kafarat, dan Infak/Sedekah; setiap kombinasi hanya satu kali. Pilihan yang telah digunakan dinonaktifkan, tombol tambah menawarkan kombinasi tersisa, dan Hapus baris membebaskan pilihan. Fitrah uang/beras tetap disinkronkan agar jumlah jiwa total tidak melampaui tanggungan.', 'Untuk Mustahik terverifikasi, pertahankan pembatasan konter yang berlaku: hanya Fidyah, Kafarat, dan Infak/Sedekah, masing-masing satu rincian (maksimal tiga).', 'Pastikan setiap kewajiban positif dibayar minimal sesuai estimasi; kurang bayar ditolak. Kelebihan Fitrah, Maal, Profesi, Fidyah, atau Kafarat hanya dapat disimpan setelah dialihkan menjadi Infak/Sedekah pada media yang sama. Bila kewajiban nol, tidak ada minimum atau pengalihan otomatis.', 'Periksa kembali rincian dan angka yang tampil. Isi catatan bila diperlukan, lalu tekan tombol konfirmasi yang sesuai (Konfirmasi Zakat atau Konfirmasi Pembayaran) untuk mencatat transaksi dan menerbitkan QR.', 'Jika identitas baru membuat transaksi yang memuat zakat, kartu Muzakki lembaga diterbitkan dan simulasi pesan kartu QR ditampilkan. Transaksi non-zakat tidak otomatis menerbitkan kartu Muzakki.', 'Setelah struk muncul, berikan QR transaksi kepada pembayar dan arahkan ke meja Amil. Jangan menerima uang atau menekan verifikasi pembayaran.'], preview: [['Pencarian', 'Nama · HP · Email · ID · Kode kartu'], ['QR kartu', 'Kamera · unggah gambar · token manual'], ['Tanggungan', 'Nama + hubungan / jumlah saja'], ['Status awal', 'Pending'], ['Kartu baru', 'Simulasi pesan · PNG · PDF'], ['Tombol', 'Konfirmasi Zakat']], result: 'Transaksi muncul dengan status Pending dan QR transaksi untuk Amil; identitas baru juga memiliki kartu QR khusus lembaga.', caution: 'QR kartu Muzakki berbeda dari QR transaksi. QR kartu hanya mengidentifikasi keanggotaan pada lembaga penerbit dan tidak mengesahkan pembayaran. Operator tidak menerima uang atau mengubah status menjadi Paid.' },
           { menu: 'Struk Digital dan Cetak', goal: 'Menyerahkan bukti rencana transaksi yang mudah dibuka oleh Amil.', steps: ['Pada daftar transaksi, cari nomor transaksi yang baru dibuat.', 'Tekan Struk / QR atau buka rincian transaksi bila tombol tersedia.', 'Pastikan nama pihak pembayar, label Muzakki atau Mufdi/Munfiq, rincian kategori, kuantitas/satuan, total uang atau beras, dan QR benar.', 'Gunakan Unduh gambar PNG untuk mengirim gambar melalui perangkat, Cetak / Simpan PDF untuk arsip, atau Cetak thermal 80 mm bila printer konter tersedia.', 'Pastikan QR terlihat jelas dan tidak terpotong sebelum diserahkan.'], preview: [['Pihak pembayar', 'Muzakki atau Mufdi/Munfiq'], ['Nomor transaksi', 'Kode unik'], ['Total', 'Rupiah dan kilogram'], ['QR', 'Harus terlihat jelas'], ['Pilihan', 'PNG · PDF · Thermal']], result: 'Pembayar membawa atau menampilkan QR yang terbaca di meja Amil.', caution: 'Struk berstatus Pending adalah struk rencana, bukan Bukti Setor Zakat resmi. Bukti setor yang sah diterbitkan setelah proses verifikasi Amil.' },
           { menu: 'Koreksi Terkendali', goal: 'Melaporkan kesalahan data transaksi tanpa menghapus atau menimpa transaksi sumber.', steps: ['Buka Koreksi Terkendali atau gunakan tombol Ajukan koreksi pada transaksi yang memenuhi syarat.', 'Pilih transaksi yang salah dan bandingkan angka uang serta beras pada transaksi asli.', 'Isi nilai yang seharusnya dalam rupiah dan kilogram.', 'Tuliskan alasan koreksi dengan jelas, misalnya salah input nominal atau salah satuan.', 'Tekan Kirim permintaan koreksi. Catat bahwa statusnya menunggu keputusan Bendahara.', 'Periksa kembali halaman koreksi untuk melihat keputusan. Jangan membuat transaksi pengganti sebelum mengikuti arahan Amil dan Bendahara.'], preview: [['Nilai lama', 'Tertera dari transaksi asli'], ['Nilai usulan', 'Uang baru · Beras baru'], ['Alasan', 'Wajib dijelaskan'], ['Status', 'Menunggu keputusan'], ['Tombol', 'Kirim permintaan koreksi']], result: 'Permintaan koreksi tersimpan sebagai catatan terpisah dan transaksi sumber tetap ada.', caution: 'Operator tidak dapat menyetujui koreksi sendiri. Bendahara meninjau dan mencatat keputusan.' }
         ],
@@ -2856,7 +2943,7 @@
           { menu: 'Ringkasan', goal: 'Melihat kondisi antrean dan akses cepat ke proses verifikasi.', steps: ['Periksa lembaga dan periode aktif.', 'Lihat kartu Menunggu Amil untuk mengetahui antrean transaksi Pending.', 'Gunakan pintasan Scan QR atau buka Penerimaan & Verifikasi.', 'Selesaikan verifikasi secara berurutan dan jangan mengesahkan transaksi yang belum diterima pembayarannya.'], preview: [['Transaksi periode', 'Semua transaksi lembaga'], ['Menunggu Amil', 'QR yang belum disahkan'], ['Paid · disahkan Amil', 'Pembayaran yang sudah disahkan Amil; belum tentu lulus rekonsiliasi Bendahara'], ['Pintasan', 'Penerimaan & Verifikasi']], result: 'Anda mengetahui antrean dan dapat mulai melayani transaksi.' },
           { menu: 'Pelacakan Shift Amil', goal: 'Melihat riwayat pelayanan dan transaksi pada shift milik akun Amil yang sedang digunakan.', steps: ['Buka Pelacakan Shift Amil dari kelompok Manajemen & Sistem untuk melihat shift milik Anda sendiri.', 'Untuk memulai pelayanan baru, buka Penerimaan & Verifikasi dan tekan Mulai Shift. Tidak ada form input shift manual.', 'Pindai QR dan sahkan transaksi setelah akad serta penerimaan fisik benar-benar selesai. Transaksi yang disahkan otomatis masuk ke shift yang aktif.', 'Periksa waktu mulai, waktu selesai, durasi, jumlah transaksi, total uang, dan total beras pada setiap shift.', 'Unduh CSV atau XLSX untuk menyimpan laporan milik Anda. Shift otomatis ditutup ketika Anda logout atau keluar dari akun/halaman aplikasi.'], preview: [['Akses data', 'Hanya shift milik akun ini'], ['Mulai pelayanan', 'Tombol Mulai Shift'], ['Transaksi', 'Terkait otomatis saat disahkan'], ['Penutupan', 'Tombol Tutup Shift / logout otomatis'], ['Laporan', 'CSV dan XLSX milik sendiri']], result: 'Amil dapat memeriksa aktivitas shift sendiri tanpa memasukkan catatan shift atau jumlah transaksi secara manual.', caution: 'Pada prototype browser lokal, penutupan saat logout dan pergantian akun berjalan langsung; penutupan ketika tab ditutup bergantung pada event browser. Implementasi produksi harus menutup shift pada backend.' },
           { menu: 'Data Muzakki · Bantuan Input Konter', goal: 'Membantu warga mencari identitas dan kartu yang tepat atau mendaftar saat Operator tidak tersedia.', steps: ['Buka Data Muzakki dan cari warga berdasarkan nama, nomor HP, email, ID Muzakki/person, atau kode kartu.', 'Tekan Kartu QR untuk melihat atau mengunduh PNG/Cetak PDF milik anggota lembaga aktif. QR hanya berlaku pada lembaga penerbit.', 'Bila warga belum ada, tekan Tambah Muzakki dan lengkapi identitas, status domisili, RW/RT dari master bila warga daerah, serta alamat.', 'Pada bagian Tanggungan keluarga (opsional), tawarkan pilihan nama lengkap + hubungan atau jumlah saja tanpa nama. Jangan memaksa pengisian bila tidak diperlukan.', 'Nomor HP dan email yang diisi harus unik dalam lembaga aktif. Bila kontak sudah terpakai, jangan mengganti data secara asal; periksa identitas dengan warga dan Admin.', 'Simpan data warga. Ringkasan tanggungan terlihat pada direktori, kartu QR diterbitkan, dan simulasi pesan berisi kartu ditampilkan untuk kanal kontak yang tersedia.', 'Untuk input transaksi, buka Penerimaan & Verifikasi lalu gunakan Input transaksi konter. Cari data lewat kotak pencarian atau scan QR kartu; QR dari lembaga lain ditolak. Data tanggungan person dimuat kembali.', 'Pastikan total jiwa seluruh rincian Fitrah uang/beras sama dengan jumlah tanggungan sebelum Konfirmasi Zakat.'], preview: [['Pencarian', 'Nama · HP · Email · ID · Kode'], ['Tanggungan', 'Nama + hubungan / jumlah saja'], ['Kartu', 'QR · PNG · PDF'], ['Kontak', 'Unik per lembaga'], ['Input transaksi', 'Cari / Scan kartu Muzakki']], result: 'Warga mendapat pencatatan, ringkasan tanggungan dan kartu lembaga yang benar tanpa mengubah tahapan verifikasi transaksi.', caution: 'Hak input konter diberikan kepada Amil agar layanan tetap berjalan ketika Operator tidak tersedia. Operator tidak memperoleh hak verifikasi Amil; QR kartu tidak sama dengan QR transaksi.' },
-          { menu: 'Penerimaan & Verifikasi · Scan QR', goal: 'Memeriksa sumber transaksi, identitas, rincian zakat, dan mengesahkan pembayaran.', steps: ['Pastikan shift sudah dibuka. Jika belum, tekan Mulai Shift terlebih dahulu.', 'Pada kartu Scan QR transaksi, pilih Buka kamera dan izinkan akses kamera bila diminta. Arahkan kamera ke QR pada struk transaksi. Anda juga dapat memilih Unggah gambar QR.', 'Jika kamera tidak dapat digunakan, unggah gambar QR dari struk, atau tempel token/ketik nomor seri pada kolom input, lalu tekan Periksa QR.', 'Baca detail transaksi yang muncul. Cocokkan nama pihak pembayar, label Muzakki atau Mufdi/Munfiq, lembaga asal, rincian kategori beserta satuannya, nominal uang, dan berat beras.', 'Pastikan lembaga pada transaksi sama dengan lembaga tempat Anda bertugas. Jangan memverifikasi QR lembaga lain.', 'Untuk transaksi zakat, pandu Muzakki melakukan niat dan akad sesuai ketentuan lembaga. Untuk transaksi Fidyah, Kafarat, atau Infak/Sedekah, ikuti prosedur penerimaan lembaga yang relevan. Pastikan uang atau beras benar-benar diterima dan jumlah fisiknya cocok.', 'Setelah seluruh pemeriksaan benar, gunakan tindakan verifikasi pada rincian transaksi. Periksa konfirmasi sebelum menyelesaikan.', 'Pastikan status berubah menjadi Paid setelah Amil mengesahkan pembayaran. Status ini belum berarti lulus rekonsiliasi Bendahara.'], preview: [['Pemindai', 'Kamera · unggah gambar · token manual'], ['Identitas', 'Nama · Lembaga · Pihak pembayar · Satuan'], ['Rincian', 'Kategori · Uang · Beras'], ['Petugas', 'Identitas Amil yang sedang login'], ['Aksi akhir', 'Verifikasi setelah akad dan pembayaran']], result: 'Transaksi berubah menjadi terverifikasi dan masuk perhitungan setoran shift.', caution: 'QR yang valid tidak membuktikan bahwa uang sudah diterima. Jangan menekan verifikasi sebelum akad dan penerimaan fisik selesai. Kamera memerlukan HTTPS dan izin perangkat.' },
+          { menu: 'Penerimaan & Verifikasi · Scan QR', goal: 'Memeriksa sumber transaksi, identitas, rincian zakat, dan mengesahkan pembayaran.', steps: ['Pastikan shift sudah dibuka. Jika belum, tekan Mulai Shift terlebih dahulu.', 'Pada kartu Scan QR transaksi, pilih Buka kamera dan izinkan akses kamera bila diminta. Arahkan kamera ke QR pada struk transaksi. Anda juga dapat memilih Unggah gambar QR.', 'Jika kamera tidak dapat digunakan, unggah gambar QR dari struk, atau tempel token/ketik nomor seri pada kolom input, lalu tekan Periksa QR.', 'Baca detail transaksi yang muncul. Cocokkan nama pihak pembayar, label Muzakki atau Mufdi/Munfiq, lembaga asal, rincian kategori beserta satuannya, nominal uang, dan berat beras.', 'Bila struk menampilkan baris Infak/Sedekah hasil pengalihan kelebihan, cocokkan nominal serta medianya dengan struk dan pastikan tidak tercampur dengan rincian zakat asal.', 'Pastikan lembaga pada transaksi sama dengan lembaga tempat Anda bertugas. Jangan memverifikasi QR lembaga lain.', 'Untuk transaksi zakat, pandu Muzakki melakukan niat dan akad sesuai ketentuan lembaga. Untuk transaksi Fidyah, Kafarat, atau Infak/Sedekah, ikuti prosedur penerimaan lembaga yang relevan. Pastikan uang atau beras benar-benar diterima dan jumlah fisiknya cocok.', 'Setelah seluruh pemeriksaan benar, gunakan tindakan verifikasi pada rincian transaksi. Periksa konfirmasi sebelum menyelesaikan.', 'Pastikan status berubah menjadi Paid setelah Amil mengesahkan pembayaran. Status ini belum berarti lulus rekonsiliasi Bendahara.'], preview: [['Pemindai', 'Kamera · unggah gambar · token manual'], ['Identitas', 'Nama · Lembaga · Pihak pembayar · Satuan'], ['Rincian', 'Kategori · Uang · Beras'], ['Petugas', 'Identitas Amil yang sedang login'], ['Aksi akhir', 'Verifikasi setelah akad dan pembayaran']], result: 'Transaksi berubah menjadi terverifikasi dan masuk perhitungan setoran shift.', caution: 'QR yang valid tidak membuktikan bahwa uang sudah diterima. Jangan menekan verifikasi sebelum akad dan penerimaan fisik selesai. Kamera memerlukan HTTPS dan izin perangkat.' },
           { menu: 'Struk dan Bukti Setor Zakat', goal: 'Memberikan bukti kepada Muzakki setelah status pembayaran berhasil disahkan.', steps: ['Setelah verifikasi, buka transaksi yang baru selesai dari daftar transaksi.', 'Tekan Struk / QR untuk melihat identitas, nilai, status, dan kode QR transaksi.', 'Pastikan judul bukti menunjukkan Bukti Setor Zakat · Simulasi dan status sudah terverifikasi.', 'Gunakan Unduh gambar PNG, Cetak / Simpan PDF, atau Cetak thermal 80 mm sesuai perangkat yang tersedia.', 'Berikan salinan kepada Muzakki dan simpan arsip sesuai prosedur lembaga.'], preview: [['Judul bukti', 'Bukti Setor Zakat · Simulasi'], ['Nomor transaksi', 'Kode unik'], ['Status', 'Paid · disahkan Amil'], ['Aksi', 'PNG · PDF · Thermal 80 mm']], result: 'Muzakki menerima bukti transaksi yang telah diverifikasi dalam bentuk digital atau cetak.', caution: 'Semua bukti pada prototype masih berlabel simulasi. Jangan menyebutnya dokumen resmi untuk keperluan hukum atau perpajakan.' },
           { menu: 'Ketentuan, Dalil, Doa dan Akad', goal: 'Menggunakan halaman referensi saat memandu proses akad dan layanan zakat.', steps: ['Buka menu Dalil, Ketentuan & Akad.', 'Baca urutan layanan dan rujukan yang ditampilkan sebelum bertugas.', 'Saat melayani, sampaikan niat dan doa dengan bahasa yang dipahami Muzakki serta ikuti arahan pembimbing agama lembaga.', 'Pastikan Muzakki memahami jenis zakat dan nilai yang akan diserahkan.', 'Lanjutkan ke verifikasi pembayaran hanya setelah proses akad dan penerimaan selesai.'], preview: [['Rujukan', 'QS. At-Taubah ayat 103 · QS. Al-Baqarah ayat 43'], ['Materi', 'Doa dan niat ilustratif'], ['Penggunaan', 'Panduan saat akad'], ['Validasi', 'Perlu pemeriksaan pembimbing agama']], result: 'Amil memiliki referensi ringkas untuk menjalankan layanan dengan tertib.', caution: 'Lafaz pada halaman ini merupakan materi ilustratif dan perlu disahkan pembimbing agama lembaga. Tombol verifikasi tidak dengan sendirinya menjadikan akad sah.' },
           { menu: 'Koreksi Terkendali', goal: 'Mengajukan perbaikan jika ditemukan kesalahan pada transaksi yang telah diproses.', steps: ['Cari transaksi terkait pada halaman Penerimaan & Verifikasi atau Koreksi Terkendali.', 'Tekan Ajukan koreksi pada transaksi yang tersedia.', 'Isi nominal uang dan jumlah beras yang benar.', 'Tuliskan alasan yang dapat diperiksa, misalnya perbedaan hasil hitung atau salah satuan.', 'Kirim permintaan dan tunggu tinjauan Bendahara. Jangan mengubah catatan transaksi sumber secara manual.'], preview: [['Transaksi asal', 'Nomor dan nilai yang tercatat'], ['Nilai seharusnya', 'Uang · Beras'], ['Alasan', 'Wajib diisi'], ['Status', 'Menunggu keputusan Bendahara']], result: 'Permintaan perbaikan tercatat tanpa menghapus bukti transaksi awal.' }
@@ -2944,7 +3031,7 @@
 
   function prototypePage() {
     const items = [
-      ['Konfirmasi satu transaksi per periode untuk Muzakki', 'Perlu keputusan stakeholder', 'Tentukan apakah satu transaksi aktif dapat memuat beberapa jenis zakat atau perlu transaksi terpisah per jenis.'],
+      ['Kombinasi rincian dan pembayaran minimum per transaksi', 'Diputuskan stakeholder · maksimal 7 kombinasi unik', 'Satu pembayar dapat menginput satu kali untuk setiap kombinasi: Fitrah uang, Fitrah beras, Maal, Profesi, Fidyah, Kafarat, dan Infak/Sedekah. Kurang bayar atas kewajiban positif ditolak; kelebihan dialihkan menjadi Infak/Sedekah.'],
       ['Klaim riwayat Walk-in oleh akun baru', 'Menunggu verifikasi kontak', 'Riwayat lama tidak ditautkan otomatis. Perlu OTP atau proses verifikasi kontak dan persetujuan sebelum histori lintas lembaga diklaim.'],
       ['Masa berlaku QR Pending', '2 jam sejak transaksi dibuat', 'Kebijakan diterapkan pada semua kanal transaksi; periode yang ditutup lebih dahulu tetap mengakhiri QR.'],
       ['Koreksi setelah setoran dan pelaporan rekening', 'Perlu SOP', 'Tetapkan batas waktu koreksi, pejabat penyetuju kedua, dan perlakuan akuntansi.'],
@@ -4376,8 +4463,14 @@
     const id = form.dataset.id
     let afterSave = null
     try {
+      if (form.dataset.v5Form === 'self-transaction') {
+        // Recheck the household target at submit time too; UI synchronization
+        // alone must not allow a stale or edited draft to exceed dependents.
+        const householdCount = householdForUser().length || 1
+        synchronizeFitrahData(d, householdCount)
+      }
       if (form.dataset.v5Form === 'operator-transaction') {
-        // Normalize Fitrah jiwa before excess-payment confirmation so the preview
+        // Normalize Fitrah jiwa before validation/confirmation so the preview
         // uses the registered household size, not a stale single-line default.
         const selectedPerson = d.personId ? db.persons.find((person) => person.id === d.personId && person.tenantId === currentTenantId()) : null
         validateCounterCategoriesForPerson(selectedPerson, d)
@@ -4385,7 +4478,11 @@
         const effectiveFamily = selectedMustahik ? null : parseFamilyDependents(d) || selectedPerson?.familyDependents || null
         if (effectiveFamily) synchronizeFitrahData(d, familyDependentsCount(effectiveFamily))
       }
-      if (['self-transaction', 'operator-transaction'].includes(form.dataset.v5Form) && maybeConfirmExcess(form, d)) return
+      if (['self-transaction', 'operator-transaction'].includes(form.dataset.v5Form)) {
+        const shared = form.querySelector?.('[data-shared-transaction="yes"]')
+        transactionPaymentFromData(d, rulesForSharedTransaction(shared || form))
+        if (maybeConfirmExcess(form, d)) return
+      }
       switch (form.dataset.v5Form) {
         case 'muzakki-register': submitMuzakkiRegistration(d); A.clearModalDraft?.(form); return
         case 'self-profile': selfProfileSave(d); break

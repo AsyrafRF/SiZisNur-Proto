@@ -126,14 +126,14 @@ Transaksi muncul pada daftar transaksi lembaga yang sama sehingga petugas dapat 
 
 ### Langkah 6 — Modul input transaksi bersama
 
-Formulir publik menggunakan pembangun form, mesin kalkulasi, parser baris, pemeriksaan kelebihan, model rincian, dan renderer struk yang sama dengan Layanan Mandiri Muzakki serta input konter Operator/Amil. Satu transaksi dapat memuat beberapa baris jenis/media (maksimal 12), misalnya Fitrah uang, Fitrah beras, dan Fidyah uang dalam satu nomor transaksi/QR. Dalam aturan prototype, media beras tersedia untuk Fitrah; kategori lain menggunakan uang. Total uang (Rp) dan beras (kg) dihitung terpisah.
+Formulir publik menggunakan pembangun form, mesin kalkulasi, parser baris, pemeriksaan kelebihan, model rincian, dan renderer struk yang sama dengan Layanan Mandiri Muzakki serta input konter Operator/Amil. Satu pembayar dapat menginput maksimal tujuh kombinasi unik dalam satu nomor transaksi/QR: Fitrah uang, Fitrah beras, Maal, Profesi, Fidyah, Kafarat, dan Infak/Sedekah. Kombinasi yang telah dipilih tidak dapat dipilih ulang; tombol tambah mengambil kombinasi yang masih tersedia dan baris dapat dihapus. Dalam aturan prototype, media beras tersedia untuk Fitrah; kategori lain menggunakan uang. Total uang (Rp) dan beras (kg) dihitung terpisah. Jumlah jiwa Fitrah uang/beras tetap disinkronkan ke tanggungan dan ditolak bila jumlah rincian media melebihi target.
 
 Label **Sumber Input** pada transaksi publik menggunakan format `Publik (INISIAL)` berdasarkan nama Muzakki yang mengisi formulir. Label ini konsisten dengan format `Amil (INISIAL)`, `Konter (INISIAL)`, dan `Mandiri (INISIAL)` pada kanal lain; enum teknis asal transaksi tidak diubah.
 
 - Input Rupiah diformat dengan titik ribuan sesuai lokal Indonesia, misalnya `1.250.000`.
 - Input beras menerima koma desimal, misalnya `2,5` kg.
 - Setiap baris menampilkan kewajiban, nilai dibayar, kekurangan/kelebihan, dan parameter kategori yang relevan.
-- Jika kelebihan pada Fitrah/Maal/Profesi belum dicentang untuk dialihkan menjadi Infak/Sedekah, dialog konfirmasi bersama muncul sebelum penyimpanan.
+- Kewajiban positif pada setiap rincian harus dibayar minimal sesuai estimasi; kurang bayar ditolak. Kelebihan Fitrah/Maal/Profesi/Fidyah/Kafarat dialihkan ke Infak/Sedekah pada media yang sama setelah persetujuan. Dialog tidak menyediakan opsi menyimpan kelebihan pada kategori asal.
 - Struk publik memakai renderer yang sama dengan transaksi petugas dan Muzakki: identitas Lembaga, nomor, status, semua baris dan media, unit, total uang/beras, serta QR aktif bila transaksi belum terminal.
 
 Rincian kalkulasi dan aturan yang sama lintas jalur tercatat pada `docs/INPUT_TRANSAKSI_TERPADU.md`.
@@ -235,7 +235,7 @@ Semua item berikut merupakan pekerjaan sebelum Portal Zakat Publik boleh dipakai
 - Terapkan unique/partial index atau mekanisme lock transaksi untuk mencegah lebih dari satu transaksi terbuka untuk kunci bisnis yang disepakati (tenant, periode, person/account, jenis aturan bila diperlukan).
 - Periksa status transaksi pada server tepat sebelum insert.
 - Gunakan idempotency key untuk mencegah double-submit akibat klik berulang, jaringan terputus, refresh, atau retry.
-- Prototype saat ini mendukung satu bundel multi-rincian (multi-line) dalam satu nomor transaksi/QR, maksimal 12 baris; setiap baris menyimpan kategori dan media terpisah. Sebelum produksi, stakeholder tetap harus mengesahkan kebijakan kombinasi kategori, batas transaksi aktif per periode, pencatatan akuntansi, dan perlakuan pembayaran bertahap.
+- Prototype saat ini menerapkan keputusan stakeholder tujuh kombinasi rincian unik per pembayar dalam satu nomor transaksi/QR, dengan Fitrah uang dan beras sebagai dua kombinasi terpisah. Duplikasi ditolak di mesin transaksi; kurang bayar pada kewajiban positif ditolak; kelebihan dialihkan ke Infak/Sedekah pada media yang sama. Lihat `docs/KEPUTUSAN_STAKEHOLDER_RINCIAN_TRANSAKSI.md`. Sebelum produksi, tetap diperlukan desain pencatatan akuntansi, batas transaksi aktif per periode, pengembalian, settlement parsial, dan validasi ulang aturan di server.
 
 ### 8.6 State machine transaksi, QR transaksi, dan bukti
 

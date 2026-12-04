@@ -1,5 +1,17 @@
 # Changelog SiZisNur Prototype
 
+## Revisi stakeholder: tujuh kombinasi rincian unik dan validasi pembayaran — 4 Desember 2026
+
+- Mengganti batas input dari 12 menjadi maksimal tujuh kombinasi unik per pembayar/transaksi: Fitrah uang, Fitrah beras, Maal, Profesi, Fidyah, Kafarat, dan Infak/Sedekah. Fitrah uang dan beras merupakan dua kombinasi terpisah; media beras tetap hanya untuk Fitrah.
+- Membuat pilihan baris adaptif: jenis/media yang sudah dipakai dinonaktifkan, tombol tambah memilih kombinasi tersisa, dan Hapus baris tetap tersedia serta membebaskan kombinasi. Mesin transaksi menolak duplikasi dan payload lebih dari tujuh baris.
+- Mempertahankan sinkronisasi jumlah jiwa Fitrah terhadap tanggungan lintas media uang/beras serta menambah pemeriksaan ulang saat submit pada Layanan Mandiri, konter, dan Formulir Publik.
+- Menolak pembayaran yang kurang dari kewajiban pada setiap rincian dengan kewajiban positif. Kelebihan Fitrah, Maal, Profesi, Fidyah, dan Kafarat hanya dapat dialihkan ke Infak/Sedekah pada media yang sama; dialog tidak lagi menawarkan penyimpanan kelebihan pada kategori asal. Kewajiban nol tidak dipaksa memiliki minimum.
+- Mempertahankan pembatasan konter Mustahik terverifikasi (Fidyah, Kafarat, Infak/Sedekah), penghapusan baris, alur Pending–QR–verifikasi Amil, serta pembentukan rincian turunan Infak/Sedekah yang digabung menurut kategori/media.
+- Memperbarui README, panduan transaksi, evaluasi Portal Publik, cakupan fitur, QA, skenario UAT, tutorial Muzakki dan Operator/Amil di dalam aplikasi, serta mencatat keputusan pada `docs/KEPUTUSAN_STAKEHOLDER_RINCIAN_TRANSAKSI.md`.
+- Memperbarui regresi kalkulator, adaptivitas baris, dan Formulir Publik. Cache service worker dinaikkan ke `sizisnur-shell-v10-20261204-transaction-lines-7types`.
+
+Catatan: aturan maksimal 12 baris dan perlakuan lama kelebihan Fidyah/Kafarat yang disebut dalam entri historis di bawah telah digantikan oleh revisi ini.
+
 ## Pembatasan transaksi konter Mustahik dan pemisahan daftar Muzakki/Mufdi-Munfiq — 4 Desember 2026
 
 - Mengganti label pemilih menjadi **Identitas terdaftar (opsional)** dan mempertahankan pencarian tenant-scoped untuk Muzakki maupun Mustahik. Hanya record Mustahik berstatus `terverifikasi` yang diperlakukan sebagai penerima pada aturan konter; calon/record ditolak tidak otomatis dibatasi.

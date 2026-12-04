@@ -526,10 +526,10 @@
     A.render()
   }
   function transactionData(form) { return Object.fromEntries(new FormData(form).entries()) }
-  function createPublicTransaction(form, ctx, session) {
+  function createPublicTransaction(form, ctx, session, preparedData = null) {
     if (!session.personId && !session.identity) throw new Error('Identitas belum diverifikasi. Ulangi proses OTP.')
     if (Date.now() > session.verifiedUntil) throw new Error('Sesi verifikasi sudah berakhir. Silakan verifikasi kontak kembali.')
-    const data = transactionData(form)
+    const data = preparedData || transactionData(form)
     if (data.confirm !== 'yes') throw new Error('Konfirmasi bahwa transaksi masih Pending wajib dicentang.')
     const period = activePeriod(ctx.link.tenantId)
     if (!period || period.id !== ctx.link.periodId) throw new Error('Periode sudah tidak aktif. Minta tautan terbaru kepada petugas.')
@@ -702,8 +702,19 @@
       else if (form.dataset.publicIntakeForm === 'otp') verifyIdentityOtp(form, session, ctx)
       else if (form.dataset.publicIntakeForm === 'transaction') {
         const payload = transactionData(form)
+        const identityPerson = session.personId ? db().persons.find((item) => item.id === session.personId && item.tenantId === ctx.link.tenantId) : null
+        const familyDependents = session.identity?.familyDependents || identityPerson?.familyDependents || null
+        if (familyDependents) {
+          const dependentCount = window.__SIZISNUR_DEPENDENT_COUNT?.(familyDependents) || 1
+          window.__SIZISNUR_SYNC_FITRAH_DATA?.(payload, dependentCount)
+        }
+        const rules = db().rules.find((item) => item.tenantId === ctx.link.tenantId)
+        if (!rules) throw new Error('Tarif lembaga belum tersedia. Hubungi Admin lembaga.')
+        // Validate uniqueness and minimum obligations before asking to redirect any excess.
+        const payment = window.__SIZISNUR_TRANSACTION_PAYMENT?.(payload, rules)
+        if (!payment?.lines?.length) throw new Error('Kalkulator transaksi belum tersedia. Muat ulang prototype.')
         if (window.__SIZISNUR_MAY_CONFIRM_TRANSACTION_EXCESS?.(form, payload)) return
-        const tx = createPublicTransaction(form, ctx, session)
+        const tx = createPublicTransaction(form, ctx, session, payload)
         form.dataset.excessDecision = ''
         A.toast(`Rencana ${tx.serial} tersimpan sebagai Pending.`, 'success')
         A.render()

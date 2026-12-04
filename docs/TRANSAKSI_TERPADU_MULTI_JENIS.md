@@ -14,7 +14,7 @@ Perbedaan kanal hanya pada cara memperoleh identitas Muzakki dan konteks pencata
 
 ## Bentuk transaksi multi-baris
 
-Satu baris mewakili satu kombinasi **jenis zakat/donasi + media pembayaran**. Satu transaksi dapat memuat sampai 12 baris agar rincian tetap terbaca pada struk.
+Satu baris mewakili satu kombinasi **jenis zakat/donasi + media pembayaran**. Satu transaksi dapat memuat maksimal **7 rincian input unik**: Fitrah uang, Fitrah beras, Maal, Profesi, Fidyah, Kafarat, dan Infak/Sedekah.
 
 Contoh satu transaksi gabungan:
 
@@ -26,7 +26,7 @@ Contoh satu transaksi gabungan:
 
 Ketiga rincian tersebut tersimpan di bawah satu nomor transaksi, satu status, satu QR, dan satu struk. Sistem menjumlahkan kewajiban dan pembayaran uang serta beras secara terpisah. Jumlah jiwa Fitrah dijumlahkan dari semua baris Fitrah, baik uang maupun beras. Bila identitas Muzakki memiliki data tanggungan, total jiwa semua baris Fitrah disinkronkan ke jumlah tersebut; jumlah tidak digandakan pada tiap media. Lihat `INPUT_TRANSAKSI_TERPADU.md` dan `KEPUTUSAN_STAKEHOLDER_TANGGUNGAN_KELUARGA.md`.
 
-Kategori yang didukung: Zakat Fitrah, Zakat Maal, Zakat Profesi, Fidyah, Kafarat, dan Infak/Sedekah. **Batas aturan prototype saat ini:** pilihan beras hanya tersedia untuk Zakat Fitrah; kategori lain menggunakan uang. Jika ada aturan lembaga yang kelak mengizinkan bentuk natura untuk kategori lain, perubahan itu harus dimodelkan dan disetujui tersendiri, bukan diasumsikan oleh kalkulator.
+Kategori yang didukung: Zakat Fitrah, Zakat Maal, Zakat Profesi, Fidyah, Kafarat, dan Infak/Sedekah; Fitrah memiliki dua pilihan media sehingga total kombinasi input menjadi tujuh. Setiap kombinasi hanya boleh muncul satu kali dalam satu transaksi pembayar. Form secara adaptif menonaktifkan jenis/media yang sudah dipakai, tombol tambah memilih kombinasi yang belum digunakan, dan Hapus baris tetap tersedia serta membebaskan pilihan terkait. **Batas aturan prototype saat ini:** pilihan beras hanya tersedia untuk Zakat Fitrah; kategori lain menggunakan uang. Jika ada aturan lembaga yang kelak mengizinkan bentuk natura untuk kategori lain, perubahan itu harus dimodelkan dan disetujui tersendiri, bukan diasumsikan oleh kalkulator.
 
 ## Identitas konter, kategori Mustahik, dan pemisahan daftar
 
@@ -34,7 +34,7 @@ Pemilih identitas pada Input Transaksi Konter berlabel **Identitas terdaftar (op
 
 Jika person terverifikasi sebagai Mustahik dipilih, form konter hanya menyediakan **Fidyah, Kafarat, dan Infak/Sedekah**. Ketiga kategori Zakat Fitrah, Zakat Maal, dan Zakat Profesi tidak disediakan pada dropdown, dan validasi saat submit juga menolak payload yang mencoba mengirim kategori zakat. Field tanggungan keluarga dan sinkronisasi jumlah jiwa Fitrah dinonaktifkan pada mode ini. Saat beralih kembali ke person non-Mustahik atau input identitas baru, keenam kategori dipulihkan pada setiap baris.
 
-Pembatasan tersebut berlaku hanya pada form konter. Layanan Mandiri dan Formulir Publik tetap memakai kalkulator bersama tanpa perubahan aturan. Kalkulator, formula tarif, batas 12 baris, aturan media beras, konfirmasi kelebihan, serta state machine Pending–QR–verifikasi Amil dipertahankan.
+Pembatasan tersebut berlaku hanya pada form konter. Layanan Mandiri dan Formulir Publik tetap memakai kalkulator bersama dengan kebijakan tujuh kombinasi unik yang sama. Untuk identitas Mustahik terverifikasi, pilihan yang tersedia memang hanya tiga kombinasi (Fidyah, Kafarat, dan Infak/Sedekah); tombol tambah berhenti ketika ketiganya telah dipakai. Formula tarif, aturan media beras, sinkronisasi tanggungan, penghapusan baris, konfirmasi pengalihan, serta state machine Pending–QR–verifikasi Amil tetap dipertahankan.
 
 Daftar transaksi memisahkan dua kelompok berdasarkan komposisi rincian:
 
@@ -77,15 +77,9 @@ Pada form Operator/Amil dan formulir publik, identitas dilengkapi pilihan status
 
 ## Konfirmasi kelebihan pembayaran
 
-Ketiga kanal menggunakan dialog konfirmasi yang sama. Bila satu atau beberapa baris melebihi estimasi kewajibannya dan opsi pemisahan kelebihan belum dipilih, sistem meminta keputusan sebelum menyimpan:
+Untuk setiap baris dengan kewajiban terhitung positif, pembayaran tidak boleh lebih kecil daripada estimasi kewajiban. Kekurangan ditolak saat submit; antarbaris tidak saling menutup kewajiban. Pembayaran yang melebihi kewajiban hanya dapat dilanjutkan dengan mengalihkan selisih ke Infak/Sedekah pada media yang sama. Jika belum ada persetujuan pada kotak baris, dialog bersama menampilkan kategori dan selisih dengan dua tindakan: **Ya, alihkan kelebihan menjadi Infak/Sedekah** atau **Kembali periksa formulir**. Pilihan mempertahankan kelebihan di kategori asal tidak tersedia.
 
-- Tetap catat sesuai kategori yang dipilih.
-- Pisahkan kelebihan menjadi Infak/Sedekah pada media yang sama (untuk kategori yang memenuhi aturan split di prototype).
-- Kembali memeriksa formulir.
-
-Jika pengguna mengubah salah satu isian setelah memilih keputusan, keputusan sebelumnya dibatalkan dan sistem meminta konfirmasi ulang apabila masih terdapat kelebihan.
-
-Fidyah dan Kafarat tidak otomatis direklasifikasi menjadi Infak/Sedekah karena perlakuan kelebihan memerlukan ketentuan tersendiri. Kalkulasi merupakan alat bantu prototype dan bukan penetapan kewajiban syariah.
+Aturan ini berlaku untuk Fitrah, Maal, Profesi, Fidyah, dan Kafarat selama hasil kalkulasi kewajibannya positif. Jika kewajiban nol, tidak ada minimum pembayaran hasil kalkulasi dan tidak dibuat alokasi kelebihan otomatis. Kelebihan yang dialihkan disimpan sebagai rincian turunan Infak/Sedekah pada media asal; nominal dengan kategori/media yang sama digabung, termasuk dengan input Infak/Sedekah manual. Kalkulasi merupakan alat bantu prototype dan bukan penetapan kewajiban syariah.
 
 ## QR dan struk seragam
 

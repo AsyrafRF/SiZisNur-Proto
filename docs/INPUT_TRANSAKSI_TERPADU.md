@@ -30,9 +30,9 @@ Halaman transaksi menampilkan dua daftar terpisah: **Daftar transaksi Muzakki** 
 
 ## 2. Satu transaksi berisi beberapa rincian
 
-Satu formulir dapat berisi sampai 12 baris rincian. Satu baris mewakili satu kombinasi jenis zakat/donasi dan media. Semua baris disimpan pada satu transaksi, satu nomor transaksi, dan satu QR.
+Satu formulir dapat memuat maksimal **7 rincian input**, sesuai tujuh kombinasi yang ditetapkan stakeholder. Satu baris mewakili satu jenis zakat/donasi dan medianya. Semua baris input disimpan pada satu transaksi, satu nomor transaksi, dan satu QR.
 
-Contoh kombinasi yang didukung:
+Tujuh kombinasi yang tersedia:
 
 1. Zakat Fitrah — uang.
 2. Zakat Fitrah — beras.
@@ -42,9 +42,11 @@ Contoh kombinasi yang didukung:
 6. Kafarat — uang.
 7. Infak/Sedekah — uang.
 
-Warga dapat menggabungkan beberapa baris tersebut pada transaksi yang sama, misalnya Fitrah uang untuk sebagian jiwa, Fitrah beras untuk jiwa lainnya, serta Maal dan Fidyah dalam satu nomor transaksi. Media beras secara eksplisit tersedia untuk Zakat Fitrah pada kalkulasi prototype saat ini. Kategori lain memakai media uang. Jika kelebihan Fitrah beras dipisahkan menjadi Infak/Sedekah, rincian infak ikut dicatat dalam media beras.
+Setiap kombinasi hanya boleh diinput satu kali oleh satu pembayar dalam satu transaksi. Zakat Fitrah boleh memiliki dua rincian hanya jika satu menggunakan media uang dan satu menggunakan media beras. Kategori lain hanya boleh memiliki satu rincian karena media prototype-nya tetap uang. Setelah kombinasi dipakai, pilihan tersebut dinonaktifkan pada baris lain; tombol tambah memilih kombinasi berikutnya yang belum dipakai. Menghapus baris membebaskan kombinasi itu untuk dipilih kembali.
 
-Batas 12 baris bertujuan menjaga ukuran formulir dan keterbacaan struk. Batas dan kebijakan penggabungan kategori tetap harus disahkan stakeholder sebelum produksi.
+Jumlah jiwa pada baris Fitrah uang dan beras tetap dijumlahkan dan disinkronkan ke total tanggungan keluarga yang tersimpan. Pembagian lintas dua media tidak menggandakan jumlah tanggungan. Sistem menolak bila jumlah baris media Fitrah melebihi jumlah jiwa tanggungan, dan memastikan total jiwa tidak melampaui target.
+
+Bila kelebihan dari satu atau beberapa kewajiban dialihkan ke Infak/Sedekah, rincian alokasi tersebut merupakan baris turunan perhitungan, bukan input jenis tambahan. Alokasi dengan kategori dan media sama digabung dengan rincian Infak/Sedekah manual yang sudah diinput. Karena itu, maksimal tujuh berlaku untuk **rincian input pembayar**, bukan jumlah baris akuntansi turunan yang dapat tampil pada struk.
 
 ## 3. Kalkulasi adaptif per baris
 
@@ -89,12 +91,13 @@ Parser kalkulasi mengubah string terformat menjadi angka sebelum menghitung. Str
 
 ## 6. Konfirmasi kelebihan pembayaran
 
-Satu dialog bersama dipakai oleh ketiga kanal input. Untuk kategori yang mendukung pemisahan kelebihan (Fitrah, Maal, dan Profesi):
+Satu dialog bersama dipakai oleh ketiga kanal input. Setiap rincian yang memiliki **kewajiban terhitung positif** (Zakat Fitrah, Maal yang memenuhi nisab dan haul, Profesi yang memenuhi nisab, Fidyah, serta Kafarat yang kasus/tahap dan tarifnya sudah menghasilkan nilai) wajib dibayar minimal sebesar kewajiban pada rincian tersebut. Pembayaran yang kurang ditolak saat pembentukan transaksi; kekurangan pada satu kategori tidak dapat ditutup dengan kelebihan kategori lain.
 
-- Jika kotak **Pisahkan kelebihan pembayaran sebagai Infak/Sedekah** dicentang pada baris, nilai kewajiban dicatat pada kategori asal dan sisanya dibuat sebagai rincian Infak/Sedekah dengan media yang sama.
-- Jika tidak dicentang dan jumlah dibayar melebihi estimasi kewajiban, dialog konfirmasi muncul sebelum transaksi disimpan.
-- Pilihan untuk memisahkan kelebihan mengaktifkan pilihan tersebut pada baris terkait; pilihan untuk tetap mencatat sesuai kategori menyimpan nominal seperti yang diinput; pilihan kembali membatalkan proses simpan agar pengguna dapat memeriksa form.
-- Fidyah dan Kafarat tidak otomatis dialihkan karena perlakuan kelebihannya memerlukan ketentuan khusus.
+- Pembayaran sama dengan kewajiban diterima tanpa pemisahan kelebihan.
+- Pembayaran di atas kewajiban hanya diterima dengan mengalihkan selisih ke **Infak/Sedekah** pada media yang sama. Tidak tersedia pilihan untuk mempertahankan kelebihan sebagai pembayaran kategori asal.
+- Bila kotak persetujuan pengalihan belum dicentang, dialog **Konfirmasi pengalihan kelebihan** menampilkan kategori dan nilai selisih. Pilih **Ya, alihkan kelebihan menjadi Infak/Sedekah** untuk melanjutkan atau **Kembali periksa formulir** untuk membatalkan submit sementara.
+- Jika pembayar mengubah isian setelah konfirmasi, keputusan pengalihan sebelumnya dibatalkan dan sistem meminta konfirmasi ulang bila masih ada kelebihan.
+- Kelebihan dari Fidyah dan Kafarat mengikuti aturan yang sama dengan Fitrah, Maal, dan Profesi selama kewajiban positif benar-benar terhitung. Jika kewajiban suatu kategori bernilai nol (misalnya Maal belum mencapai nisab/haul atau tarif kafarat belum disahkan), sistem tidak membuat minimum atau alokasi kelebihan yang tidak berdasar.
 
 Konfirmasi tidak mengesahkan pembayaran. Seluruh transaksi tetap berstatus `pending` sampai petugas Amil menyelesaikan pemeriksaan dan penerimaan fisik sesuai alur operasional.
 
@@ -137,7 +140,7 @@ Kalkulator bersama mempertahankan tombol default **Konfirmasi Zakat** agar Layan
 4. **Idempotensi dan anti-duplikasi:** idempotency key, unique/partial index, transaksi database atomik, dan penguncian saat dua kanal mengirim bersamaan.
 5. **State machine:** server menentukan transisi Pending, diproses, Paid, setoran, batal, dan kedaluwarsa; QR harus ditandatangani atau opaque token yang diperiksa server.
 6. **OTP sungguhan:** provider WhatsApp Business/SMS/email, kode sekali pakai yang di-hash server, rate limit, anti-enumeration, cooldown, audit, dan prosedur kontak bersama.
-7. **Pembayaran multi-rincian:** stakeholder harus menyetujui tata buku per kategori/media, aturan split ke Infak/Sedekah, pengembalian kelebihan, settlement parsial, dan apakah seluruh baris wajib dibayar sekaligus.
+7. **Pembayaran multi-rincian:** keputusan stakeholder tentang tujuh kombinasi unik, larangan duplikasi, larangan kurang bayar atas kewajiban positif, dan pengalihan seluruh kelebihan ke Infak/Sedekah telah dicatat pada `KEPUTUSAN_STAKEHOLDER_RINCIAN_TRANSAKSI.md`. Sebelum produksi, tata buku per kategori/media, proses pengembalian, settlement parsial, dan apakah seluruh rincian harus diselesaikan sekaligus tetap harus dirancang serta disetujui.
 8. **Bukti dan audit:** renderer server mengambil snapshot transaksi immutable; kuitansi resmi berbeda dari struk rencana. Audit append-only merekam perubahan setiap rincian.
 9. **Privasi dan keamanan:** minimisasi data, pemberitahuan privasi, retensi/penghapusan, enkripsi TLS dan at-rest, RBAC server-side, MFA Admin, CSP, monitoring, backup dan pemulihan.
 10. **Pengujian pra-rilis:** uji integrasi dan concurrency untuk input lintas kanal, perubahan tarif, transaksi ganda, pembatalan vs verifikasi yang bersamaan, QR lintas Lembaga, dan ekspor/cetak struk.

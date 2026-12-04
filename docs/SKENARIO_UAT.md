@@ -43,17 +43,19 @@ Semua data pada prototype adalah data demo lokal. Jangan memakai identitas warga
 7. Buka kalkulator zakat dan uji Fitrah, Maal, Profesi, Fidyah, Kafarat, dan Infak/Sedekah. Cocokkan satuan uang `Rp` dan beras `kg`, nisab/haul maal, mode bulanan/tahunan profesi, serta tarif lembaga yang telah ditetapkan Admin.
 8. Untuk kafarat sumpah, pastikan biaya makan 10 orang dihitung dengan tarif lembaga. Untuk kafarat bertahap, pastikan 60 orang tidak dihitung sebelum opsi ketidakmampuan tahapan sebelumnya dikonfirmasi.
 9. Buat rencana transaksi fitrah dan pastikan jumlah awal menggunakan jumlah anggota keluarga serta tarif lembaga. Tidak boleh ada panel tanggungan kedua pada registrasi akun global atau form rencana transaksi mandiri.
-10. Ubah pembayaran agar melebihi kewajiban. Tanpa mencentang pemisahan, tekan **Konfirmasi Zakat**; keterangan di bawah tombol menjelaskan penerbitan QR dan verifikasi oleh Amil. Dialog konfirmasi harus menyebut nilai kelebihan. Pilih **Tidak** dan pastikan transaksi belum tersimpan. Ulangi, pilih **Ya**, lalu pastikan baris transaksi terpisah menjadi nilai zakat dan Infak/Sedekah sesuai media.
-11. Uji pembayaran sama dengan dan di bawah kewajiban; tidak boleh muncul dialog kelebihan. Uji kelebihan Fidyah/Kafarat; tampilkan selisih, tetapi jangan otomatis mengalihkan kategori.
-12. Pastikan status transaksi `Pending`, QR tampil, tenggat verifikasi tercantum jelas sebagai maksimal 2 jam sejak transaksi dibuat, dan instruksi meminta Muzakki segera menunjukkan QR ke meja Amil.
-13. Pastikan tenggat pada ringkasan, notifikasi, struk digital, dan struk thermal sama dengan waktu pembuatan + 2 jam. Penutupan periode harus mengakhiri transaksi lebih dahulu jika terjadi sebelum tenggat.
-14. Uji data Pending dengan waktu pembuatan lebih dari 2 jam sebelumnya: QR harus berstatus kedaluwarsa, tidak menampilkan QR aktif, dan tidak dapat disahkan Amil meskipun token dimasukkan manual.
-15. Impor backup lama yang masih memakai waktu 24 jam; pastikan tenggat dinormalisasi dari waktu pembuatan asli menjadi 2 jam, bukan dihitung ulang dari waktu impor.
-16. Unduh PNG, cetak atau simpan PDF dari dialog browser, lalu uji layout thermal 80 mm.
-17. Coba membuat transaksi kedua pada lembaga dan periode yang sama. Sistem harus menolak selama transaksi pertama masih aktif.
-18. Hubungkan akun ke lembaga lain, pindah lembaga, lalu pastikan transaksi/QR lembaga pertama tidak dapat diverifikasi pada lembaga kedua.
-19. Pada Portal Publik, unggah gambar QR transaksi untuk memverifikasi status; pastikan hasil identik dengan scan kamera/input manual, dan QR salah atau gambar tanpa QR tetap ditolak.
-19. Buat transaksi pada lembaga kedua dan pastikan akun masih dibatasi satu transaksi aktif untuk lembaga dan periodenya masing-masing.
+10. Ubah pembayaran agar melebihi kewajiban. Tanpa mencentang persetujuan pengalihan, tekan **Konfirmasi Zakat**; dialog **Konfirmasi pengalihan kelebihan** harus menampilkan kategori dan nilai selisih. Pilih **Kembali periksa formulir** dan pastikan transaksi belum tersimpan. Ulangi, pilih **Ya, alihkan kelebihan menjadi Infak/Sedekah**, lalu pastikan nilai kewajiban tercatat pada kategori asal dan selisih dialihkan ke Infak/Sedekah pada media yang sama.
+11. Uji pembayaran sama dengan kewajiban: submit harus diterima tanpa pengalihan. Uji nominal di bawah kewajiban Fitrah, Maal yang memenuhi nisab/haul, Profesi yang memenuhi nisab, Fidyah, dan Kafarat yang menghasilkan kewajiban: seluruhnya harus ditolak sebelum record transaksi dibuat. Uji kelebihan Fidyah/Kafarat: selisih wajib dialihkan ke Infak/Sedekah seperti kategori lain yang memiliki kewajiban positif.
+12. Buat satu draft yang memuat tujuh kombinasi berbeda: Fitrah uang, Fitrah beras, Maal, Profesi, Fidyah, Kafarat, dan Infak/Sedekah. Pastikan tombol tambah berhenti setelah ketujuh kombinasi tersedia; pilihan yang sudah dipakai dinonaktifkan pada baris lain. Coba ubah baris agar menghasilkan duplikasi dan pastikan kombinasi tidak dapat dipilih atau payload ditolak mesin transaksi. Hapus satu baris, lalu pastikan kombinasi tersebut tersedia kembali untuk ditambahkan.
+13. Uji dua rincian Fitrah pada tanggungan dua jiwa: uang dan beras harus berbagi total dua jiwa. Pastikan satu baris Fitrah mengambil seluruh jumlah saat hanya ada satu media, dan saat dua media dipakai sistem membagi jumlah secara sinkron. Coba menambahkan rincian media Fitrah ketiga atau mengirim total jiwa melebihi tanggungan; submit harus ditolak.
+14. Pastikan status transaksi `Pending`, QR tampil, tenggat verifikasi tercantum jelas sebagai maksimal 2 jam sejak transaksi dibuat, dan instruksi meminta Muzakki segera menunjukkan QR ke meja Amil.
+15. Pastikan tenggat pada ringkasan, notifikasi, struk digital, dan struk thermal sama dengan waktu pembuatan + 2 jam. Penutupan periode harus mengakhiri transaksi lebih dahulu jika terjadi sebelum tenggat.
+16. Uji data Pending dengan waktu pembuatan lebih dari 2 jam sebelumnya: QR harus berstatus kedaluwarsa, tidak menampilkan QR aktif, dan tidak dapat disahkan Amil meskipun token dimasukkan manual.
+17. Impor backup lama yang masih memakai waktu 24 jam; pastikan tenggat dinormalisasi dari waktu pembuatan asli menjadi 2 jam, bukan dihitung ulang dari waktu impor.
+18. Unduh PNG, cetak atau simpan PDF dari dialog browser, lalu uji layout thermal 80 mm.
+19. Coba membuat transaksi kedua pada lembaga dan periode yang sama. Sistem harus menolak selama transaksi pertama masih aktif.
+20. Hubungkan akun ke lembaga lain, pindah lembaga, lalu pastikan transaksi/QR lembaga pertama tidak dapat diverifikasi pada lembaga kedua.
+21. Pada Portal Publik, unggah gambar QR transaksi untuk memverifikasi status; pastikan hasil identik dengan scan kamera/input manual, dan QR salah atau gambar tanpa QR tetap ditolak.
+22. Buat transaksi pada lembaga kedua dan pastikan akun masih dibatasi satu transaksi aktif untuk lembaga dan periodenya masing-masing.
 
 ## C. Jalur Operator dan verifikasi Amil
 

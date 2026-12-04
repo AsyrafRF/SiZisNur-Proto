@@ -1,5 +1,5 @@
 /* Local-first shell cache only. Transaction sync still requires an authenticated API. */
-const CACHE_NAME = 'sizisnur-shell-v9-20261204-counter-mustahik-non-zakat'
+const CACHE_NAME = 'sizisnur-shell-v10-20261204-transaction-lines-7types'
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './css/style.css', './css/public-portal.css',
   './js/app.js', './js/revision-v5.js', './js/platform-admin.js', './js/site-contact.js', './js/public-portal.js', './js/prototype-settings.js', './js/authentication.js', './js/public-intake.js', './js/site-pages.js', './js/error-pages.js', './js/qrcode.js', './js/qr-image.js', './js/jsqr.js',

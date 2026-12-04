@@ -113,6 +113,27 @@ function updateCategory(category, overrides = {}) {
   return { row, summary };
 }
 
+function updateMultipleRows(rows, targetCount = 2) {
+  const summary = { innerHTML: '' };
+  const addLine = { textContent: '', disabled: false };
+  const form = {
+    dataset: { defaultFitrahCount: String(targetCount), syncFitrahCount: 'yes' },
+    matches(selector) { return selector === '[data-shared-transaction="yes"]'; },
+    closest() { return null; },
+    querySelectorAll(selector) {
+      if (selector === '[data-transaction-line]') return rows;
+      return [];
+    },
+    querySelector(selector) {
+      if (selector === '[data-transaction-summary]') return summary;
+      if (selector === '[data-shared-transaction-action="add-line"]') return addLine;
+      return null;
+    },
+  };
+  updateForm(form);
+  return { form, summary, addLine, rows };
+}
+
 const fitrah = updateCategory('Zakat Fitrah', { type: 'beras' }).row;
 assert.equal(fitrah.wraps.media.hidden, false);
 assert.equal(fitrah.fields.type.disabled, false);
@@ -204,6 +225,19 @@ const maalPayment = payment({
 });
 assert.equal(maalPayment.lines[0].assetsValue, 100000000, 'Maal retains its relevant harta base');
 assert.equal(maalPayment.breakdown[0].haulComplete, 'yes');
+
+const fitrahRows = [makeRow('Zakat Fitrah', { type: 'uang', jiwa: '2' }), makeRow('Zakat Fitrah', { type: 'uang', jiwa: '1' })];
+const adaptiveFitrah = updateMultipleRows(fitrahRows, 2);
+assert.equal(fitrahRows[0].fields.type.value, 'uang');
+assert.equal(fitrahRows[1].fields.type.value, 'beras', 'a second Fitrah row automatically uses the remaining medium');
+assert.match(fitrahRows[1].fields.type.innerHTML, /value="uang"[^>]*disabled/);
+assert.match(fitrahRows[1].fields.type.innerHTML, /value="beras" selected/);
+assert.equal(Number(fitrahRows[0].fields.jiwa.value) + Number(fitrahRows[1].fields.jiwa.value), 2, 'Fitrah units remain synchronized to the stored dependent count across money and rice');
+assert.match(adaptiveFitrah.summary.innerHTML, /Jumlah jiwa Zakat Fitrah tersinkron/);
+
+const adaptiveCategories = updateMultipleRows([makeRow('Zakat Maal'), makeRow('Zakat Fitrah')]);
+assert.match(adaptiveCategories.rows[1].fields.category.innerHTML, /value="Zakat Maal" disabled/, 'a category already used in another row is disabled in the remaining selectors');
+assert.equal(adaptiveCategories.addLine.disabled, false, 'unused categories remain available until the seven-combination limit is reached');
 
 const revisionSource = fs.readFileSync(path.join(root, 'js', 'revision-v5.js'), 'utf8');
 const publicSource = fs.readFileSync(path.join(root, 'js', 'public-intake.js'), 'utf8');
