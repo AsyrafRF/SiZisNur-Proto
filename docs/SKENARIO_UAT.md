@@ -35,7 +35,7 @@ Semua data pada prototype adalah data demo lokal. Jangan memakai identitas warga
 ## B. Registrasi dan transaksi mandiri Muzakki
 
 1. Dari halaman masuk, buka pendaftaran akun Muzakki.
-2. Isi hanya empat data akun: nama lengkap, nomor HP, email, dan alamat lengkap. Pastikan form tidak meminta pilihan lembaga, Daerah, RW/RT, atau persetujuan tambahan.
+2. Isi data akun: nama lengkap, alamat lengkap, dan minimal salah satu kontak aktif (email atau nomor HP). Uji email-only dan phone-only secara terpisah, lalu uji keduanya terisi. Pastikan setiap kontak yang diisi sesuai format dan memerlukan OTP simulasi; form tidak meminta pilihan lembaga, Daerah, RW/RT, atau persetujuan lembaga.
 3. Setelah akun berhasil dibuat, pastikan akun masuk ke area pribadi dengan status **Belum terhubung** dan belum memiliki person, kartu Muzakki, atau membership lembaga.
 4. Dari dalam akun, buka **Pilih lembaga** / **Gabung lembaga lain**, pilih lembaga aktif, lalu lengkapi status domisili, RW/RT bila warga daerah, alamat untuk lembaga tersebut, serta persetujuan penggunaan data pada lembaga yang dipilih.
 5. Pastikan membership dan kartu Muzakki baru dibuat setelah lembaga dipilih. Pastikan pencocokan nomor HP/email tidak otomatis mengklaim transaksi walk-in yang belum diverifikasi.
@@ -290,3 +290,14 @@ UAT ini perlu dijalankan bersama perwakilan Admin, Operator, Amil, Bendahara, Re
 7. Berpindah antarfilter dan pastikan perubahan hanya memengaruhi tampilan grafik. Status transaksi, shift Amil, berita acara Bendahara, jurnal, alokasi, dan distribusi tidak berubah.
 
 **Kriteria penerimaan:** Diterima merepresentasikan transaksi yang telah disahkan Amil (`paid` dan tahap lanjutannya), Terverifikasi tetap memerlukan berita acara yang lulus rekonsiliasi Bendahara, dan Tersalurkan tetap memerlukan konfirmasi distribusi. Filter Uang/Beras berlaku pada ketiganya tanpa perubahan business logic alur transaksi.
+
+
+## Validasi kontak dan konfirmasi perubahan identitas konter — 4 Desember 2026
+
+1. Sebagai Operator/Amil, buat identitas walk-in dan transaksi dengan email serta nomor HP kosong. Pastikan penyimpanan tetap berhasil.
+2. Isi nomor HP dengan huruf di tengah digit pada formulir konter, akun, dan formulir publik. Pastikan karakter huruf ditolak/dihilangkan saat input dan submit tidak menerima nilai yang tidak valid.
+3. Isi hanya email valid pada registrasi mandiri dan formulir publik. Pastikan satu challenge email dibuat dan akun/person tidak disimpan sebelum OTP terverifikasi.
+4. Isi hanya nomor HP valid pada registrasi mandiri dan formulir publik. Pastikan satu challenge nomor HP/WhatsApp dibuat dan akun/person tidak disimpan sebelum OTP terverifikasi.
+5. Isi email dan nomor HP sekaligus pada kedua jalur mandiri. Pastikan seluruh kanal yang diisi memiliki OTP dan wajib diverifikasi.
+6. Pada input transaksi konter, pilih Muzakki terdaftar lalu ubah nama/kontak/alamat/wilayah/tanggungan. Batalkan konfirmasi tambahan dan pastikan tidak ada perubahan identitas maupun transaksi. Ulangi dan setujui; pastikan keduanya tersimpan.
+7. Ulangi transaksi tanpa perubahan identitas atau dengan person baru. Pastikan tidak muncul konfirmasi perubahan person terdaftar.

@@ -1,5 +1,5 @@
 /* Local-first shell cache only. Transaction sync still requires an authenticated API. */
-const CACHE_NAME = 'sizisnur-shell-v11-20261204-dashboard-received-filter'
+const CACHE_NAME = 'sizisnur-shell-v12-20261204-optional-muzakki-contacts-counter-confirmation'
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './css/style.css', './css/public-portal.css',
   './js/app.js', './js/revision-v5.js', './js/platform-admin.js', './js/site-contact.js', './js/public-portal.js', './js/prototype-settings.js', './js/authentication.js', './js/public-intake.js', './js/site-pages.js', './js/error-pages.js', './js/qrcode.js', './js/qr-image.js', './js/jsqr.js',

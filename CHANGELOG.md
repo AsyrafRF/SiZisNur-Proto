@@ -1,5 +1,14 @@
 # Changelog SiZisNur Prototype
 
+## Kontak opsional pada konter, satu-kontak-minimum untuk mandiri/publik — 4 Desember 2026
+
+- Input identitas Data Muzakki dan Input Transaksi Konter oleh Admin/Operator/Amil mengizinkan email serta nomor HP kosong sekaligus. Kontak yang diisi tetap harus lolos validasi format dan keunikan pada lembaga aktif; karakter alfabet pada field nomor HP dibersihkan saat input/paste serta ditolak pada validasi submit.
+- Perubahan identitas Muzakki terdaftar melalui transaksi konter memunculkan konfirmasi tambahan yang merangkum perubahan nama, HP, email, alamat, domisili/wilayah, dan tanggungan. Membatalkan konfirmasi menghentikan penyimpanan identitas dan transaksi. Jalur lain tidak ikut mendapat gerbang ini.
+- Registrasi akun Muzakki mandiri dan Formulir Publik kini mewajibkan minimal salah satu kontak aktif yang valid. Email-only dan phone-only didukung; bila kedua kontak diisi, kedua OTP simulasi harus diverifikasi. Jalur pendaftaran langsung lama dialihkan ke form OTP utama agar tidak ada bypass.
+- Validator email/nomor HP dipusatkan pada input global dan diperkuat pada proses simpan situs publik. Kartu identitas tetap dapat diterbitkan pada data konter tanpa kontak, tetapi tidak dibuatkan simulasi pengiriman ke kanal yang kosong.
+- Menambah regresi email-only/phone-only, nomor non-numerik, walk-in tanpa kontak oleh Operator dan Admin, serta konfirmasi perubahan person terdaftar. Memperbarui panduan transaksi, Portal Publik, login/registrasi, UAT, QA, dan tutorial role.
+- Cache service worker dinaikkan ke `sizisnur-shell-v12-20261204-optional-muzakki-contacts-counter-confirmation` agar browser memuat seluruh validasi dan alur terbaru.
+
 ## Filter Diterima pada Grafik Penerimaan Dashboard — 4 Desember 2026
 
 - Menambahkan opsi status **Diterima** pada Grafik Penerimaan per Kategori, berdampingan dengan Terverifikasi dan Tersalurkan.

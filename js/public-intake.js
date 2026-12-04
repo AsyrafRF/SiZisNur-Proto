@@ -196,9 +196,9 @@
     const domicileFields = window.__SIZISNUR_DOMICILE_FIELDS
       ? window.__SIZISNUR_DOMICILE_FIELDS(domicilePerson, tenantId)
       : '<div class="alert warn">Master wilayah lembaga belum tersedia. Hubungi Admin lembaga.</div>'
-    return `<section class="card pi-form-card"><div class="pi-step-label">LANGKAH 1 DARI 3 · IDENTITAS</div><h2>Isi data diri Anda</h2><p>Anda tidak perlu mendaftar akun atau login SiZisNur. Gunakan kontak aktif untuk menerima kode verifikasi simulasi.</p><form data-public-intake-form="identity" data-tenant-id="${esc(tenantId)}">
+    return `<section class="card pi-form-card"><div class="pi-step-label">LANGKAH 1 DARI 3 · IDENTITAS</div><h2>Isi data diri Anda</h2><p>Anda tidak perlu mendaftar akun atau login SiZisNur. Gunakan kontak aktif untuk menerima kode verifikasi simulasi.</p><form data-public-intake-form="identity" data-tenant-id="${esc(tenantId)}" data-require-contact="email-or-phone">
       <div class="pi-card-scan"><b>Sudah memiliki Kartu Muzakki lembaga ini?</b><p>Scan QR pada kartu atau tempel token QR untuk mengisi identitas lebih cepat. Verifikasi OTP tetap wajib setelah pemindaian.</p><div class="scan-inline"><input id="pi-card-token" name="cardToken" type="text" autocomplete="off" placeholder="Tempel token QR kartu Muzakki (opsional)"><button type="button" class="btn" data-public-intake-action="lookup-card">Gunakan QR</button><button type="button" class="btn" data-public-intake-action="scan-card">Kamera</button><button type="button" class="btn" data-qr-image-trigger="pi-card-qr-image">Unggah gambar QR</button><input id="pi-card-qr-image" class="qr-image-input" type="file" accept="image/png,image/jpeg,image/webp,image/avif" data-qr-image-scan="public-card" hidden></div><video id="pi-card-camera" class="pi-card-camera" playsinline muted hidden></video>${session.scannedCardPersonId ? '<small class="tag ok">Kartu dikenali. Lanjutkan verifikasi OTP untuk memastikan kontak pemilik kartu.</small>' : ''}</div>
-      <div class="grid-form"><div class="field"><label for="pi-name">Nama lengkap *</label><input id="pi-name" name="name" required autocomplete="name" value="${esc(identityDraft?.name || '')}"></div><div class="field"><label for="pi-phone">Nomor WhatsApp / HP *</label><input id="pi-phone" name="phone" type="tel" required autocomplete="tel" placeholder="08xxxxxxxxxx" value="${esc(identityDraft?.phone || '')}"></div><div class="field"><label for="pi-email">Email (opsional)</label><input id="pi-email" name="email" type="email" autocomplete="email" placeholder="nama@email.com" value="${esc(identityDraft?.email || '')}"></div><div class="full" data-domicile-fields>${domicileFields}</div><div class="field full"><label for="pi-address">Alamat lengkap *</label><textarea id="pi-address" name="address" rows="3" required>${esc(identityDraft?.address || '')}</textarea></div><div class="full">${window.__SIZISNUR_DEPENDENT_FIELDS ? window.__SIZISNUR_DEPENDENT_FIELDS(identityDraft?.familyDependents || null) : ''}</div><div class="field"><label for="pi-otp-channel">Kirim OTP simulasi ke *</label><select id="pi-otp-channel" name="otpChannel"><option value="whatsapp" ${identityDraft?.otpChannel !== 'email' ? 'selected' : ''}>Nomor WhatsApp</option><option value="email" ${identityDraft?.otpChannel === 'email' ? 'selected' : ''}>Email (isi email terlebih dahulu)</option></select></div></div>
+      <div class="grid-form"><div class="field"><label for="pi-name">Nama lengkap *</label><input id="pi-name" name="name" required autocomplete="name" value="${esc(identityDraft?.name || '')}"></div><div class="field"><label for="pi-phone">Nomor WhatsApp / HP (opsional)</label><input id="pi-phone" name="phone" type="tel" inputmode="tel" maxlength="24" pattern="[+]?[0-9][0-9\s().-]{7,22}" data-contact-type="phone" autocomplete="tel" placeholder="08xxxxxxxxxx" value="${esc(identityDraft?.phone || '')}"></div><div class="field"><label for="pi-email">Email (opsional)</label><input id="pi-email" name="email" type="email" inputmode="email" maxlength="160" data-contact-type="email" autocomplete="email" placeholder="nama@email.com" value="${esc(identityDraft?.email || '')}"></div><div class="full" data-domicile-fields>${domicileFields}</div><div class="field full"><label for="pi-address">Alamat lengkap *</label><textarea id="pi-address" name="address" rows="3" required>${esc(identityDraft?.address || '')}</textarea></div><div class="full">${window.__SIZISNUR_DEPENDENT_FIELDS ? window.__SIZISNUR_DEPENDENT_FIELDS(identityDraft?.familyDependents || null) : ''}</div><div class="field"><label for="pi-otp-channel">Kirim OTP simulasi ke *</label><select id="pi-otp-channel" name="otpChannel"><option value="whatsapp" ${identityDraft?.otpChannel === 'email' || (!identityDraft?.phone && identityDraft?.email) ? '' : 'selected'}>Nomor WhatsApp</option><option value="email" ${identityDraft?.otpChannel === 'email' || (!identityDraft?.phone && identityDraft?.email) ? 'selected' : ''}>Email</option></select></div></div>
       <div class="alert light">Jika memilih warga daerah, pilih RW dan RT sesuai Master Wilayah yang diatur Admin lembaga. Warga dari luar daerah tidak perlu memilih RW/RT lembaga. Sistem akan memeriksa transaksi pada lembaga dan periode ini setelah kode diverifikasi.</div>
       <label class="check pi-consent"><input type="checkbox" name="consent" value="yes" required> Saya memahami bahwa ini formulir evaluasi simulasi, data disimpan lokal pada browser, dan saya tidak boleh memasukkan data pribadi atau pembayaran nyata.</label>
       <div class="form-actions"><button type="submit" class="btn primary">Lanjutkan · Buat OTP demo</button></div></form></section>`
@@ -225,7 +225,12 @@
       const inputName = item.channel === channel ? 'otp' : `otp_${item.channel === 'email' ? 'email' : 'phone'}`
       return `<div class="field"><label for="pi-otp-${item.channel}">Kode OTP ${item.channel === 'email' ? 'Email' : 'Nomor HP'} · ${esc(maskContact(contactValue, item.channel))}</label><input id="pi-otp-${item.channel}" name="${inputName}" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></div>`
     }).join('')
-    return `<section class="card pi-form-card"><div class="pi-step-label">LANGKAH 2 DARI 3 · VERIFIKASI KONTAK</div><h2>Verifikasi identitas kontak</h2><p>Nomor HP wajib diverifikasi. Email juga diverifikasi bila diisi. Setiap kode berlaku 5 menit, maksimal 5 percobaan, dan maksimal 3 kali kirim ulang dengan jeda 30 detik.</p>${codeCards}<form data-public-intake-form="otp">${fields}<div class="form-actions"><button type="submit" class="btn primary">Verifikasi kode</button><button type="button" class="btn" data-public-intake-action="resend-otp">Buat ulang OTP demo</button><button type="button" class="btn ghost" data-public-intake-action="back-identity">Ubah data</button></div></form>${session.otpAttempts ? `<p class="caption">Percobaan gagal: ${session.otpAttempts}/5.</p>` : ''}</section>`
+    return `<section class="card pi-form-card"><div class="pi-step-label">LANGKAH 2 DARI 3 · VERIFIKASI KONTAK</div><h2>Verifikasi identitas kontak</h2><p>Minimal satu kontak aktif wajib diisi. Semua kontak (email dan/atau nomor HP) yang Anda masukkan akan diverifikasi. Setiap kode berlaku 5 menit, maksimal 5 percobaan, dan maksimal 3 kali kirim ulang dengan jeda 30 detik.</p>${codeCards}<form data-public-intake-form="otp">${fields}<div class="form-actions"><button type="submit" class="btn primary">Verifikasi kode</button><button type="button" class="btn" data-public-intake-action="resend-otp">Buat ulang OTP demo</button><button type="button" class="btn ghost" data-public-intake-action="back-identity">Ubah data</button></div></form>${session.otpAttempts ? `<p class="caption">Percobaan gagal: ${session.otpAttempts}/5.</p>` : ''}</section>`
+  }
+  function validPhoneInput(value) {
+    const raw = String(value || '').trim()
+    const digits = raw.replace(/\D/g, '')
+    return Boolean(raw && /^\+?[0-9][0-9\s().-]*$/.test(raw) && digits.length >= 9 && digits.length <= 15)
   }
   function normalizePhone(value) {
     let digits = String(value || '').replace(/\D/g, '')
@@ -443,19 +448,21 @@
     const phone = String(data.phone || '').trim()
     const email = String(data.email || '').trim()
     const address = String(data.address || '').trim()
-    const otpChannel = data.otpChannel || 'whatsapp'
-    if (!name || !phone || !address) throw new Error('Nama lengkap, nomor HP, dan alamat wajib diisi.')
+    let otpChannel = data.otpChannel || 'whatsapp'
+    if (!name || !address || (!phone && !email)) throw new Error('Nama, alamat, dan minimal satu kontak aktif (email atau nomor HP) wajib diisi.')
     if (data.consent !== 'yes') throw new Error('Konfirmasi bahwa Anda memahami batas simulasi wajib dicentang.')
-    if (otpChannel === 'email' && !email) throw new Error('Email wajib diisi untuk jalur verifikasi email simulasi.')
-    if (normalizePhone(phone).length < 9) throw new Error('Nomor HP belum valid. Periksa kembali nomor yang dimasukkan.')
+    if (phone && !validPhoneInput(phone)) throw new Error('Nomor HP hanya boleh berisi angka dan tanda pemisah yang wajar (9–15 digit).')
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Format email belum valid.')
+    if (otpChannel === 'email' && !email) otpChannel = 'whatsapp'
+    if (otpChannel !== 'email' && !phone) otpChannel = 'email'
     if (session.scannedCardPersonId) {
       const cards = window.__SIZISNUR_MUZAKKI_CARDS
       const cardMatch = cards?.lookup?.(session.scannedCardToken, ctx.link.tenantId)
       const cardPerson = cardMatch?.person
       if (!cardPerson || cardPerson.id !== session.scannedCardPersonId) throw new Error('Kartu tidak lagi valid pada lembaga ini. Pindai ulang kartu yang benar.')
-      if (normalizeName(name) !== normalizeName(cardPerson.name) || normalizePhone(phone) !== normalizePhone(cardPerson.phone)) throw new Error('Nama dan nomor HP harus sesuai dengan data pada kartu. Perubahan identitas perlu dibantu petugas lembaga.')
-      if (cardPerson.email && email && normalizeEmail(email) !== normalizeEmail(cardPerson.email)) throw new Error('Email tidak sesuai dengan kartu Muzakki. Hubungi petugas untuk memperbarui kontak.')
+      if (normalizeName(name) !== normalizeName(cardPerson.name)) throw new Error('Nama harus sesuai dengan data pada kartu. Perubahan identitas perlu dibantu petugas lembaga.')
+      if (phone && normalizePhone(phone) !== normalizePhone(cardPerson.phone)) throw new Error('Nomor HP tidak sesuai dengan kartu Muzakki. Hubungi petugas untuk memperbarui kontak.')
+      if (email && normalizeEmail(email) !== normalizeEmail(cardPerson.email)) throw new Error('Email tidak sesuai dengan kartu Muzakki. Hubungi petugas untuk memperbarui kontak.')
     }
     if (!window.__SIZISNUR_SAVE_DOMICILE) throw new Error('Modul Master Wilayah belum tersedia. Muat ulang prototype.')
     const domicile = window.__SIZISNUR_SAVE_DOMICILE({}, data, ctx.link.tenantId)
@@ -463,7 +470,8 @@
     const previousFamily = session.identity?.familyDependents || session.cardPrefill?.familyDependents || null
     session.identity = { name, phone, email, address, ...domicile, familyDependents: submittedFamily || previousFamily, otpChannel }
     const nowMs = Date.now()
-    session.otpChallenges = [{ channel: 'whatsapp', code: createOtp(), expiresAt: nowMs + 5 * 60 * 1000, attempts: 0, resends: 0, status: 'active' }]
+    session.otpChallenges = []
+    if (phone) session.otpChallenges.push({ channel: 'whatsapp', code: createOtp(), expiresAt: nowMs + 5 * 60 * 1000, attempts: 0, resends: 0, status: 'active' })
     if (email) session.otpChallenges.push({ channel: 'email', code: createOtp(), expiresAt: nowMs + 5 * 60 * 1000, attempts: 0, resends: 0, status: 'active' })
     session.otp = session.otpChallenges.find((item) => item.channel === (otpChannel === 'email' ? 'email' : 'whatsapp'))?.code || session.otpChallenges[0].code
     session.otpExpiresAt = nowMs + 5 * 60 * 1000

@@ -49,7 +49,7 @@
       if (name.length < 2 || name.length > 100) throw new Error('Nama harus berisi 2–100 karakter.')
       if (email.length > 160 || !EMAIL_PATTERN.test(email)) throw new Error('Masukkan alamat email yang valid.')
       if (organization.length > 140) throw new Error('Nama organisasi maksimal 140 karakter.')
-      if (phone.length > 24) throw new Error('Nomor HP maksimal 24 karakter.')
+      if (phone && (!/^\+?[0-9][0-9\s().-]*$/.test(phone) || phone.replace(/\D/g, '').length < 9 || phone.replace(/\D/g, '').length > 15)) throw new Error('Nomor HP hanya boleh berisi angka dan tanda pemisah yang wajar (9–15 digit).')
       if (!Object.prototype.hasOwnProperty.call(TOPIC_KIND, topic)) throw new Error('Pilih topik pesan yang tersedia.')
       if (subject.length < 4 || subject.length > 120) throw new Error('Subjek harus berisi 4–120 karakter.')
       if (message.length < 10 || message.length > 5000) throw new Error('Pesan harus berisi 10–5.000 karakter.')

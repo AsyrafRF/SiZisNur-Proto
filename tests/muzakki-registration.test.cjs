@@ -35,7 +35,9 @@ class MockFormData {
   constructor(form) { this.data = form.data || {}; }
   entries() { return Object.entries(this.data); }
 }
-const window = { localStorage, sessionStorage, crypto: crypto.webcrypto, addEventListener() {}, scrollTo() {}, open() { return null; } };
+const counterConfirmPrompts = [];
+let nextCounterConfirmDecision = true;
+const window = { localStorage, sessionStorage, crypto: crypto.webcrypto, addEventListener() {}, scrollTo() {}, open() { return null; }, confirm(message) { counterConfirmPrompts.push(String(message)); return nextCounterConfirmDecision; } };
 const navigator = { onLine: true, userAgent: 'prototype-test' };
 const context = {
   window, document, elements, localStorage, sessionStorage, navigator,
@@ -58,6 +60,7 @@ function fireClick(action, id = '') {
 function fireInput(id, value) {
   const field = { id, value, closest() { return null; }, matches() { return false; } };
   for (const listener of listeners.input || []) listener({ target: field });
+  return field;
 }
 function submitForm(formType, data) {
   const form = { dataset: { v5Form: formType }, data };
@@ -68,63 +71,29 @@ function submitForm(formType, data) {
   for (const listener of listeners.submit || []) listener(event);
 }
 
-bridge.state.page = 'login';
-bridge.render();
-fireClick('muzakki-register');
-
-const registrationMarkup = bridge.state.modal.body;
-assert.ok(registrationMarkup.includes('Nama lengkap'));
-assert.ok(registrationMarkup.includes('Nomor HP'));
-assert.ok(registrationMarkup.includes('Email'));
-assert.ok(registrationMarkup.includes('Alamat lengkap'));
-assert.ok(registrationMarkup.includes('required'));
-assert.ok(!registrationMarkup.includes('Lembaga pertama'));
-assert.ok(!registrationMarkup.includes('tenantId'));
-assert.ok(!registrationMarkup.includes('data-domicile-fields'));
-assert.ok(!registrationMarkup.includes('name="consent"'));
-assert.ok(!registrationMarkup.includes('Tanggungan keluarga (opsional)'), 'standalone Muzakki account registration keeps using the existing self-service family menu');
-
-const before = {
-  users: bridge.db.users.length,
-  accounts: bridge.db.accounts.length,
-  persons: bridge.db.persons.length,
-  muzakki: bridge.db.muzakki.length,
-  memberships: bridge.db.muzakkiMemberships.length,
+// Use a pre-verified account fixture here; the dedicated authentication suite exercises
+// the OTP-protected self-registration path, while this suite focuses on tenant membership.
+const registered = {
+  id: 'US-MZK-COUNTER-TEST', tenantId: null, name: 'Muzakki Pendaftar Mandiri', role: 'Muzakki',
+  phone: '081298765432', email: 'muzakki.mandiri@example.invalid', emailVerifiedAt: '2026-12-04T00:00:00.000Z',
+  phoneVerifiedAt: '2026-12-04T00:00:00.000Z', active: true, personId: null, accountId: 'ACC-MZK-COUNTER-TEST',
 };
-
-submitForm('muzakki-register', {
-  name: 'Muzakki Pendaftar Mandiri',
-  phone: '081298765432',
-  email: 'muzakki.mandiri@example.invalid',
-  address: 'Jl. Contoh Nomor 10, Takokak',
-});
-
-const registered = bridge.db.users.find((user) => user.email === 'muzakki.mandiri@example.invalid');
-assert.ok(registered, 'new user account is created');
+bridge.db.users.push(registered);
+bridge.db.accounts.push({ id: registered.accountId, userId: registered.id, displayName: registered.name, phone: registered.phone, email: registered.email, address: 'Jl. Contoh Nomor 10, Takokak', consentAt: null });
+bridge.login(registered.id, false);
+bridge.state.page = 'my-zis';
+bridge.render();
 assert.equal(registered.role, 'Muzakki');
-assert.equal(registered.phone, '081298765432', 'phone is stored on the login identity as well as the profile account');
-assert.equal(registered.emailVerifiedAt, null, 'email starts pending actual verification');
-assert.equal(registered.phoneVerifiedAt, null, 'phone starts pending actual verification');
-assert.equal(registered.tenantId, null, 'registration must not assign a first tenant');
-assert.equal(bridge.db.users.length, before.users + 1);
-assert.equal(bridge.db.accounts.length, before.accounts + 1);
-assert.equal(bridge.db.persons.length, before.persons, 'registration must not create a tenant person');
-assert.equal(bridge.db.muzakki.length, before.muzakki, 'registration must not create a tenant Muzakki card');
-assert.equal(bridge.db.muzakkiMemberships.length, before.memberships, 'registration must not create a tenant membership');
-
-const account = bridge.db.accounts.find((item) => item.userId === registered.id);
-assert.equal(account.address, 'Jl. Contoh Nomor 10, Takokak');
-assert.equal(account.consentAt, null, 'tenant-specific data consent is requested only when joining a lembaga');
-const beforeDuplicate = bridge.db.users.length;
-submitForm('muzakki-register', { name: 'Muzakki Duplikat', phone: '+62 812 9876 5432', email: 'different@example.invalid', address: 'Alamat lain' });
-assert.equal(bridge.db.users.length, beforeDuplicate, 'normalized duplicate phone is rejected even when formatting differs');
-assert.equal(bridge.session.userId, registered.id);
-assert.equal(bridge.session.tenantId, null);
+assert.equal(registered.tenantId, null, 'standalone registration/account state begins without a tenant');
 assert.equal(bridge.tenantId(), null);
 assert.equal(bridge.state.page, 'my-zis');
 assert.ok(app.html().includes('Belum terhubung'));
 assert.ok(app.html().includes('Jl. Contoh Nomor 10, Takokak'));
 assert.ok(app.html().includes('Pilih lembaga'));
+
+const account = bridge.db.accounts.find((item) => item.userId === registered.id);
+assert.equal(account.address, 'Jl. Contoh Nomor 10, Takokak');
+assert.equal(account.consentAt, null, 'tenant-specific data consent is requested only when joining a lembaga');
 
 // Newly registered accounts can open the two dedicated pages before joining a tenant.
 app.navigateRef('muzakki-services');
@@ -161,12 +130,13 @@ assert.ok(joinMarkup.includes('Daftar dan hubungkan lembaga'));
 assert.ok(joinMarkup.includes('name="consent"'));
 assert.ok(joinMarkup.includes('required'));
 
+const membershipsBeforeRejectedJoin = bridge.db.muzakkiMemberships.length;
 submitForm('join-tenant', {
   tenantId: 'TN-ALHIKMAH',
   domicileStatus: 'non_daerah',
   address: 'Jl. Contoh Nomor 10, Takokak',
 });
-assert.equal(bridge.db.muzakkiMemberships.length, before.memberships, 'membership must not be created without institution-specific consent');
+assert.equal(bridge.db.muzakkiMemberships.length, membershipsBeforeRejectedJoin, 'membership must not be created without institution-specific consent');
 
 submitForm('join-tenant', {
   tenantId: 'TN-ALHIKMAH',
@@ -174,7 +144,7 @@ submitForm('join-tenant', {
   address: 'Jl. Contoh Nomor 10, Takokak',
   consent: 'yes',
 });
-assert.equal(bridge.db.muzakkiMemberships.length, before.memberships, 'tenant contact uniqueness rejects a shared phone/email instead of silently claiming another Muzakki record');
+assert.equal(bridge.db.muzakkiMemberships.length, membershipsBeforeRejectedJoin, 'tenant contact uniqueness rejects a shared phone/email instead of silently claiming another Muzakki record');
 assert.ok(!bridge.db.muzakki.some((item) => item.tenantId === 'TN-ALHIKMAH' && item.personId === walkIn.id), 'a legacy walk-in record does not receive the new account membership or card');
 
 // After the old walk-in record is corrected to its own contact, the account can join.
@@ -261,6 +231,23 @@ assert.ok(elements['counter-muzakki-search-results'].innerHTML.includes('Muzakki
 fireInput('counter-muzakki-search', 'muzakki02@demo.invalid');
 assert.ok(elements['counter-muzakki-search-results'].innerHTML.includes('Muzakki Demo 02'), 'email search resolves a registered person');
 
+// Phone inputs are sanitized while typing/pasting, and final validation remains strict.
+const typedPhone = { id: 'phone-sanitizer-test', type: 'tel', value: '0812ABCD1234', dataset: {}, closest() { return null; }, matches() { return false; } };
+for (const listener of listeners.input || []) listener({ target: typedPhone });
+assert.equal(typedPhone.value, '08121234', 'alphabetic characters are stripped immediately from every tel input');
+
+// Counter identity inputs may legitimately omit both contacts; provided contacts stay format-checked.
+fireClick('operator-person-new');
+assert.ok(bridge.state.modal.body.includes('Nomor HP bersifat opsional') || bridge.state.modal.body.includes('Nomor HP dan email bersifat opsional'));
+submitForm('operator-person', { name: 'Walk-in Tanpa Kontak', phone: '', email: '', address: 'Alamat warga datang langsung', domicileStatus: 'non_daerah' });
+const walkInWithoutContact = bridge.db.persons.find((person) => person.tenantId === 'TN-ANNUR' && person.name === 'Walk-in Tanpa Kontak');
+assert.ok(walkInWithoutContact, 'counter registration accepts a walk-in person without email or phone');
+assert.equal(walkInWithoutContact.phone, '');
+assert.equal(walkInWithoutContact.email, '');
+const beforeInvalidCounterPerson = bridge.db.persons.length;
+submitForm('operator-person', { name: 'Kontak Tidak Valid', phone: '0812ABCD1234', email: '', address: 'Alamat uji', domicileStatus: 'non_daerah' });
+assert.equal(bridge.db.persons.length, beforeInvalidCounterPerson, 'alphabetic characters in a phone number reject the counter identity submission');
+
 // Tenant-scoped counter registration and counter transaction both support named or count-only dependents.
 fireClick('operator-person-new');
 assert.ok(bridge.state.modal.body.includes('Tanggungan keluarga (opsional)'));
@@ -306,6 +293,47 @@ const namedFamilyTx = bridge.db.transactions.find((tx) => tx.personId === namedF
 assert.equal(namedFamilyTx.jiwa, 2, 'named dependents become the total Fitrah transaction jiwa');
 assert.equal(namedFamilyTx.lines.filter((line) => line.category === 'Zakat Fitrah').reduce((total, line) => total + line.quantity, 0), 2);
 
+// Input Transaksi Konter also allows a new walk-in transaction without any contact channel.
+submitForm('operator-transaction', {
+  name: 'Pembayar Konter Tanpa Kontak', phone: '', email: '', address: 'Alamat pembayar langsung', domicileStatus: 'non_daerah',
+  'lines[0][category]': 'Zakat Fitrah', 'lines[0][type]': 'uang', 'lines[0][jiwa]': '1', 'lines[0][value]': '45000',
+  note: 'Uji walk-in tanpa kontak',
+});
+const noContactTransaction = bridge.db.transactions.find((tx) => tx.source === 'counter' && bridge.db.persons.find((person) => person.id === tx.personId)?.name === 'Pembayar Konter Tanpa Kontak');
+assert.ok(noContactTransaction, 'counter transaction accepts a new walk-in person with no email or phone')
+const noContactCard = bridge.db.muzakki.find((item) => item.personId === noContactTransaction.personId && item.tenantId === 'TN-ANNUR')
+assert.ok(noContactCard, 'a walk-in Muzakki can still receive a local identity card without any contact channel')
+assert.deepEqual(JSON.parse(JSON.stringify(noContactCard.deliverySimulationChannels)), [], 'no external card-delivery channel is fabricated when both contacts are blank')
+
+// A change to an existing registered Muzakki from the counter must be explicitly confirmed.
+const registeredCounterPerson = {
+  id: 'PS-COUNTER-IDENTITY-CONFIRM', tenantId: 'TN-ANNUR', name: 'Muzakki Data Terdaftar',
+  phone: '081299900011', email: 'registered.counter@example.invalid', address: 'Alamat lama',
+  domicileStatus: 'non_daerah',
+};
+bridge.db.persons.push(registeredCounterPerson);
+bridge.db.muzakkiMemberships.push({ id: 'MBR-COUNTER-IDENTITY-CONFIRM', userId: 'US-MZK', tenantId: 'TN-ANNUR', personId: registeredCounterPerson.id, joinedAt: '2026-12-01' });
+const beforeRegisteredIdentityTx = bridge.db.transactions.length;
+const changedCounterIdentity = {
+  personId: registeredCounterPerson.id, name: 'Muzakki Data Terdaftar Diperbarui', phone: '081299900012', email: 'registered.updated@example.invalid',
+  address: 'Alamat baru', domicileStatus: 'non_daerah',
+  'lines[0][category]': 'Infak/Sedekah', 'lines[0][type]': 'uang', 'lines[0][jiwa]': '1', 'lines[0][value]': '30000',
+};
+nextCounterConfirmDecision = false;
+submitForm('operator-transaction', changedCounterIdentity);
+assert.equal(bridge.db.transactions.length, beforeRegisteredIdentityTx, 'declining identity-change confirmation prevents the counter transaction');
+assert.equal(registeredCounterPerson.name, 'Muzakki Data Terdaftar', 'declining confirmation leaves registered identity unchanged');
+assert.equal(counterConfirmPrompts.length, 1);
+assert.match(counterConfirmPrompts[0], /Perubahan data Muzakki terdaftar/);
+nextCounterConfirmDecision = true;
+submitForm('operator-transaction', changedCounterIdentity);
+assert.equal(bridge.db.transactions.length, beforeRegisteredIdentityTx + 1, 'accepting identity-change confirmation allows the counter transaction');
+assert.equal(registeredCounterPerson.name, 'Muzakki Data Terdaftar Diperbarui');
+assert.equal(registeredCounterPerson.phone, '081299900012');
+assert.equal(registeredCounterPerson.email, 'registered.updated@example.invalid');
+assert.equal(registeredCounterPerson.address, 'Alamat baru');
+assert.equal(counterConfirmPrompts.length, 2, 'confirmation is shown again after the prior attempt was declined');
+
 // Verified Mustahik identities are treated as recipients, not zakat payers.
 const counterPolicy = window.__SIZISNUR_COUNTER_TRANSACTION_POLICY;
 assert.deepEqual(JSON.parse(JSON.stringify(counterPolicy.allowedCategories('PS-04'))), ['Fidyah', 'Kafarat', 'Infak/Sedekah']);
@@ -342,6 +370,16 @@ assert.match(bridge.state.modal.body, /Mufdi\/Munfiq/);
 const splitTransactionMarkup = bridge.transactionsPage();
 assert.match(splitTransactionMarkup, /Daftar transaksi Muzakki/);
 assert.match(splitTransactionMarkup, /Daftar transaksi Mufdi\/Munfiq/);
+
+// Institution Admin's Data Muzakki identity form uses the same optional-contact rule.
+bridge.login('US-ADM', false);
+app.navigateRef('muzakki');
+fireClick('operator-person-new');
+submitForm('operator-person', { name: 'Walk-in Tanpa Kontak oleh Admin', phone: '', email: '', address: 'Alamat input Admin', domicileStatus: 'non_daerah' });
+const adminWalkIn = bridge.db.persons.find((person) => person.tenantId === 'TN-ANNUR' && person.name === 'Walk-in Tanpa Kontak oleh Admin');
+assert.ok(adminWalkIn, 'Admin can create a walk-in identity without phone or email');
+assert.equal(adminWalkIn.phone, '');
+assert.equal(adminWalkIn.email, '');
 
 // Institution Admin can still issue a QR card for an existing membership migrated without a card row.
 bridge.login('US-ADM', false);

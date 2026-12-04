@@ -152,6 +152,39 @@ async function completeOtpFlow() {
   assert.equal(await auth.verifyPassword('MuzakkiTest#1', registered.passwordAuth), true)
   assert.equal(bridge.session.userId, registered.id)
 
+  // Self-registration requires one valid contact, not both. OTP is issued only for populated channels.
+  assert.ok(!html.includes('name="phone" type="tel" required'), 'Muzakki phone is optional at registration');
+  assert.ok(!html.includes('name="email" type="email" required'), 'Muzakki email is optional at registration');
+  const beforeSingleContactUsers = bridge.db.users.length;
+  await submitAuthForm('register-muzakki', {
+    name: 'Muzakki Hanya Nomor', phone: '081299991121', email: '', address: 'Alamat Phone Only',
+    password: 'PhoneOnly#1', passwordConfirm: 'PhoneOnly#1',
+  });
+  assert.equal(auth.getOtpChallenges().map((item) => item.channel).join(','), 'phone');
+  await completeOtpFlow();
+  const phoneOnly = bridge.db.users.find((item) => item.phone === '081299991121');
+  assert.ok(phoneOnly && phoneOnly.phoneVerifiedAt, 'phone-only registration succeeds after phone OTP');
+  assert.equal(phoneOnly.email, '');
+  assert.equal(bridge.db.users.length, beforeSingleContactUsers + 1);
+
+  await submitAuthForm('register-muzakki', {
+    name: 'Muzakki Hanya Email', phone: '', email: 'email.only@example.invalid', address: 'Alamat Email Only',
+    password: 'EmailOnly#1', passwordConfirm: 'EmailOnly#1',
+  });
+  assert.equal(auth.getOtpChallenges().map((item) => item.channel).join(','), 'email');
+  await completeOtpFlow();
+  const emailOnly = bridge.db.users.find((item) => item.email === 'email.only@example.invalid');
+  assert.ok(emailOnly && emailOnly.emailVerifiedAt, 'email-only registration succeeds after email OTP');
+  assert.equal(emailOnly.phone, '');
+
+  const beforeInvalidRegistration = bridge.db.users.length;
+  await submitAuthForm('register-muzakki', {
+    name: 'Muzakki Kontak Salah', phone: '0812ABCD1234', email: '', address: 'Alamat Invalid',
+    password: 'InvalidContact#1', passwordConfirm: 'InvalidContact#1',
+  });
+  assert.equal(bridge.db.users.length, beforeInvalidRegistration, 'alphabetic characters are rejected in phone-only account registration');
+  await assertRejected(auth.authenticate('0812ABCD1234', 'PhoneOnly#1', 'muzakki'), /nomor HP/);
+
   bridge.logout()
   bridge.state.page = 'login'
   bridge.state.authView = 'login-muzakki'
@@ -343,6 +376,14 @@ async function completeOtpFlow() {
   assert.equal(registeredAccount.email, registered.email)
   assert.equal(registeredAccount.phone, registered.phone)
 
+  await submitAuthForm('account-profile', {
+    name: registered.name, email: registered.email, phone: '',
+  })
+  assert.equal(bridge.state.authFlow, null, 'removing the unused secondary contact does not create an OTP challenge when the remaining email is verified');
+  assert.equal(registered.phone, '', 'Muzakki account may keep email and clear phone');
+  assert.equal(registeredAccount.phone, '', 'cleared phone is mirrored to the linked account profile');
+  assert.ok(registered.emailVerifiedAt, 'the remaining verified email stays verified');
+
   await submitAuthForm('change-password', {
     currentPassword: 'MuzakkiRecovered#2', password: 'MuzakkiChanged#3', passwordConfirm: 'MuzakkiChanged#3',
   })
@@ -428,5 +469,5 @@ async function completeOtpFlow() {
   assert.ok(auth.accountSettingsMarkup().includes('Keamanan password'), 'root account uses the shared security settings component')
   assert.ok(auth.accountSettingsMarkup().includes('Lupa password?'), 'root account has password recovery in its settings')
 
-  console.log('PASS — login Muzakki/Panitia terpisah, hash password, OTP email+HP untuk registrasi/login, lupa password, halaman Akun & Keamanan seluruh role dan root, profil dan ubah password akun, pengajuan lembaga, OTP lockout/kedaluwarsa/cooldown/batas kirim ulang, akun Panitia oleh Admin, Admin awal setelah persetujuan, penggantian password awal, dan Akses Demo terpisah tervalidasi')
+  console.log('PASS — login Muzakki/Panitia terpisah, hash password, OTP pada kontak terisi dan registrasi email-only/phone-only, lupa password, halaman Akun & Keamanan seluruh role dan root, profil dan ubah password akun, pengajuan lembaga, OTP lockout/kedaluwarsa/cooldown/batas kirim ulang, akun Panitia oleh Admin, Admin awal setelah persetujuan, penggantian password awal, dan Akses Demo terpisah tervalidasi')
 })().catch((error) => { console.error(error); process.exitCode = 1 })

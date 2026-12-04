@@ -23,6 +23,12 @@
     if (digits.startsWith('8')) return `62${digits}`
     return digits
   }
+  const validPhoneInput = (value) => {
+    const raw = String(value || '').trim()
+    const digits = raw.replace(/\D/g, '')
+    return Boolean(raw && /^\+?[0-9][0-9\s().-]*$/.test(raw) && digits.length >= 9 && digits.length <= 15)
+  }
+  const validEmailInput = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fmtEmail(value))
   const fmtName = (value) => String(value || '').trim().toLocaleLowerCase('id-ID').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ')
   const passwordRules = 'minimal 8 karakter'
 
@@ -116,10 +122,10 @@
     const email = fmtEmail(overrides.email ?? user?.email)
     const phone = String(overrides.phone ?? user?.phone ?? '').trim()
     const channels = []
-    if (email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && (!onlyUnverified || !user?.emailVerifiedAt || email !== fmtEmail(user?.email))) {
+    if (email && validEmailInput(email) && (!onlyUnverified || !user?.emailVerifiedAt || email !== fmtEmail(user?.email))) {
       channels.push({ channel: 'email', destination: email })
     }
-    if (phone && /^\d{9,15}$/.test(fmtPhone(phone)) && (!onlyUnverified || !user?.phoneVerifiedAt || fmtPhone(phone) !== fmtPhone(user?.phone))) {
+    if (phone && validPhoneInput(phone) && /^\d{9,15}$/.test(fmtPhone(phone)) && (!onlyUnverified || !user?.phoneVerifiedAt || fmtPhone(phone) !== fmtPhone(user?.phone))) {
       channels.push({ channel: 'phone', destination: phone })
     }
     return channels
@@ -193,10 +199,12 @@
     const name = String(data.name || '').trim()
     const email = fmtEmail(data.email)
     const phone = String(data.phone || '').trim()
-    if (!name || !email) throw new Error('Nama dan email wajib diisi.')
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Format email belum valid.')
-    if (user.scope !== 'platform' && !/^\d{9,15}$/.test(fmtPhone(phone))) throw new Error('Nomor HP belum valid.')
-    const emailOwner = allAccounts().find((item) => item.id !== user.id && fmtEmail(item.email) === email && (user.scope === 'platform' || item.scope === 'platform' || (user.role === 'Muzakki' ? item.role === 'Muzakki' : item.tenantId === user.tenantId && item.role === user.role)))
+    const isMuzakki = user.role === 'Muzakki'
+    if (!name || (isMuzakki ? (!email && !phone) : !email)) throw new Error(isMuzakki ? 'Nama dan minimal satu kontak aktif (email atau nomor HP) wajib diisi.' : 'Nama dan email wajib diisi.')
+    if (email && !validEmailInput(email)) throw new Error('Format email belum valid.')
+    if (phone && !validPhoneInput(phone)) throw new Error('Nomor HP hanya boleh berisi angka dan tanda pemisah yang wajar (9–15 digit).')
+    if (!isMuzakki && user.scope !== 'platform' && !phone) throw new Error('Nomor HP wajib diisi untuk akun panitia.')
+    const emailOwner = email && allAccounts().find((item) => item.id !== user.id && fmtEmail(item.email) === email && (user.scope === 'platform' || item.scope === 'platform' || (user.role === 'Muzakki' ? item.role === 'Muzakki' : item.tenantId === user.tenantId && item.role === user.role)))
     if (emailOwner) throw new Error('Email sudah digunakan oleh akun lain pada cakupan yang sama.')
     if (phone) {
       const phoneOwner = allAccounts().find((item) => item.id !== user.id && fmtPhone(item.phone) === fmtPhone(phone) && (user.scope === 'platform' || item.scope === 'platform' || (user.role === 'Muzakki' ? item.role === 'Muzakki' : item.tenantId === user.tenantId && item.role === user.role)))
@@ -212,9 +220,9 @@
     user.phoneVerifiedAt = marks.phone || (oldPhone === fmtPhone(phone) ? user.phoneVerifiedAt || null : null)
     if (user.role === 'Muzakki') {
       const account = db.accounts.find((item) => item.userId === user.id)
-      if (account) Object.assign(account, { displayName: name, email, phone: phone || account.phone })
+      if (account) Object.assign(account, { displayName: name, email, phone })
       const memberIds = new Set(db.muzakkiMemberships.filter((item) => item.userId === user.id).map((item) => item.personId))
-      db.persons.filter((item) => memberIds.has(item.id)).forEach((person) => Object.assign(person, { name, email, phone: phone || person.phone }))
+      db.persons.filter((item) => memberIds.has(item.id)).forEach((person) => Object.assign(person, { name, email, phone }))
     }
     auditSecurity('ACCOUNT_PROFILE_UPDATED', `Profil dan kontak akun ${user.id} diperbarui; kanal kontak yang berubah telah diverifikasi.`, user)
     A.persist()
@@ -236,7 +244,7 @@
       ${statuses}<section class="card"><h3>Kode OTP demo</h3><div class="mini-list">${codes || '<div class="mini-item"><span>Status</span><b>Menunggu penyelesaian</b></div>'}</div></section>
       <form class="auth-form" data-auth-form="verify-otp">${fields || '<p class="caption">Seluruh kanal telah diverifikasi.</p>'}<div class="form-actions"><button class="btn primary" type="submit">Verifikasi dan lanjutkan</button><button class="btn" type="button" data-auth-action="otp-resend" ${pending.length ? '' : 'disabled'}>Kirim ulang OTP demo</button></div></form>
       <p class="caption"><button type="button" class="auth-link" data-auth-action="otp-cancel">Batalkan proses</button></p>`
-    if (state.page === 'login' && !A.user()) return authShell(title, 'Verifikasi diperlukan untuk memastikan email dan nomor HP yang digunakan benar-benar dikuasai pemilik akun.', body)
+    if (state.page === 'login' && !A.user()) return authShell(title, 'Verifikasi diperlukan untuk memastikan kontak aktif yang didaftarkan benar-benar dikuasai pemilik akun.', body)
     return `<section class="card auth-security-flow"><h2>${title}</h2><p>Verifikasi diperlukan untuk melanjutkan perubahan akun.</p>${body}</section>`
   }
   function resetPasswordMarkup() {
@@ -253,9 +261,9 @@
     const emailVerified = Boolean(user.emailVerifiedAt)
     const phoneVerified = Boolean(user.phoneVerifiedAt)
     return `<section class="card"><div class="card-top"><div><h2>Profil dan kontak akun</h2><p class="caption">Perubahan email atau nomor HP baru berlaku setelah OTP pada kontak yang berubah berhasil diverifikasi.</p></div><span class="tag info">${esc(user.role || 'Admin SiZisNur')}</span></div>
-      <form data-auth-form="account-profile"><div class="grid-form">${A.fld('Nama lengkap / nama tampilan *','name',user.name || account?.displayName || '','text','required autocomplete="name"')}${A.fld('Email akun *','email',user.email || account?.email || '','email','required autocomplete="email"')}${A.fld('Nomor HP'+(user.scope === 'platform' ? ' (opsional)' : ' *'),'phone',user.phone || account?.phone || '','tel',user.scope === 'platform' ? 'autocomplete="tel"' : 'required autocomplete="tel"')}</div><div class="form-actions"><button class="btn primary" type="submit">Simpan profil dan verifikasi kontak</button></div></form>
+      <form data-auth-form="account-profile" ${user.role === 'Muzakki' ? 'data-require-contact="email-or-phone"' : ''}><div class="grid-form">${A.fld('Nama lengkap / nama tampilan *','name',user.name || account?.displayName || '','text','required autocomplete="name"')}${A.fld('Email akun'+(user.role === 'Muzakki' ? ' (opsional)' : ' *'),'email',user.email || account?.email || '','email',user.role === 'Muzakki' ? 'autocomplete="email"' : 'required autocomplete="email"')}${A.fld('Nomor HP'+(user.scope === 'platform' || user.role === 'Muzakki' ? ' (opsional)' : ' *'),'phone',user.phone || account?.phone || '','tel',user.scope === 'platform' || user.role === 'Muzakki' ? 'autocomplete="tel"' : 'required autocomplete="tel"')}</div><div class="alert light">${user.role === 'Muzakki' ? 'Minimal salah satu kontak aktif (email atau nomor HP) wajib tersedia. Kontak baru wajib diverifikasi dengan OTP.' : 'Email dan nomor HP wajib diisi untuk akun panitia. Perubahan kontak diverifikasi dengan OTP.'}</div><div class="form-actions"><button class="btn primary" type="submit">Simpan profil dan verifikasi kontak</button></div></form>
       <h3>Status verifikasi kontak</h3><div class="mini-list"><div class="mini-item"><span>Email · ${esc(maskContact(user.email, 'email'))}</span><b>${emailVerified ? '<span class="tag ok">Terverifikasi</span>' : '<span class="tag warn">Belum diverifikasi</span>'}</b></div><div class="mini-item"><span>Nomor HP · ${esc(maskContact(user.phone, 'phone'))}</span><b>${user.phone ? (phoneVerified ? '<span class="tag ok">Terverifikasi</span>' : '<span class="tag warn">Belum diverifikasi</span>') : '<span class="tag muted">Belum diisi</span>'}</b></div></div>
-      ${(!emailVerified || (user.phone && !phoneVerified)) ? '<div class="form-actions"><button type="button" class="btn" data-auth-action="verify-account-contacts">Verifikasi kontak sekarang</button></div>' : ''}</section>
+      ${((user.email && !emailVerified) || (user.phone && !phoneVerified)) ? '<div class="form-actions"><button type="button" class="btn" data-auth-action="verify-account-contacts">Verifikasi kontak sekarang</button></div>' : ''}</section>
       <section class="card"><h2>Keamanan password</h2><p class="caption">Perubahan password memerlukan password saat ini dan verifikasi OTP pada semua kontak akun yang tersedia.</p><form data-auth-form="change-password"><div class="grid-form">${A.fld('Password saat ini *','currentPassword','','password','required autocomplete="current-password"')}${A.fld('Password baru *','password','','password','required minlength="8" autocomplete="new-password"')}${A.fld('Ulangi password baru *','passwordConfirm','','password','required minlength="8" autocomplete="new-password"')}</div><div class="form-actions"><button class="btn primary" type="submit">Ubah password</button><button class="btn ghost" type="button" data-auth-action="forgot-from-account">Lupa password?</button></div></form></section>
       <div class="alert light">SiZisNur masih berupa prototype browser. OTP demo terlihat pada layar dan data tersimpan di perangkat ini; jangan gunakan data atau password pribadi yang sebenarnya.</div>`
   }
@@ -298,7 +306,7 @@
     `<button type="button" class="btn sm ghost" data-auth-view="choose">← Ganti jenis login</button>
       <form class="auth-form" data-auth-form="login" data-role="${role}">
         ${!isMuzakki ? `<div class="field"><label for="auth-account-role">Peran Panitia</label><select id="auth-account-role" name="accountRole" required><option value="">Pilih role akun</option>${A.ROLES.filter((item) => item !== 'Muzakki').map((item) => `<option value="${esc(item)}">${esc(item)}</option>`).join('')}</select></div>` : ''}
-        <div class="field"><label for="auth-identifier">Email atau Nomor HP</label><input id="auth-identifier" name="identifier" type="text" placeholder="${isMuzakki ? 'nama@email.com atau nomor HP' : 'email atau nomor HP panitia'}" autocomplete="username" required></div>
+        <div class="field"><label for="auth-identifier">Email atau Nomor HP</label><input id="auth-identifier" name="identifier" type="text" data-contact-mode="email-or-phone" placeholder="${isMuzakki ? 'nama@email.com atau nomor HP' : 'email atau nomor HP panitia'}" autocomplete="username" required></div>
         <div class="field"><label for="auth-password">Password</label><input id="auth-password" name="password" type="password" placeholder="Masukkan password" autocomplete="current-password" required></div>
         <label class="check auth-remember"><input type="checkbox" name="remember"> Ingat saya di perangkat ini</label>
         <div class="form-actions"><button class="btn primary auth-submit" type="submit">Login sebagai ${label}</button></div>
@@ -315,7 +323,7 @@
       `<button type="button" class="btn sm ghost" data-auth-view="${isPanitia ? 'login-panitia' : 'login-muzakki'}">← Kembali ke login</button>
       <form class="auth-form" data-auth-form="forgot-password" data-role="${role}">
         ${isPanitia ? `<div class="field"><label for="recovery-account-role">Peran Panitia</label><select id="recovery-account-role" name="accountRole" required><option value="">Pilih role akun</option>${A.ROLES.filter((item) => item !== 'Muzakki').map((item) => `<option value="${esc(item)}">${esc(item)}</option>`).join('')}</select></div>` : ''}
-        <div class="field"><label>Email atau Nomor HP</label><input name="identifier" type="text" autocomplete="username" required placeholder="nama@email.com atau nomor HP"></div>
+        <div class="field"><label>Email atau Nomor HP</label><input name="identifier" type="text" data-contact-mode="email-or-phone" autocomplete="username" required placeholder="nama@email.com atau nomor HP"></div>
         <div class="form-actions"><button class="btn primary" type="submit">Lanjutkan verifikasi OTP</button></div>
       </form><div class="alert light">Untuk keamanan, pemulihan password harus membuktikan penguasaan kontak akun melalui OTP. Pada simulasi, kode tampil di browser dan tidak benar-benar dikirim.</div>`)
   }
@@ -333,16 +341,16 @@
   function registerMuzakkiMarkup() {
     return authShell('Daftar akun Muzakki', 'Buat akun pribadi terlebih dahulu. Pemilihan dan pendaftaran lembaga dilakukan setelah berhasil login.',
       `<button type="button" class="btn sm ghost" data-auth-view="login-muzakki">← Kembali ke login Muzakki</button>
-      <form class="auth-form" data-auth-form="register-muzakki">
+      <form class="auth-form" data-auth-form="register-muzakki" data-require-contact="email-or-phone">
         <div class="grid-form">
           ${A.fld('Nama lengkap *','name','','text','required autocomplete="name"')}
-          ${A.fld('Nomor HP *','phone','','tel','required autocomplete="tel"')}
-          ${A.fld('Email *','email','','email','required autocomplete="email"')}
+          ${A.fld('Nomor HP (opsional)','phone','','tel','autocomplete="tel"')}
+          ${A.fld('Email (opsional)','email','','email','autocomplete="email"')}
           ${A.textarea('Alamat lengkap *','address','').replace('<textarea ', '<textarea required ')}
           ${A.fld('Buat password *','password','','password','required minlength="8" autocomplete="new-password"')}
           ${A.fld('Ulangi password *','passwordConfirm','','password','required minlength="8" autocomplete="new-password"')}
         </div>
-        <div class="alert light">Data profil yang diminta tetap nama, nomor HP, email, dan alamat lengkap. Password ditambahkan sebagai kredensial agar akun dapat digunakan untuk login berikutnya.</div>
+        <div class="alert light">Email dan nomor HP tidak harus diisi keduanya. Minimal satu kontak pribadi yang aktif dan valid wajib diisi; setiap kontak yang dimasukkan akan diverifikasi melalui OTP simulasi sebelum akun dibuat.</div>
         <div class="form-actions"><button class="btn primary auth-submit" type="submit">Buat akun Muzakki</button></div>
       </form>`)
   }
@@ -457,12 +465,12 @@
       const user = { id: userId, tenantId: null, name, role: 'Muzakki', email, phone, emailVerifiedAt: verified.email || null, phoneVerifiedAt: verified.phone || null, active: true, personId: null, accountId, passwordAuth: credential, mustChangePassword: false, createdAt: A.now() }
       db.users.push(user)
       db.accounts.push({ id: accountId, userId, displayName: name, phone, email, address, consentAt: null, createdAt: A.now() })
-      A.aud('MUZAKKI_REGISTER', `Akun Muzakki mandiri ${userId} dibuat setelah verifikasi email dan nomor HP`)
+      A.aud('MUZAKKI_REGISTER', `Akun Muzakki mandiri ${userId} dibuat setelah verifikasi kontak yang didaftarkan`)
       A.persist()
       state.authFlow = null
       state.authView = 'choose'
       A.login(userId, false)
-      A.toast('Akun Muzakki berhasil dibuat setelah email dan nomor HP diverifikasi. Silakan pilih lembaga pada menu Layanan Mandiri.', 'success')
+      A.toast('Akun Muzakki berhasil dibuat setelah seluruh kontak yang diisi diverifikasi. Silakan pilih lembaga pada menu Layanan Mandiri.', 'success')
     })
   }
   function finalizeInstitutionApplication(data, challenges) {
@@ -588,7 +596,9 @@
   }
   async function authenticate(identifier, password, role, accountRole = '') {
     await initializeCredentials()
-    let candidates = findAccounts(identifier).filter((account) => account.active !== false)
+    const loginValue = String(identifier || '').trim()
+    if (loginValue.includes('@') ? !validEmailInput(loginValue) : !validPhoneInput(loginValue)) throw new Error('Masukkan email dengan format yang benar atau nomor HP yang hanya berisi angka (9–15 digit).')
+    let candidates = findAccounts(loginValue).filter((account) => account.active !== false)
     if (role === 'muzakki') {
       candidates = candidates.filter((account) => account.role === 'Muzakki')
     } else if (role === 'panitia') {
@@ -622,17 +632,20 @@
     const email = fmtEmail(data.email)
     const address = String(data.address || '').trim()
     const password = String(data.password || '')
-    if (!name || !phone || !email || !address) throw new Error('Nama lengkap, nomor HP, email, dan alamat lengkap wajib diisi.')
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Format email belum valid.')
-    if (!/^\d{9,15}$/.test(fmtPhone(phone))) throw new Error('Nomor HP belum valid.')
+    if (!name || (!phone && !email) || !address) throw new Error('Nama, alamat, dan minimal satu kontak aktif (email atau nomor HP) wajib diisi.')
+    if (email && !validEmailInput(email)) throw new Error('Format email belum valid.')
+    if (phone && !validPhoneInput(phone)) throw new Error('Nomor HP hanya boleh berisi angka dan tanda pemisah yang wajar (9–15 digit).')
     if (password.length < 8) throw new Error('Password harus minimal 8 karakter.')
     if (password !== String(data.passwordConfirm || '')) throw new Error('Konfirmasi password tidak sama.')
     const phoneKey = fmtPhone(phone)
-    if (db.accounts.some((account) => fmtEmail(account.email) === email || (phoneKey && fmtPhone(account.phone) === phoneKey)) || db.users.some((user) => user.role === 'Muzakki' && (fmtEmail(user.email) === email || (phoneKey && fmtPhone(user.phone || db.accounts.find((account) => account.userId === user.id)?.phone) === phoneKey)))) {
+    if (db.accounts.some((account) => (email && fmtEmail(account.email) === email) || (phoneKey && fmtPhone(account.phone) === phoneKey)) || db.users.some((user) => user.role === 'Muzakki' && ((email && fmtEmail(user.email) === email) || (phoneKey && fmtPhone(user.phone || db.accounts.find((account) => account.userId === user.id)?.phone) === phoneKey)))) {
       throw new Error('Nomor HP atau email sudah digunakan oleh akun Muzakki. Silakan login dengan akun yang sudah ada.')
     }
-    startOtpFlow({ purpose: 'register-muzakki', channels: [{ channel: 'email', destination: email }, { channel: 'phone', destination: phone }], data, role: 'muzakki', origin: 'login' })
-    A.toast('OTP simulasi dibuat untuk email dan nomor HP. Selesaikan kedua verifikasi sebelum akun dibuat.', 'success')
+    const channels = []
+    if (email) channels.push({ channel: 'email', destination: email })
+    if (phone) channels.push({ channel: 'phone', destination: phone })
+    startOtpFlow({ purpose: 'register-muzakki', channels, data, role: 'muzakki', origin: 'login' })
+    A.toast(`OTP simulasi dibuat untuk ${channels.map((item) => item.channel === 'email' ? 'email' : 'nomor HP').join(' dan ')}. Verifikasi semua kontak yang diisi sebelum akun dibuat.`, 'success')
   }
   async function submitInstitutionApplication(data) {
     const name = String(data.name || '').trim()
@@ -642,8 +655,8 @@
     const address = String(data.address || '').trim()
     if (!db.platformSettings?.publicRegistrationOpen) throw new Error('Pendaftaran lembaga sedang ditutup oleh Admin SiZisNur.')
     if (!name || !contact || !email || !phone || !address) throw new Error('Nama lembaga, penanggung jawab, email, nomor HP, dan alamat wajib diisi.')
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Format email belum valid.')
-    if (!/^\d{9,15}$/.test(fmtPhone(phone))) throw new Error('Nomor HP penanggung jawab belum valid.')
+    if (!validEmailInput(email)) throw new Error('Format email belum valid.')
+    if (!validPhoneInput(phone)) throw new Error('Nomor HP penanggung jawab hanya boleh berisi angka dan tanda pemisah yang wajar (9–15 digit).')
     if (data.terms !== 'on' && data.terms !== 'yes') throw new Error('Persetujuan pengajuan lembaga wajib dicentang.')
     if (db.platformAdmins.some((user) => fmtEmail(user.email) === email)) throw new Error('Email tersebut digunakan oleh akun Admin SiZisNur.')
     if (db.applications.some((item) => item.status === 'menunggu' && fmtEmail(item.email) === email)) throw new Error('Masih ada pengajuan lembaga yang menunggu dengan email ini.')
@@ -651,7 +664,9 @@
     A.toast('OTP simulasi dibuat untuk email dan nomor HP. Pengajuan dikirim setelah kedua kontak diverifikasi.', 'success')
   }
   async function beginPasswordRecovery(identifier, role, accountRole = '', origin = 'login') {
-    let candidates = findAccounts(identifier).filter((account) => account.active !== false)
+    const recoveryValue = String(identifier || '').trim()
+    if (recoveryValue.includes('@') ? !validEmailInput(recoveryValue) : !validPhoneInput(recoveryValue)) throw new Error('Masukkan email dengan format yang benar atau nomor HP yang hanya berisi angka (9–15 digit).')
+    let candidates = findAccounts(recoveryValue).filter((account) => account.active !== false)
     if (role === 'muzakki') candidates = candidates.filter((account) => account.role === 'Muzakki')
     else if (role === 'panitia') {
       candidates = candidates.filter((account) => !!account.tenantId && account.scope !== 'platform' && account.role !== 'Muzakki')
@@ -669,9 +684,11 @@
     const name = String(data.name || '').trim()
     const email = fmtEmail(data.email)
     const phone = String(data.phone || '').trim()
-    if (!name || !email) throw new Error('Nama dan email akun wajib diisi.')
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Format email belum valid.')
-    if (user.scope !== 'platform' && !/^\d{9,15}$/.test(fmtPhone(phone))) throw new Error('Nomor HP belum valid.')
+    const isMuzakki = user.role === 'Muzakki'
+    if (!name || (isMuzakki ? (!email && !phone) : !email)) throw new Error(isMuzakki ? 'Nama dan minimal satu kontak aktif (email atau nomor HP) wajib diisi.' : 'Nama dan email akun wajib diisi.')
+    if (email && !validEmailInput(email)) throw new Error('Format email belum valid.')
+    if (phone && !validPhoneInput(phone)) throw new Error('Nomor HP hanya boleh berisi angka dan tanda pemisah yang wajar (9–15 digit).')
+    if (!isMuzakki && user.scope !== 'platform' && !phone) throw new Error('Nomor HP wajib diisi untuk akun panitia.')
     const channels = contactChannels(user, true, { email, phone })
     if (fmtEmail(user.email) !== email) channels.push({ channel: 'email', destination: email })
     if (fmtPhone(user.phone) !== fmtPhone(phone) && phone) channels.push({ channel: 'phone', destination: phone })
@@ -725,7 +742,8 @@
     const role = String(data.role || '')
     const allowedRoles = A.ROLES.filter((item) => item !== 'Muzakki')
     if (!name || !email || !phone || !allowedRoles.includes(role)) throw new Error('Nama lengkap, email, nomor HP, dan role Panitia wajib diisi.')
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Format email belum valid.')
+    if (!validEmailInput(email)) throw new Error('Format email belum valid.')
+    if (!validPhoneInput(phone)) throw new Error('Nomor HP hanya boleh berisi angka dan tanda pemisah yang wajar (9–15 digit).')
     if (!/^\d{9,15}$/.test(phoneKey)) throw new Error('Nomor HP belum valid. Gunakan nomor yang dapat dihubungi.')
     if (db.platformAdmins.some((item) => fmtEmail(item.email) === email || (phoneKey && fmtPhone(item.phone) === phoneKey))) throw new Error('Kontak tersebut digunakan oleh akun Admin SiZisNur.')
     const duplicate = db.users.find((item) => item.id !== id && item.tenantId === tenantId && item.role === role && (fmtEmail(item.email) === email || (phoneKey && fmtPhone(item.phone) === phoneKey)))
@@ -789,6 +807,8 @@
     const adminEmail = fmtEmail(data.adminEmail || application.email)
     const adminPhone = String(data.adminPhone || application.phone || '').trim()
     if (!adminName || !adminEmail || !adminPhone) throw new Error('Nama, email, dan nomor HP Admin awal wajib diisi.')
+    if (!validEmailInput(adminEmail)) throw new Error('Format email Admin awal belum valid.')
+    if (!validPhoneInput(adminPhone)) throw new Error('Nomor HP Admin awal hanya boleh berisi angka dan tanda pemisah yang wajar (9–15 digit).')
     if (db.platformAdmins.some((item) => fmtEmail(item.email) === adminEmail)) throw new Error('Email Admin awal digunakan akun Admin SiZisNur.')
     const password = temporaryPassword()
     const credential = await hashPassword(password)

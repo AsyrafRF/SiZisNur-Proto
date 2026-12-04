@@ -96,6 +96,9 @@ A.render()
 assert.ok(elements.app.innerHTML.includes('Isi data diri Anda'))
 assert.ok(elements.app.innerHTML.includes('Tanggungan keluarga (opsional)'), 'public identity form should expose optional family dependent fields')
 assert.ok(elements.app.innerHTML.includes('jumlah saja (privasi nama keluarga)'), 'public form should offer count-only input for privacy')
+assert.ok(elements.app.innerHTML.includes('data-require-contact="email-or-phone"'), 'public form enforces one contact as a minimum')
+assert.ok(elements.app.innerHTML.includes('Nomor WhatsApp / HP (opsional)'))
+assert.ok(elements.app.innerHTML.includes('Email (opsional)'))
 assert.ok(elements.app.innerHTML.includes('BELUM MENGGUNAKAN BACKEND STANDAR AMAN PRODUKSI'))
 assert.ok(elements.app.innerHTML.includes('pi-card-token') && elements.app.innerHTML.includes('data-public-intake-action=\"scan-card\"'), 'public identity form offers QR card scan and manual token entry')
 assert.ok(!elements.app.innerHTML.includes('Muzakki Demo 01'), 'private tenant records must not be exposed before OTP')
@@ -124,7 +127,7 @@ const emailOtp = session.otpChallenges.find((item) => item.channel === 'email').
 fireSubmit(newForm('otp', { otp, otp_email: emailOtp }))
 session = portal.getSession()
 assert.equal(session.stage, 'match')
-assert.ok(session.otpChallenges.every((item) => item.status === 'verified'), 'public intake verifies both required phone and supplied email')
+assert.ok(session.otpChallenges.every((item) => item.status === 'verified'), 'public intake verifies every populated contact channel')
 assert.ok(session.personId, 'new identity is registered only after successful OTP verification')
 const publicPerson = A.db.persons.find((person) => person.id === session.personId && person.tenantId === 'TN-ANNUR')
 assert.ok(publicPerson, 'public OTP verification creates a tenant-scoped Muzakki identity before transaction entry')
@@ -142,9 +145,44 @@ assert.ok(session.cardDelivery?.cardId === publicCard.id, 'new public card opens
 assert.ok(A.db.notifications.some((item) => item.personId === publicPerson.id && item.status === 'simulasi-terkirim' && item.cardImageMarkup?.includes('muzakki-id-card-qr')), 'public registration creates a simulated message containing the QR card image')
 assert.ok(elements.app.innerHTML.includes('pi-card-delivery-overlay'), 'public card delivery simulation appears as an in-browser popup')
 
+// Public identity accepts either contact independently, but verifies every contact that is supplied.
+const publicContext = portal.currentPublicContext()
+assert.throws(() => portal.beginIdentity(newForm('identity', {
+  name: 'Tanpa Kontak', phone: '', email: '', address: 'Alamat uji', domicileStatus: 'non_daerah', consent: 'yes',
+}), session, publicContext), /minimal satu kontak aktif/i, 'public form rejects an identity without either contact')
+assert.throws(() => portal.beginIdentity(newForm('identity', {
+  name: 'Nomor Tidak Valid', phone: '0812ABCD1234', email: '', address: 'Alamat uji', domicileStatus: 'non_daerah', consent: 'yes',
+}), session, publicContext), /Nomor HP/i, 'public form rejects alphabetic characters in phone numbers')
+
+session.stage = 'identity'; session.identity = null; session.cardPrefill = null; session.cardDelivery = null
+session.scannedCardPersonId = null; session.scannedCardToken = null
+portal.beginIdentity(newForm('identity', {
+  name: 'Warga Publik Email Saja', phone: '', email: 'email.only.public@example.invalid', address: 'Alamat email saja',
+  domicileStatus: 'non_daerah', otpChannel: 'whatsapp', consent: 'yes',
+}), session, publicContext)
+assert.equal(session.identity.otpChannel, 'email', 'email-only identity automatically uses email as the OTP channel')
+assert.equal(session.otpChallenges.length, 1)
+assert.equal(session.otpChallenges[0].channel, 'email')
+portal.verifyIdentityOtp(newForm('otp', { otp: session.otpChallenges[0].code }), session, publicContext)
+assert.equal(session.stage, 'match')
+const emailOnlyPerson = A.db.persons.find((person) => person.id === session.personId)
+assert.ok(emailOnlyPerson && emailOnlyPerson.email === 'email.only.public@example.invalid' && emailOnlyPerson.phone === '')
+
+session.stage = 'identity'; session.identity = null; session.cardPrefill = null; session.cardDelivery = null
+portal.beginIdentity(newForm('identity', {
+  name: 'Warga Publik Nomor Saja', phone: '081299997711', email: '', address: 'Alamat nomor saja',
+  domicileStatus: 'non_daerah', otpChannel: 'email', consent: 'yes',
+}), session, publicContext)
+assert.equal(session.identity.otpChannel, 'whatsapp', 'phone-only identity automatically uses WhatsApp OTP')
+assert.equal(session.otpChallenges.length, 1)
+assert.equal(session.otpChallenges[0].channel, 'whatsapp')
+portal.verifyIdentityOtp(newForm('otp', { otp: session.otpChallenges[0].code }), session, publicContext)
+assert.equal(session.stage, 'match')
+const phoneOnlyPerson = A.db.persons.find((person) => person.id === session.personId)
+assert.ok(phoneOnlyPerson && phoneOnlyPerson.phone === '081299997711' && phoneOnlyPerson.email === '')
+
 // A returning member can scan their institution card in the public form, but OTP remains mandatory.
 const publicCardToken = window.__SIZISNUR_MUZAKKI_CARDS.token(publicCard)
-const publicContext = portal.currentPublicContext()
 session.stage = 'identity'; session.identity = null; session.cardPrefill = null; session.cardDelivery = null
 session.scannedCardPersonId = null; session.scannedCardToken = null
 portal.applyPublicCardToken(publicCardToken, publicContext, session)

@@ -272,3 +272,14 @@ Batas: tes menggunakan mock browser. Kamera QR, hasil gambar PNG, dialog Save as
 - Filter media **Uang/Beras** tetap bekerja untuk semua pilihan status. Pemilihan filter hanya mengubah agregasi grafik; tidak mengubah transaksi, setoran, shift, jurnal, ataupun status bisnis.
 - `node tests/dashboard-analytics.test.cjs` — Lulus: agregasi kategori Diterima untuk uang/beras, kelanjutan status Paid ke serah terima Bendahara, pemisahan sumber Terverifikasi/Tersalurkan, dan perlindungan regresi grafik lama.
 - Pemeriksaan `node --check` seluruh `js/*.js` dan `service-worker.js`, serta seluruh tes `tests/*.test.cjs` — Lulus pada verifikasi proyek ini.
+
+
+## Penyesuaian kontak identitas konter, akun mandiri, dan formulir publik — 4 Desember 2026
+
+- Input identitas dan transaksi konter Operator/Amil menerima email dan nomor HP kosong sekaligus. Kontak yang diisi tetap divalidasi format dan keunikannya pada lembaga aktif. Kartu identitas lokal tetap dapat diterbitkan tanpa menciptakan kanal pesan eksternal palsu.
+- Perubahan data Muzakki terdaftar melalui submit transaksi konter memerlukan konfirmasi tambahan; membatalkan konfirmasi membatalkan penyimpanan transaksi dan perubahan identitas. Konfirmasi hanya diterapkan pada jalur konter.
+- Registrasi akun Muzakki mandiri dan Formulir Publik mewajibkan minimal satu kontak valid. Email-only dan phone-only tersedia; setiap kontak yang diisi menjalani OTP simulasi, dan kontak kosong tidak menghasilkan challenge.
+- Input nomor HP bertipe tel dibersihkan dari karakter selain digit dan pemisah yang diperbolehkan saat input/paste. Validasi submit menolak format atau panjang digit yang tidak sesuai. Input email divalidasi sebagai alamat email.
+- Cakupan tes diperluas pada `tests/authentication.test.cjs`, `tests/muzakki-registration.test.cjs`, dan `tests/public-intake.test.cjs`; suite penuh dijalankan kembali setelah perubahan.
+
+Catatan: validasi OTP yang berjalan tetap simulasi browser-lokal; kode OTP tidak dikirim ke provider email/WhatsApp/SMS dan bukan bukti keamanan produksi.

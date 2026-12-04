@@ -61,13 +61,14 @@ Token demo dibuat memakai `crypto.getRandomValues` di browser dan disimpan sebag
 ### Langkah 1 — Identitas
 
 - Nama lengkap: wajib.
-- Nomor HP/WhatsApp: wajib.
-- Email: opsional, kecuali jika dipilih sebagai kanal OTP simulasi.
+- Nomor HP/WhatsApp: opsional.
+- Email: opsional.
+- Minimal salah satu kontak wajib diisi. Jika keduanya diisi, keduanya akan diverifikasi; jika hanya satu diisi, OTP otomatis menggunakan kanal tersebut. Nomor HP hanya menerima angka dan tanda pemisah yang wajar (bukan huruf), sedangkan email harus sesuai format email.
 - Alamat lengkap: wajib pada prototype.
 - Domisili: warga daerah lembaga atau dari luar daerah.
 - Tanggungan keluarga (opsional): pilih **nama lengkap + hubungan** setiap anggota, atau **jumlah saja** tanpa nama anggota untuk menjaga privasi. Data melekat pada person/kepala keluarga pada Lembaga terkait.
 - Persetujuan: warga harus mencentang bahwa ia memahami batas simulasi dan tidak menggunakan data nyata.
-- Pemilik kartu lembaga yang sama dapat menggunakan opsi scan QR kartu atau menempel token QR untuk mengisi awal nama/kontak. Pilihan ini opsional; OTP tetap wajib.
+- Pemilik kartu lembaga yang sama dapat menggunakan opsi scan QR kartu atau menempel token QR untuk mengisi awal nama/kontak. Pilihan ini opsional; OTP tetap wajib untuk setiap kontak yang diisi.
 
 ### Langkah 2 — OTP simulasi
 
@@ -93,7 +94,7 @@ Aplikasi tidak otomatis menggabungkan dua data hanya karena nomor HP/email sama.
 
 ### Kartu Muzakki lembaga setelah OTP
 
-Jika QR kartu dipindai pada Langkah 1, sistem memeriksa bahwa kartu aktif dan diterbitkan oleh Lembaga dari tautan yang sedang dibuka. Nama dan nomor HP yang dilanjutkan harus sesuai dengan person pemilik kartu. Kontak tetap menjalani OTP sesuai challenge yang dibuat oleh formulir publik; QR tidak membuka histori atau transaksi sebelum OTP benar.
+Jika QR kartu dipindai pada Langkah 1, sistem memeriksa bahwa kartu aktif dan diterbitkan oleh Lembaga dari tautan yang sedang dibuka. Nama dan setiap kontak yang diisi harus sesuai dengan data person pemilik kartu; nomor HP atau email yang tidak disertakan tidak menjadi syarat tambahan. Setiap kontak yang disertakan tetap menjalani OTP sesuai challenge yang dibuat formulir publik; QR tidak membuka histori atau transaksi sebelum OTP benar.
 
 Jika setelah OTP person belum ditemukan, aplikasi membuat person tenant-scoped dan langsung menerbitkan kartu sebelum warga membuat transaksi. Kartu memakai kode unik dan QR `SIZISNUR|MUZAKKI|tenantId|personId|cardCode`. Modal/popup browser menampilkan pesan simulasi WhatsApp/email beserta pratinjau kartu gambar yang memiliki QR, serta opsi unduh PNG dan cetak/simpan PDF. Person yang sudah memiliki kartu tidak mendapat kartu duplikat.
 

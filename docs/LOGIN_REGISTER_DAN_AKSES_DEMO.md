@@ -16,12 +16,12 @@ Login Muzakki menggunakan username/email dan password. Jika belum memiliki akun,
 Data profil yang diminta:
 
 1. Nama lengkap
-2. Nomor HP
-3. Email
+2. Nomor HP (opsional)
+3. Email (opsional)
 4. Alamat lengkap
 5. Password dan konfirmasi password sebagai kredensial login
 
-Password minimal 8 karakter. Email dan nomor HP disimpan pada identitas login serta profil akun; keduanya dapat dipakai sebagai pengenal saat login. Registrasi ini tidak meminta pilihan lembaga dan tidak membuat person, kartu Muzakki, atau membership lembaga. Setelah masuk, Muzakki memilih lembaga melalui menu Layanan Mandiri. Ketika membership berhasil dibuat (termasuk persetujuan penggunaan data), aplikasi membuat person dan kartu QR khusus Lembaga itu serta menampilkan simulasi pesan ke kontak yang terdaftar. Akun yang bergabung ke beberapa Lembaga memiliki kartu terpisah untuk masing-masing membership.
+Password minimal 8 karakter. Minimal salah satu kontak aktif harus diisi (email atau nomor HP); keduanya boleh diisi, tetapi tidak wajib bersamaan. Setiap kontak yang diisi harus memiliki format valid dan menjalani OTP simulasi sebelum akun dibuat. Kontak kosong tidak dibuatkan challenge OTP. Email atau nomor HP yang sudah diverifikasi dapat dipakai sebagai pengenal saat login. Registrasi ini tidak meminta pilihan lembaga dan tidak membuat person, kartu Muzakki, atau membership lembaga. Setelah masuk, Muzakki memilih lembaga melalui menu Layanan Mandiri. Ketika membership berhasil dibuat (termasuk persetujuan penggunaan data), aplikasi membuat person dan kartu QR khusus Lembaga itu serta menampilkan simulasi pesan ke kontak yang terdaftar. Akun yang bergabung ke beberapa Lembaga memiliki kartu terpisah untuk masing-masing membership.
 
 ## 3. Login Panitia dan pendaftaran lembaga
 
@@ -67,7 +67,7 @@ Tombol Google, Facebook, dan Apple tersedia sebagai rancangan antarmuka. Jika di
 
 Prototype menyediakan **simulasi OTP** pada alur yang membutuhkan pembuktian kepemilikan kontak. Kode tidak dikirim ke provider eksternal; kode demo ditampilkan pada browser agar alur dapat diuji. Mekanisme berlaku pada:
 
-- Registrasi mandiri Muzakki: email dan nomor HP harus diverifikasi sebelum akun dibuat.
+- Registrasi mandiri Muzakki: minimal satu kontak aktif (email atau nomor HP) wajib diisi. Setiap kontak yang diisi harus diverifikasi sebelum akun dibuat; email dan nomor HP tidak wajib diisi bersamaan.
 - Pengajuan lembaga: email dan nomor HP pemohon harus diverifikasi sebelum pengajuan disimpan. Setelah disetujui root, status kontak yang sudah diverifikasi diteruskan ke akun Admin awal.
 - Login Muzakki/Panitia: setelah password benar, kanal kontak yang belum terverifikasi wajib melewati OTP sebelum sesi login dibuat. Akun Panitia yang dibuat Admin lembaga karena itu diverifikasi pada login normal pertama.
 - Verifikasi/perubahan kontak pada **Akun & Keamanan**: setiap kontak baru atau yang belum diverifikasi harus melewati OTP sebelum perubahan disimpan. Untuk Muzakki, email/HP pada identitas login, akun, dan membership person diperbarui secara konsisten.
@@ -75,11 +75,11 @@ Prototype menyediakan **simulasi OTP** pada alur yang membutuhkan pembuktian kep
 - Lupa password melalui form login maupun **Akun & Keamanan**: Muzakki dapat mencari akun dengan email/nomor HP; Panitia harus memilih role (Admin, Pengurus, Operator, Amil, Bendahara, atau Relawan). Seluruh kanal kontak terdaftar yang tersedia harus diverifikasi sebelum password baru diterima. Akun root memiliki pengaturan akun pada konsol platform, bukan jalur Login Panitia.
 - Portal Zakat Publik: tetap memakai flow OTP publik yang terpisah untuk mengakses identitas/transaksi pada lingkup tautan lembaga dan periode.
 
-Untuk identitas person Muzakki pada masing-masing Lembaga, nomor HP dan email yang diisi harus unik di tenant yang sama. Kontak yang sama masih dapat digunakan pada tenant berbeda. Ini aturan evaluasi prototype untuk menjaga pencarian dan bukan keputusan final mengenai keluarga/wali yang berbagi kontak; pengecualian serta metode verifikasi manual harus disetujui stakeholder sebelum produksi. Keputusan stakeholder 3 Desember 2026 tentang input tanggungan keluarga opsional adalah hal yang berbeda: pengisian nama+hubungan atau jumlah saja pada person per Lembaga. Form registrasi akun global Muzakki tetap tidak memuat input tanggungan; data keluarga dikelola setelah login di Layanan Mandiri.
+Untuk identitas person Muzakki pada masing-masing Lembaga, nomor HP dan email yang diisi harus unik di tenant yang sama. Pendaftaran akun mandiri dan formulir publik menerima salah satu kontak saja; semua kontak yang terisi divalidasi formatnya dan diverifikasi OTP. Kontak yang sama masih dapat digunakan pada tenant berbeda. Ini aturan evaluasi prototype untuk menjaga pencarian dan bukan keputusan final mengenai keluarga/wali yang berbagi kontak; pengecualian serta metode verifikasi manual harus disetujui stakeholder sebelum produksi. Keputusan stakeholder 3 Desember 2026 tentang input tanggungan keluarga opsional adalah hal yang berbeda: pengisian nama+hubungan atau jumlah saja pada person per Lembaga. Form registrasi akun global Muzakki tetap tidak memuat input tanggungan; data keluarga dikelola setelah login di Layanan Mandiri.
 
 Kartu Muzakki dapat dibuka dari Layanan Mandiri pada membership aktif sebagai PNG atau melalui Cetak / Simpan PDF. Kartu berlaku hanya pada Lembaga penerbit. Formulir Publik dapat membaca QR kartu untuk mengisi identitas, tetapi tetap meminta OTP; pemindaian tidak menggantikan verifikasi kontak.
 
-Kolom email/nomor HP yang hanya berfungsi sebagai **informasi operasional**—misalnya kontak profil lembaga, data Muzakki/Mustahik yang dicatat petugas pada layanan walk-in/konter, atau kontak opsional pada tiket bantuan—tidak otomatis menjadi identitas login dan tidak memicu OTP. Ini disengaja agar pencatatan transaksi konter dan data operasional yang sudah ada tidak terganggu. Data tersebut tidak boleh dipakai untuk mengklaim atau menggabungkan akun; pembuktian kepemilikan kontak hanya dilakukan melalui alur akun/registrasi/portal yang dijelaskan di atas.
+Kolom email/nomor HP yang hanya berfungsi sebagai **informasi operasional**—misalnya kontak profil lembaga, data Muzakki/Mustahik yang dicatat petugas pada layanan walk-in/konter, atau kontak opsional pada tiket bantuan—tidak otomatis menjadi identitas login dan tidak memicu OTP. Pada input identitas dan transaksi konter, email maupun nomor HP sepenuhnya opsional dan keduanya boleh kosong; jika diisi tetap harus lolos validasi format serta keunikan tenant. Untuk person Muzakki terdaftar yang datanya diubah melalui transaksi konter, aplikasi meminta konfirmasi tambahan sebelum menyimpan perubahan dan transaksi. Konfirmasi ini hanya berlaku pada jalur konter; perubahan kontak akun mandiri tetap melewati OTP di Akun & Keamanan. Data tersebut tidak boleh dipakai untuk mengklaim atau menggabungkan akun; pembuktian kepemilikan kontak hanya dilakukan melalui alur akun/registrasi/portal yang dijelaskan di atas.
 
 Aturan simulasi OTP autentikasi akun: kode enam digit acak melalui Web Crypto, berlaku **5 menit**, maksimal **5 percobaan** per challenge, maksimal **3 kali kirim ulang**, dan jeda kirim ulang **30 detik**. Challenge memiliki tujuan, kanal, status, waktu kedaluwarsa, hitungan percobaan, serta jejak waktu. Kode dihapus setelah verifikasi berhasil atau challenge dikunci/kedaluwarsa. Kanal yang sudah diverifikasi tidak diminta ulang dalam flow yang sama. Batas Portal Zakat Publik mengikuti implementasi flow publiknya sendiri.
 
