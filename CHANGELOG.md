@@ -1,5 +1,15 @@
 # Changelog SiZisNur Prototype
 
+## Cakupan transaksi berdasarkan sumber dan actor — 4 Desember 2026
+
+- Menyatukan pembatasan baca transaksi berbasis ID actor pada helper tenant-scoped. Operator hanya melihat transaksi yang diinput akun sendiri; Amil melihat gabungan transaksi yang diinput atau disahkan sendiri. Dashboard, penerimaan, laporan, riwayat kontekstual, struk dan ekspor mengikuti cakupan yang sama.
+- Mempertahankan Admin dan Pengurus dapat melihat semua sumber transaksi pada lembaga aktif. Admin mendapat akses halaman Penerimaan & Verifikasi dalam mode baca saja; input tetap milik Operator/Amil dan pengesahan tetap milik Amil.
+- Menjaga QR/nomor seri Pending dari sumber lain tetap dapat dicari dan disahkan Amil secara eksplisit. Lookup verifikasi menggunakan data tenant aktif, bukan daftar transaksi yang sudah difilter.
+- Mengaitkan rincian transaksi Bendahara dengan berita acara yang dibuat/ditangani Bendahara tersebut, sambil mempertahankan antrean shift tertutup lintas actor agar serah-terima tetap dapat dimulai. Agregat jurnal/saldo lembaga tidak dipotong karena menjadi dasar rekonsiliasi dan alokasi.
+- Membatasi batch/distribusi Relawan pada tugasnya dan hanya mengaitkan transaksi jika `transactionId`/`transactionIds` tersedia secara eksplisit. Pencegahan distribusi ganda tetap memeriksa seluruh record lembaga agar filter actor tidak membuka celah duplikasi.
+- Menambahkan `tests/transaction-actor-scope.test.cjs` untuk uji isolasi actor, akses Admin/Pengurus, QR Amil, Bendahara, Relawan dan batas tenant; memperbarui matriks implementasi serta README.
+- Cache service worker dinaikkan agar browser memuat aturan akses terbaru.
+
 ## Kontak opsional pada konter, satu-kontak-minimum untuk mandiri/publik — 4 Desember 2026
 
 - Input identitas Data Muzakki dan Input Transaksi Konter oleh Admin/Operator/Amil mengizinkan email serta nomor HP kosong sekaligus. Kontak yang diisi tetap harus lolos validasi format dan keunikan pada lembaga aktif; karakter alfabet pada field nomor HP dibersihkan saat input/paste serta ditolak pada validasi submit.

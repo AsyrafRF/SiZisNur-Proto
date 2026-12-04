@@ -138,13 +138,25 @@ Rujukan resmi yang digunakan untuk nilai awal: [BAZNAS RI — zakat fitrah dan f
 
 | Actor | Fokus | Kewenangan prototype |
 |---|---|---|
-| **Admin** | Sistem dan master data | Mengelola akun dan role, profil lembaga, tarif, periode, pengaturan, Data Muzakki (termasuk tanggungan keluarga opsional bernama/jumlah saja), serta input dan verifikasi kelayakan Mustahik. Tidak mempunyai akses untuk mengedit atau menghapus transaksi yang sudah diverifikasi. |
+| **Admin** | Sistem dan master data | Mengelola akun dan role, profil lembaga, tarif, periode, pengaturan, Data Muzakki (termasuk tanggungan keluarga opsional bernama/jumlah saja), serta input dan verifikasi kelayakan Mustahik. Dapat membaca seluruh transaksi dari semua sumber pada lembaga aktif melalui halaman Penerimaan & Verifikasi (read-only), tanpa input atau pengesahan transaksi. Tidak dapat mengedit atau menghapus transaksi yang sudah diverifikasi. |
 | **Muzakki** | Self-service | Registrasi akun demo global dengan nama lengkap, nomor HP, email, dan alamat tanpa form tanggungan. Setelah login, pilih satu atau beberapa Lembaga; kelola profil, wilayah, Data keluarga tanggungan, kalkulator, transaksi, QR, riwayat, dan bukti dari menu layanan mandiri. |
 | **Operator** | Walk-in front-office | Input identitas dan transaksi konter berstatus `Pending`; input identitas menyediakan tanggungan keluarga opsional (nama + hubungan atau jumlah saja) yang disinkronkan ke total jiwa Fitrah. Menerbitkan struk QR dan mengarahkan Muzakki ke Amil; tidak dapat menerima atau mengesahkan pembayaran. |
 | **Amil** | Kasir, akad, verifikasi shift | Buka/tutup shift, scan QR, periksa rincian transaksi, pandu akad, konfirmasi penerimaan uang/beras, sahkan pembayaran, dan terbitkan BSZ. Amil dapat memakai fungsi input Operator bila tidak tersedia petugas Operator terpisah, termasuk pendataan tanggungan opsional. |
 | **Bendahara** | Kas, rekonsiliasi dan distribusi | Menerima berita acara dari shift yang ditutup, memeriksa uang dan beras fisik, rekonsiliasi rekening, meninjau koreksi, membentuk jurnal, menyiapkan alokasi dan batch Relawan. |
 | **Relawan** | Distribusi lapangan | Tampilan mobile-first, pilih batch tugas, scan QR Mustahik atau cari kode, lalu catat penerimaan satu kali untuk penerima yang ditugaskan. |
-| **Pengurus** | Oversight | Baca laporan dan data operasional, memantau arus kas, berita acara dan audit, serta menyetujui atau menolak program penyaluran. Persetujuan program adalah satu-satunya tindakan operasional yang diberikan selain akses baca. |
+| **Pengurus** | Oversight | Membaca seluruh transaksi dari semua sumber pada lembaga aktif, laporan dan data operasional, memantau arus kas, berita acara dan audit, serta menyetujui atau menolak program penyaluran. Pada halaman transaksi, aksesnya read-only. Persetujuan program adalah satu-satunya tindakan operasional yang diberikan selain akses baca. |
+
+### Cakupan data transaksi berdasarkan actor
+
+Pembacaan daftar transaksi dan rincian transaksi menggunakan identitas actor pada record, bukan sekadar nama sumber yang tampil:
+
+- **Admin dan Pengurus:** seluruh transaksi dari semua sumber di lembaga aktif, dalam mode baca saja.
+- **Operator:** hanya transaksi yang dicatat oleh akun tersebut (`recordedBy` atau `operatorId`). Persetujuan Amil atas transaksi Operator tidak memindahkan kepemilikan input.
+- **Amil:** gabungan transaksi yang dicatat sendiri dan transaksi yang disahkan/ditangani sendiri (`handledBy`, `verifiedBy`, atau atribut persetujuan terkait). QR transaksi Pending dari sumber lain tetap dapat dipindai secara eksplisit; transaksi baru masuk ke daftar Amil setelah pengesahan tersimpan.
+- **Bendahara:** rincian transaksi yang terkait dengan berita acara setoran yang dibuat atau ditangani akun Bendahara tersebut. Antrean shift tertutup yang belum memiliki berita acara tetap bersifat lintas Amil agar Bendahara dapat mengambil tugas serah-terima. Saldo dan agregat jurnal yang menjadi dasar alokasi tetap merupakan ringkasan keuangan lembaga, bukan daftar transaksi pihak lain.
+- **Relawan:** hanya batch dan distribusi yang ditugaskan/dikerjakan oleh akun tersebut. Data transaksi baru dapat ditautkan ke Relawan bila ada relasi eksplisit `transactionId`/`transactionIds` pada batch atau distribusi; prototype tidak membuat relasi transaksi–penyaluran secara asumtif.
+
+`sourceLabel` tetap ditampilkan sebagai informasi sumber (misalnya Amil, Konter, Mandiri, atau Publik), tetapi penyaringan memakai ID pengguna agar inisial/nama yang sama tidak mencampur akun. Record historis yang tidak memiliki ID pencatat/pengesah yang dapat diverifikasi tidak ditebak dari teks label; record tersebut tetap dapat ditinjau Admin/Pengurus sampai atribusinya dibenahi secara sah. Struk, ekspor dan detail yang dibuka dari daftar mengikuti aturan akses yang sama.
 
 **Admin SiZisNur (root/platform) bukan role kedelapan lembaga dan tidak tergabung dalam `db.users`.** Akunnya disimpan dalam koleksi terpisah `db.platformAdmins`, memiliki `scope: platform`, dan tidak mempunyai `tenantId`. Konsol root mengelola registrasi dan status lembaga, tinjauan pengajuan lembaga, metadata lembaga, status akun pengguna lintas lembaga, pengaturan global, pengumuman, mode pemeliharaan, serta audit platform. Admin lembaga tetap bertanggung jawab atas tarif zakat, periode, data Muzakki/Mustahik, transaksi, dan kas lembaganya.
 
@@ -244,6 +256,7 @@ node tests/dark-ui-theme.test.cjs
 node tests/pagination.test.cjs
 node tests/tenant-territories.test.cjs
 node tests/transaction-calculator.test.cjs
+node tests/transaction-actor-scope.test.cjs
 node tests/platform-admin.test.cjs
 node tests/muzakki-dashboard.test.cjs
 node tests/muzakki-registration.test.cjs

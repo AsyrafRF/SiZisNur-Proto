@@ -71,8 +71,8 @@ function verifyRole(userId, mustHave, mustNotHave, label) {
   for (const page of mustNotHave) assert.equal(A.can(page), false, `${label}: permission check denies ${page}`)
 }
 
-const adminForbidden = ['allocation', 'distribution', 'reports', 'deposits', 'ledger', 'transactions', 'incentives']
-verifyRole('US-ADM', ['dashboard', 'tenant', 'users', 'periods', 'settings', 'schedule', 'mustahik'], adminForbidden, 'Admin')
+const adminForbidden = ['allocation', 'distribution', 'reports', 'deposits', 'ledger', 'incentives']
+verifyRole('US-ADM', ['dashboard', 'tenant', 'users', 'periods', 'settings', 'schedule', 'mustahik', 'transactions'], adminForbidden, 'Admin')
 assert.equal(A.can('incentives'), false, 'incentive module must be removed from the active role matrix')
 verifyRole('US-AML', ['dashboard', 'schedule', 'muzakki', 'transactions', 'amil-guide'], ['allocation', 'distribution', 'reports', 'deposits', 'ledger', 'users'], 'Amil')
 verifyRole('US-OPR', ['dashboard', 'muzakki', 'transactions'], ['schedule', 'allocation', 'distribution', 'reports', 'deposits', 'users'], 'Operator')
@@ -97,7 +97,7 @@ assert.deepEqual([...new Set(A.db.mustahiks.map((item) => item.tenantId))], ['TN
 for (const key of ['periods', 'transactions', 'deposits', 'allocations', 'distributions', 'schedule', 'notifications', 'audit', 'batches', 'shiftSessions', 'corrections', 'journalEntries', 'syncQueue', 'periodReports', 'publicIntakeLinks', 'authOtpChallenges']) {
   assert.deepEqual(Array.from(A.db[key] || []), [], `multi-tenant dataset workspace collection ${key} should start empty`)
 }
-verifyRole('US-T2', ['dashboard', 'tenant', 'users', 'periods', 'settings', 'schedule'], adminForbidden, 'Admin Al-Hikmah')
+verifyRole('US-T2', ['dashboard', 'tenant', 'users', 'periods', 'settings', 'schedule', 'transactions'], adminForbidden, 'Admin Al-Hikmah')
 verifyRole('US-AML', ['schedule', 'muzakki', 'transactions'], ['allocation', 'distribution', 'reports'], 'Amil multi-lembaga')
 
 // Clear-all must keep only the existing root identity and its current credential hash.

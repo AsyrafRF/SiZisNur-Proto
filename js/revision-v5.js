@@ -447,7 +447,7 @@
     settings: ['Tarif & Rumus', '⚙', ['Admin']],
     schedule: ['Pelacakan Shift Amil', '◷', ['Admin', 'Amil', 'Pengurus']],
     muzakki: ['Data Muzakki', '♧', ['Admin', 'Operator', 'Amil']],
-    transactions: ['Penerimaan & Verifikasi', '▤', ['Operator', 'Amil', 'Pengurus']],
+    transactions: ['Penerimaan & Verifikasi', '▤', ['Admin', 'Operator', 'Amil', 'Pengurus']],
     deposits: ['Serah Terima & Rekonsiliasi', '▣', ['Bendahara', 'Pengurus']],
     ledger: ['Jurnal & Laporan Keuangan', '▧', ['Bendahara', 'Pengurus']],
     corrections: ['Koreksi Terkendali', '⊙', ['Bendahara', 'Amil', 'Operator', 'Pengurus']],
@@ -469,7 +469,7 @@
   const pageAccess = {
     dashboard: roles.filter((role) => role !== 'Muzakki'), account: roles,
     tenant: ['Admin', 'Pengurus'], users: ['Admin'], periods: ['Admin'], settings: ['Admin'],
-    schedule: ['Admin', 'Amil', 'Pengurus'], muzakki: ['Admin', 'Operator', 'Amil'], transactions: ['Operator', 'Amil', 'Pengurus'],
+    schedule: ['Admin', 'Amil', 'Pengurus'], muzakki: ['Admin', 'Operator', 'Amil'], transactions: ['Admin', 'Operator', 'Amil', 'Pengurus'],
     deposits: ['Bendahara', 'Pengurus'], ledger: ['Bendahara', 'Pengurus'], corrections: ['Bendahara', 'Amil', 'Operator', 'Pengurus'],
     mustahik: ['Admin'], allocation: ['Bendahara', 'Pengurus'], distribution: ['Bendahara', 'Relawan'],
     reports: ['Bendahara', 'Pengurus'], workbook: ['Admin', 'Bendahara', 'Pengurus'],
@@ -495,6 +495,102 @@
       return A.session?.tenantId || db.muzakkiMemberships.find((member) => member.userId === user.id)?.tenantId || null
     }
     return A.session?.tenantId || user?.tenantId || 'TN-ANNUR'
+  })
+
+  // Transaction visibility follows the actor recorded on each workflow step.
+  // Admin and Pengurus retain institution-wide read access; operational users
+  // see only records they entered, verified, or subsequently handled.
+  const tenantScoped = A.scoped
+  const TRANSACTION_INPUT_ACTOR_FIELDS = ['recordedBy', 'operatorId', 'createdBy', 'inputBy', 'sourceUserId']
+  const TRANSACTION_APPROVAL_ACTOR_FIELDS = ['handledBy', 'verifiedBy', 'assignedAmilId', 'approvedBy', 'receivedBy', 'authorizedBy']
+  const DEPOSIT_ACTOR_FIELDS = ['createdBy', 'recordedBy', 'verifiedBy', 'stage1By', 'bankCheckedBy', 'reconciledBy', 'receivedBy', 'reviewedBy', 'approvedBy']
+  const CORRECTION_ACTOR_FIELDS = ['requestedBy', 'reviewedBy', 'decidedBy', 'approvedBy']
+
+  function actorMatches(record, fields, actor = activeUser()) {
+    return Boolean(actor?.id && fields.some((field) => record?.[field] === actor.id))
+  }
+  function tenantTransactionRecords(tenantId = currentTenantId()) {
+    return db.transactions.filter((tx) => tx.tenantId === tenantId)
+  }
+  function depositTransactionIds(deposit) {
+    return Array.isArray(deposit?.transactionIds) ? deposit.transactionIds : []
+  }
+  function depositHandledByActor(deposit, actor = activeUser()) {
+    return Boolean(deposit && actor?.id && deposit.tenantId === actor.tenantId && actorMatches(deposit, DEPOSIT_ACTOR_FIELDS, actor))
+  }
+  function correctionHandledByActor(correction, actor = activeUser()) {
+    return Boolean(correction && actor?.id && correction.tenantId === actor.tenantId && actorMatches(correction, CORRECTION_ACTOR_FIELDS, actor))
+  }
+  function transactionLinkedToActorDeposit(tx, actor = activeUser()) {
+    if (!tx || !actor?.id) return false
+    return db.deposits.some((deposit) => deposit.tenantId === tx.tenantId
+      && depositTransactionIds(deposit).includes(tx.id)
+      && depositHandledByActor(deposit, actor))
+  }
+  function transactionLinkedToActorDistribution(tx, actor = activeUser()) {
+    if (!tx || !actor?.id) return false
+    return db.distributions.some((distribution) => {
+      if (distribution.tenantId !== tx.tenantId) return false
+      const linked = distribution.transactionId === tx.id
+        || (Array.isArray(distribution.transactionIds) && distribution.transactionIds.includes(tx.id))
+      if (!linked) return false
+      const batch = db.batches.find((item) => item.id === distribution.batchId && item.tenantId === tx.tenantId)
+      return distribution.deliveredBy === actor.id || batch?.volunteerId === actor.id
+    }) || db.batches.some((batch) => batch.tenantId === tx.tenantId
+      && batch.volunteerId === actor.id
+      && (Array.isArray(batch.transactionIds) ? batch.transactionIds.includes(tx.id) : batch.transactionId === tx.id))
+  }
+  function canViewTransaction(tx, actor = activeUser()) {
+    if (!tx || tx.tenantId !== currentTenantId()) return false
+    if (!actor) return true
+    if (['Admin', 'Pengurus'].includes(actor.role)) return true
+    if (actor.role === 'Muzakki') return false // Personal history uses its separate membership guard.
+    const enteredByActor = actorMatches(tx, TRANSACTION_INPUT_ACTOR_FIELDS, actor)
+    const approvedByActor = actorMatches(tx, TRANSACTION_APPROVAL_ACTOR_FIELDS, actor)
+    if (actor.role === 'Operator') return enteredByActor
+    if (actor.role === 'Amil') return enteredByActor || approvedByActor
+    if (actor.role === 'Bendahara') return enteredByActor || approvedByActor || transactionLinkedToActorDeposit(tx, actor)
+    if (actor.role === 'Relawan') return enteredByActor || approvedByActor || transactionLinkedToActorDistribution(tx, actor)
+    return false
+  }
+  function canViewDeposit(deposit, actor = activeUser()) {
+    if (!deposit || deposit.tenantId !== currentTenantId()) return false
+    if (!actor || ['Admin', 'Pengurus'].includes(actor.role)) return true
+    if (actor.role === 'Bendahara') return depositHandledByActor(deposit, actor)
+    if (['Operator', 'Amil'].includes(actor.role)) {
+      return depositTransactionIds(deposit).some((id) => {
+        const tx = db.transactions.find((item) => item.id === id && item.tenantId === deposit.tenantId)
+        return canViewTransaction(tx, actor)
+      })
+    }
+    return false
+  }
+  function scopedWithActorVisibility(collection) {
+    const records = tenantScoped(collection)
+    const actor = activeUser()
+    if (!actor) return records
+    if (collection === 'transactions') return records.filter((tx) => canViewTransaction(tx, actor))
+    if (collection === 'deposits') return records.filter((deposit) => canViewDeposit(deposit, actor))
+    if (collection === 'corrections' && ['Operator', 'Amil'].includes(actor.role)) {
+      return records.filter((correction) => {
+        if (correctionHandledByActor(correction, actor)) return true
+        const tx = db.transactions.find((item) => item.id === correction.transactionId && item.tenantId === correction.tenantId)
+        return canViewTransaction(tx, actor)
+      })
+    }
+    if (collection === 'batches' && actor.role === 'Relawan') return records.filter((batch) => batch.volunteerId === actor.id)
+    if (collection === 'distributions' && actor.role === 'Relawan') {
+      const assignedBatchIds = new Set(db.batches.filter((batch) => batch.tenantId === actor.tenantId && batch.volunteerId === actor.id).map((batch) => batch.id))
+      return records.filter((distribution) => distribution.deliveredBy === actor.id || assignedBatchIds.has(distribution.batchId))
+    }
+    return records
+  }
+  A.set('scoped', scopedWithActorVisibility)
+  window.__SIZISNUR_TRANSACTION_ACCESS = Object.freeze({
+    canView: canViewTransaction,
+    visible: () => scopedWithActorVisibility('transactions'),
+    tenantRecords: () => tenantTransactionRecords(),
+    lookupForAmilVerification: (value) => tenantTransactionRecords().find((tx) => tx.id === value || tx.serial === value) || null,
   })
 
   function saveSession() {
@@ -1000,11 +1096,20 @@
 
   function revisedMetrics() {
     const period = currentPeriod() || A.scoped('periods')[0]
-    const transactions = A.scoped('transactions').filter((x) => x.periodId === period?.id && !['batal', 'expired', 'kedaluwarsa'].includes(x.status))
+    const visibleTransactions = A.scoped('transactions').filter((x) => x.periodId === period?.id)
+    // Bendahara's institution-wide balance remains shared accounting data.
+    // Transaction rows shown elsewhere still use the Bendahara's own handover
+    // records, while the balance used by allocation must include every
+    // reconciled source in the institution.
+    const financeTransactions = activeUser()?.role === 'Bendahara'
+      ? tenantTransactionRecords()
+      : visibleTransactions
+    const transactions = financeTransactions.filter((x) => x.periodId === period?.id && !['batal', 'expired', 'kedaluwarsa'].includes(x.status))
+    const visibleActiveTransactions = visibleTransactions.filter((x) => !['batal', 'expired', 'kedaluwarsa'].includes(x.status))
     // Paid hanya menandai pembayaran yang disahkan Amil. Status Terverifikasi
     // untuk laporan/dashboard berasal dari berita acara yang lulus rekonsiliasi Bendahara.
     const amilAuthorized = transactions.filter((x) => ['paid', 'disetor', 'kas_diterima', 'terverifikasi'].includes(x.status))
-    const deposits = A.scoped('deposits').filter((x) => x.periodId === period?.id)
+    const deposits = (activeUser()?.role === 'Bendahara' ? tenantScoped('deposits') : A.scoped('deposits')).filter((x) => x.periodId === period?.id)
     const reconciledDeposits = deposits.filter((x) => x.status === 'terverifikasi')
     const reconciledTransactionIds = new Set(reconciledDeposits.flatMap((x) => Array.isArray(x.transactionIds) ? x.transactionIds : []))
     const reconciled = transactions.filter((x) => reconciledTransactionIds.has(x.id))
@@ -1013,7 +1118,8 @@
     const workbookAllocations = allocations.filter((x) => x.source === 'workbook-1447')
     const distributions = A.scoped('distributions').filter((x) => x.periodId === period?.id && x.status === 'tersalurkan')
     return {
-      p: period, t: transactions, v: amilAuthorized, deposits, reconciledDeposits, reconciledTransactions: reconciled,
+      p: period, t: visibleActiveTransactions, v: visibleActiveTransactions.filter((x) => ['paid', 'disetor', 'kas_diterima', 'terverifikasi'].includes(x.status)),
+      deposits, reconciledDeposits, reconciledTransactions: reconciled,
       a: allocations, aLedger: ledgerAllocations, aWorkbook: workbookAllocations, d: distributions,
       received: sum(transactions, (x) => effectiveTotals(x).money), rice: sum(transactions, (x) => effectiveTotals(x).rice),
       verified: sum(amilAuthorized, (x) => effectiveTotals(x).money), verifiedRice: sum(amilAuthorized, (x) => effectiveTotals(x).rice),
@@ -1102,11 +1208,22 @@
     const mufdiTxs = txs.filter((tx) => transactionPayerType(tx) === 'mufdi_munfiq')
     const amil = activeUser()?.role === 'Amil'
     const canWalkIn = ['Operator', 'Amil'].includes(activeUser()?.role)
+    const role = activeUser()?.role
+    const sourceScopeNote = role === 'Admin' || role === 'Pengurus'
+      ? 'Semua sumber transaksi pada lembaga aktif'
+      : role === 'Amil'
+        ? `Transaksi yang Anda input atau sahkan · ${activeUser().name}`
+        : `Transaksi yang Anda input · ${activeUser().name}`
+    const pageIntro = role === 'Admin' || role === 'Pengurus'
+      ? 'Mode baca saja untuk peninjauan lintas sumber. Admin dan Pengurus dapat melihat seluruh transaksi lembaga tanpa mengambil alih proses input atau pengesahan.'
+      : role === 'Amil'
+        ? 'Menampilkan transaksi yang diinput oleh akun Amil ini atau yang telah disahkan oleh akun Amil ini. QR dari sumber lain tetap dapat dipindai secara eksplisit untuk proses verifikasi.'
+        : 'Menampilkan transaksi yang dicatat oleh akun Operator ini. Pengesahan pembayaran tetap menjadi kewenangan Amil.'
     const shift = amilShift()
     const shiftBar = amil ? `<section class="card shift-status"><div><b>Shift Amil</b><p class="caption">Sesi pelayanan tercatat otomatis. Verifikasi transaksi hanya aktif selama shift berlangsung.</p><div>${shift ? `<span class="tag ok">Shift berlangsung sejak ${esc(shift.openedAtLabel || new Date(shift.openedAt).toLocaleString('id-ID'))}</span>` : '<span class="tag warn">Belum ada shift aktif</span>'}</div></div><div>${shift ? action('Tutup Shift', 'shift-close', 'danger') : action('Mulai Shift', 'shift-open', 'primary')}</div></section>` : ''
     const scanner = amil ? `<section class="card scanner-card"><div class="card-top"><div><h3>Scan QR transaksi</h3><p class="caption">Pindai QR struk transaksi dari layanan mandiri atau input konter. Detail pembayar, rincian, dan identitas Amil muncul sebelum pembayaran diverifikasi.</p></div><span class="tag info">Khusus Amil</span></div><div class="scan-inline"><input id="amil-scan-token" type="text" placeholder="Tempel token QR atau nomor seri" autocomplete="off"><button class="btn primary" data-v5-action="amil-scan">Periksa QR</button><button class="btn" type="button" data-v5-action="camera-start" data-camera="amil">Buka kamera</button><button class="btn" type="button" data-qr-image-trigger="amil-qr-image">Unggah gambar QR</button><input id="amil-qr-image" class="qr-image-input" type="file" accept="image/png,image/jpeg,image/webp,image/avif" data-qr-image-scan="amil" hidden></div><video id="amil-camera" class="camera-preview" playsinline muted hidden></video><div id="amil-scan-result" class="section-gap"></div></section>` : ''
     const tableFor = (items) => A.table(['Nomor / ID', 'Identitas', 'Amil', 'Sumber Input', 'Uang', 'Beras', 'Status', 'Aksi'], transactionTableRows(items), 'Belum ada transaksi pada kelompok ini untuk periode aktif.')
-    return `${A.boxhead('Penerimaan dan Verifikasi Amil', 'Transaksi dikelompokkan menurut jenis pihak yang membayar: Muzakki untuk transaksi zakat, serta Mufdi/Munfiq untuk Fidyah, Kafarat, dan Infak/Sedekah tanpa zakat. Semua transaksi tetap Pending sampai disahkan Amil.', canWalkIn ? action('Input transaksi konter', 'operator-new', 'primary') : '')}${shiftBar}${scanner}<div class="cards">${A.stat('Transaksi periode', txs.length, 'Semua sumber')}${A.stat('Menunggu Amil', txs.filter((x) => x.status === 'pending').length, 'Belum dibayar / diverifikasi')}${A.stat('Disahkan Amil (Paid)', txs.filter((x) => ['paid', 'disetor', 'kas_diterima', 'terverifikasi'].includes(x.status)).length, 'Belum berarti lulus rekonsiliasi Bendahara')}${A.stat('Kedaluwarsa', txs.filter((x) => x.status === 'expired').length, 'Pending lebih dari batas waktu')}</div><div class="two-col"><section class="card">${cardTitle('Daftar transaksi Muzakki', `${muzakkiTxs.length} transaksi`)}${tableFor(muzakkiTxs)}</section><section class="card">${cardTitle('Daftar transaksi Mufdi/Munfiq', `${mufdiTxs.length} transaksi`)}${tableFor(mufdiTxs)}</section></div><div class="alert light">Kode QR terikat pada lembaga asal. Lembaga lain tidak dapat memverifikasi transaksi ini. QR Pending berlaku maksimal 2 jam sejak transaksi dibuat atau sampai periode ditutup, mana yang lebih dahulu. Pembayar wajib membawa QR ke meja Amil sebelum batas tersebut. Pemindaian kamera memerlukan HTTPS dan izin perangkat; gambar QR dapat diunggah dari perangkat, sedangkan input token tetap tersedia.</div>`
+    return `${A.boxhead('Penerimaan & Verifikasi Transaksi', `${pageIntro} Pengelompokan tetap mengikuti pihak pembayar: Muzakki untuk transaksi zakat, serta Mufdi/Munfiq untuk Fidyah, Kafarat, dan Infak/Sedekah.`, canWalkIn ? action('Input transaksi konter', 'operator-new', 'primary') : '')}${shiftBar}${scanner}<div class="cards">${A.stat('Transaksi periode', txs.length, sourceScopeNote)}${A.stat('Menunggu Amil', txs.filter((x) => x.status === 'pending').length, 'Belum dibayar / diverifikasi')}${A.stat('Disahkan Amil (Paid)', txs.filter((x) => ['paid', 'disetor', 'kas_diterima', 'terverifikasi'].includes(x.status)).length, 'Belum berarti lulus rekonsiliasi Bendahara')}${A.stat('Kedaluwarsa', txs.filter((x) => x.status === 'expired').length, 'Pending lebih dari batas waktu')}</div><div class="two-col"><section class="card">${cardTitle('Daftar transaksi Muzakki', `${muzakkiTxs.length} transaksi`)}${tableFor(muzakkiTxs)}</section><section class="card">${cardTitle('Daftar transaksi Mufdi/Munfiq', `${mufdiTxs.length} transaksi`)}${tableFor(mufdiTxs)}</section></div><div class="alert light">Kode QR terikat pada lembaga asal. Lembaga lain tidak dapat memverifikasi transaksi ini. QR Pending berlaku maksimal 2 jam sejak transaksi dibuat atau sampai periode ditutup, mana yang lebih dahulu. Pemindaian kamera memerlukan HTTPS dan izin perangkat; gambar QR dapat diunggah dari perangkat, sedangkan input token tetap tersedia.</div>`
   }
   A.set('transactionsPage', transactionsPageV5)
 
@@ -2505,7 +2622,7 @@
       if (parts[1] !== currentTenantId()) throw new Error('QR berasal dari lembaga lain. Verifikasi lintas lembaga ditolak.')
       return db.transactions.find((x) => x.id === parts[2] && x.tenantId === parts[1]) || null
     }
-    return A.scoped('transactions').find((x) => x.id === value || x.serial === value) || null
+    return tenantTransactionRecords().find((x) => x.id === value || x.serial === value) || null
   }
 
   const SHIFT_COUNTED_STATUSES = new Set(['paid', 'disetor', 'kas_diterima', 'terverifikasi'])
@@ -2710,7 +2827,10 @@
     const period = currentPeriod()
     const txs = A.scoped('transactions').filter((x) => x.periodId === period?.id)
     const deposits = A.scoped('deposits').filter((x) => x.periodId === period?.id)
-    const unhanded = txs.filter((x) => x.status === 'paid' && db.shiftSessions.some((shift) => shift.id === x.shiftId && shift.tenantId === currentTenantId() && shift.status === 'closed'))
+    // A Bendahara's work queue is intentionally tenant-wide: otherwise a new
+    // Bendahara could not receive a closed shift before owning its deposit.
+    const handoverQueue = tenantTransactionRecords().filter((x) => x.periodId === period?.id)
+    const unhanded = handoverQueue.filter((x) => x.status === 'paid' && db.shiftSessions.some((shift) => shift.id === x.shiftId && shift.tenantId === currentTenantId() && shift.status === 'closed'))
     const accepted = deposits.filter((x) => x.status === 'kas_diterima')
     const waitingBank = deposits.filter((x) => x.status === 'kas_diterima' || x.status === 'selisih_bank')
     const isTreasurer = activeUser()?.role === 'Bendahara'
@@ -2838,7 +2958,7 @@
     const alloc = db.allocations.find((x) => x.id === batch.allocationId && x.tenantId === currentTenantId())
     const item = alloc?.items.find((x) => x.mustahikId === mustahikId)
     if (!item) throw new Error('Penerima tidak termasuk alokasi batch')
-    if (A.scoped('distributions').some((x) => x.allocationId === alloc.id && x.mustahikId === mustahikId)) throw new Error('Penerima ini sudah menerima bantuan')
+    if (db.distributions.some((x) => x.tenantId === currentTenantId() && x.allocationId === alloc.id && x.mustahikId === mustahikId)) throw new Error('Penerima ini sudah menerima bantuan')
     const explicitBreakdown = Array.isArray(item.categoryBreakdown) && item.categoryBreakdown.length
       ? item.categoryBreakdown.map((detail) => ({ ...detail }))
       : (item.category && item.type ? [{ category: item.category, type: item.type, value: item.value ?? item.amount ?? (item.type === 'uang' ? item.money : item.rice) }] : null)
@@ -4042,7 +4162,7 @@
       const mustahik = db.mustahiks.find((x) => x.id === mustahikId && x.tenantId === currentTenantId())
       const person = mustahik && db.persons.find((x) => x.id === mustahik.personId && x.tenantId === currentTenantId())
       if (!mustahik || !person) throw new Error('Data penerima tidak ditemukan')
-      if (A.scoped('distributions').some((x) => x.batchId === batch.id && x.mustahikId === mustahikId)) throw new Error('Bantuan untuk penerima ini sudah tercatat')
+      if (db.distributions.some((x) => x.tenantId === currentTenantId() && x.batchId === batch.id && x.mustahikId === mustahikId)) throw new Error('Bantuan untuk penerima ini sudah tercatat')
       const alloc = db.allocations.find((x) => x.id === batch.allocationId)
       const item = alloc.items.find((x) => x.mustahikId === mustahikId)
       result.innerHTML = `<div class="alert ok">Penerima cocok dengan batch.</div><div class="card scan-result-card"><b>${esc(person.name)}</b><p>${esc(mustahik.finalStatus || mustahik.asnaf)} · ${money(item.money)} · ${kilos(item.rice)}</p>${actionFor('Konfirmasi bantuan diterima', 'volunteer-confirm', `${batch.id}|${mustahikId}`, 'primary')}</div>`
@@ -4181,7 +4301,7 @@
         case 'muzakki-qr-lookup': lookupCounterMuzakkiQr(); break
         case 'muzakki-camera-start': await startMuzakkiCamera(); break
         case 'counter-muzakki-select': selectCounterMuzakki(id); break
-        case 'amil-verify-open': verifyTransactionModal(A.scoped('transactions').find((x) => x.id === id)); break
+        case 'amil-verify-open': { const tx = tenantTransactionRecords().find((x) => x.id === id); if (!tx) throw new Error('Transaksi tidak ditemukan pada lembaga aktif'); verifyTransactionModal(tx); break }
         case 'shift-open': shiftControl(true); break
         case 'shift-close': shiftControl(false); break
         case 'shift-detail': showShiftDetailsV5(id); break
@@ -4209,10 +4329,10 @@
           exportXlsx(`SiZisNur-Shift-Amil-${dateToday()}.xlsx`, shiftReportRowsV5(records), 'Shift Amil')
           break
         }
-        case 'receipt-open': { const tx = db.transactions.find((x) => x.id === id); if (!tx || (activeUser()?.role === 'Muzakki' ? !isPersonalTransaction(tx) : tx.tenantId !== currentTenantId())) throw new Error('Struk tidak ditemukan atau bukan milik akun ini'); showReceiptV5(tx); break }
-        case 'receipt-png': { const tx = db.transactions.find((x) => x.id === id); if (!tx || (activeUser()?.role === 'Muzakki' ? !isPersonalTransaction(tx) : tx.tenantId !== currentTenantId())) throw new Error('Transaksi tidak ditemukan atau bukan milik akun ini'); await downloadReceiptPng(tx); break }
-        case 'receipt-pdf': { const tx = db.transactions.find((x) => x.id === id); if (!tx || (activeUser()?.role === 'Muzakki' ? !isPersonalTransaction(tx) : tx.tenantId !== currentTenantId())) throw new Error('Transaksi tidak ditemukan atau bukan milik akun ini'); A.printWindow(`Bukti setor ${tx.serial}`, A.receiptHtml(tx), false); break }
-        case 'receipt-thermal': { const tx = db.transactions.find((x) => x.id === id); if (!tx || (activeUser()?.role === 'Muzakki' ? !isPersonalTransaction(tx) : tx.tenantId !== currentTenantId())) throw new Error('Transaksi tidak ditemukan atau bukan milik akun ini'); makeReceiptPrint(tx, true); break }
+        case 'receipt-open': { const tx = db.transactions.find((x) => x.id === id); if (!tx || (activeUser()?.role === 'Muzakki' ? !isPersonalTransaction(tx) : !canViewTransaction(tx))) throw new Error('Struk tidak ditemukan atau bukan milik akun ini'); showReceiptV5(tx); break }
+        case 'receipt-png': { const tx = db.transactions.find((x) => x.id === id); if (!tx || (activeUser()?.role === 'Muzakki' ? !isPersonalTransaction(tx) : !canViewTransaction(tx))) throw new Error('Transaksi tidak ditemukan atau bukan milik akun ini'); await downloadReceiptPng(tx); break }
+        case 'receipt-pdf': { const tx = db.transactions.find((x) => x.id === id); if (!tx || (activeUser()?.role === 'Muzakki' ? !isPersonalTransaction(tx) : !canViewTransaction(tx))) throw new Error('Transaksi tidak ditemukan atau bukan milik akun ini'); A.printWindow(`Bukti setor ${tx.serial}`, A.receiptHtml(tx), false); break }
+        case 'receipt-thermal': { const tx = db.transactions.find((x) => x.id === id); if (!tx || (activeUser()?.role === 'Muzakki' ? !isPersonalTransaction(tx) : !canViewTransaction(tx))) throw new Error('Transaksi tidak ditemukan atau bukan milik akun ini'); makeReceiptPrint(tx, true); break }
         case 'muzakki-history': { const txs = A.scoped('transactions').filter((x) => x.personId === id).sort((a, b) => b.createdAt.localeCompare(a.createdAt)); A.modal('Riwayat transaksi Muzakki', A.table(['Tanggal', 'Nomor', 'Jenis', 'Sumber Input', 'Uang', 'Beras', 'Status'], txs.map((x) => [esc(new Date(x.createdAt).toLocaleString('id-ID')), esc(x.serial), esc(x.lines.map((l) => l.category).join(', ')), esc(transactionSourceLabel(x)), money(effectiveTotals(x).money), kilos(effectiveTotals(x).rice), statusPill(x.status, 'transaction')]))); break }
         case 'operator-person-new': if (!['Admin', 'Operator', 'Amil'].includes(activeUser()?.role)) throw new Error('Akses ditolak'); operatorPersonModal(); break
         case 'deposit-create': if (activeUser()?.role !== 'Bendahara') throw new Error('Hanya Bendahara yang dapat membuat berita acara'); openDepositBatchModal(); break
@@ -4428,7 +4548,7 @@
   })
 
   function openDepositBatchModal() {
-    const transactions = A.scoped('transactions').filter((x) => x.periodId === currentPeriod()?.id && x.status === 'paid' && x.shiftId && db.shiftSessions.some((shift) => shift.id === x.shiftId && shift.tenantId === currentTenantId() && shift.status === 'closed'))
+    const transactions = tenantTransactionRecords().filter((x) => x.periodId === currentPeriod()?.id && x.status === 'paid' && x.shiftId && db.shiftSessions.some((shift) => shift.id === x.shiftId && shift.tenantId === currentTenantId() && shift.status === 'closed'))
     if (!transactions.length) throw new Error('Belum ada transaksi paid dari shift Amil yang dapat diserahterimakan')
     const shifts = [...new Set(transactions.map((x) => x.shiftId))].map((id) => db.shiftSessions.find((x) => x.id === id)).filter(Boolean)
     A.modal('Buat berita acara serah terima', `<form data-v5-form="deposit-create"><div class="grid-form">${A.sel('Shift Amil', 'shiftId', shifts.map((x) => [x.id, `${A.who(x.amilId)} · ${x.openedAtLabel || x.openedAt}`]))}</div><div id="handover-estimate" class="alert light"></div>${formButton('Buat berita acara')}</form>`)
@@ -4578,7 +4698,7 @@
           expirePending()
           if (activeUser()?.role !== 'Amil') throw new Error('Hanya Amil yang dapat mengesahkan transaksi')
           if (d.paymentReceived !== 'yes' || d.akadDone !== 'yes') throw new Error('Penerimaan fisik dan akad harus dikonfirmasi')
-          const tx = A.scoped('transactions').find((x) => x.id === id)
+          const tx = tenantTransactionRecords().find((x) => x.id === id)
           if (!tx || tx.status !== 'pending') throw new Error('Transaksi tidak lagi Pending')
           if (tx.expiresAt && new Date(tx.expiresAt).getTime() <= Date.now()) throw new Error('QR transaksi telah kedaluwarsa')
           const shift = amilShift()
@@ -4592,12 +4712,12 @@
         }
         case 'deposit-create': {
           if (activeUser()?.role !== 'Bendahara') throw new Error('Hanya Bendahara yang membuat berita acara')
-          const txs = A.scoped('transactions').filter((x) => x.periodId === currentPeriod()?.id && x.status === 'paid' && x.shiftId === d.shiftId)
+          const txs = tenantTransactionRecords().filter((x) => x.periodId === currentPeriod()?.id && x.status === 'paid' && x.shiftId === d.shiftId)
           if (!txs.length) throw new Error('Tidak ada transaksi Paid pada shift ini')
-          if (A.scoped('deposits').some((x) => x.shiftId === d.shiftId)) throw new Error('Shift ini sudah memiliki berita acara setoran')
+          if (db.deposits.some((x) => x.tenantId === currentTenantId() && x.shiftId === d.shiftId)) throw new Error('Shift ini sudah memiliki berita acara setoran')
           const shift = db.shiftSessions.find((x) => x.id === d.shiftId && x.tenantId === currentTenantId() && x.status === 'closed')
           if (!shift) throw new Error('Serah terima hanya dapat dibuat setelah shift Amil ditutup')
-          const deposit = { id: newId('ST'), tenantId: currentTenantId(), periodId: currentPeriod().id, amilId: shift.amilId, shiftId: shift.id, transactionIds: txs.map((x) => x.id), declaredMoney: sum(txs, (x) => effectiveTotals(x).money), declaredRice: sum(txs, (x) => effectiveTotals(x).rice), actualMoney: null, actualRice: null, status: 'menunggu', createdAt: timestamp(), stage: 1, note: '' }
+          const deposit = { id: newId('ST'), tenantId: currentTenantId(), periodId: currentPeriod().id, amilId: shift.amilId, shiftId: shift.id, createdBy: activeUser().id, transactionIds: txs.map((x) => x.id), declaredMoney: sum(txs, (x) => effectiveTotals(x).money), declaredRice: sum(txs, (x) => effectiveTotals(x).rice), actualMoney: null, actualRice: null, status: 'menunggu', createdAt: timestamp(), stage: 1, note: '' }
           db.deposits.push(deposit)
           txs.forEach((x) => { x.status = 'disetor'; x.depositId = deposit.id })
           A.aud('SERAH_TERIMA', `Bendahara membuat berita acara ${deposit.id} dari shift ${shift.id}`)
