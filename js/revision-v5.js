@@ -3861,11 +3861,11 @@
         : 'Sumber: konfirmasi distribusi berstatus Tersalurkan. Kategori hanya ditampilkan jika rincian kategori tersimpan lengkap; data lama tanpa rincian masuk Belum dipetakan.'
     const formatChartValue = (value) => chartMedium === 'uang' ? money(value) : kilos(value)
     const summaryStats = `<div class="cards dashboard-summary-cards">
-      ${A.stat('Total uang diterima tercatat', money(m.received), 'Akumulasi transaksi periode aktif')}
-      ${A.stat('Total beras diterima tercatat', kilos(m.rice), 'Dicatat dalam kilogram')}
-      ${A.stat('Total Muzakki terdaftar', registeredMuzakki, 'Registrasi aktif lembaga')}
-      ${A.stat('Jiwa dibayarkan', `${Number(m.jiwa || 0).toLocaleString('id-ID')} jiwa`, 'Muzakki dan seluruh tanggungan pada rincian Zakat Fitrah')}
-      ${A.stat('Zakat tersalurkan', `<span class="stat-amount-pair"><span>${money(m.sent)}<small>Uang</small></span><span>${kilos(m.sentRice)}<small>Beras</small></span></span>`, 'Berdasarkan konfirmasi penyaluran Relawan')}
+      ${A.stat('Total uang diterima tercatat', money(m.received), 'Akumulasi transaksi periode aktif', '<span class="ikon-monokrom">💵</span>')}
+      ${A.stat('Total beras diterima tercatat', kilos(m.rice), 'Dicatat dalam kilogram', '<span class="ikon-monokrom">🍚</span>')}
+      ${A.stat('Total Muzakki terdaftar', registeredMuzakki, 'Registrasi aktif lembaga', '<span class="ikon-monokrom">👤</span>')}
+      ${A.stat('Jiwa dibayarkan', `${Number(m.jiwa || 0).toLocaleString('id-ID')} jiwa`, 'Muzakki dan seluruh tanggungan pada rincian Zakat Fitrah', '<span class="ikon-monokrom">👪</span>')}
+      ${A.stat('Zakat tersalurkan', `<span class="stat-amount-pair"><span>${money(m.sent)}<small>Uang</small></span><span>${kilos(m.sentRice)}<small>Beras</small></span></span>`, 'Berdasarkan konfirmasi penyaluran Relawan', '<span class="ikon-monokrom">🤝</span>')}
     </div>`
     const chart = `<section class="card dashboard-chart-card" data-chart-status="${esc(chartStatus)}" data-chart-medium="${esc(chartMedium)}">
       <div class="card-top"><h3>Grafik Penerimaan per Kategori</h3>

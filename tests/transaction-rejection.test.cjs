@@ -158,7 +158,7 @@ function html() { return app.html() }
 
   // The same person can immediately start a corrected counter transaction because ditolak is inactive.
   await submitCounterTransaction({
-    personId: 'PS-04', name: 'Fatimah (Demo Mustahik)', phone: '080000000104', email: '',
+    personId: 'PS-04', name: 'Fatimah', phone: '080000000104', email: '',
     address: 'VPA RT 04, Batam',
     'lines[0][category]': 'Infak/Sedekah', 'lines[0][type]': 'uang', 'lines[0][value]': '25000', 'lines[0][jiwa]': '1',
   })

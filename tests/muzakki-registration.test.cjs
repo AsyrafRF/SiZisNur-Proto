@@ -352,12 +352,12 @@ assert.equal(counterPolicy.fitrahQuantity({ jiwa: 4 }), 4, 'legacy line-less rec
 
 const transactionsBeforeMustahik = bridge.db.transactions.length;
 submitForm('operator-transaction', {
-  personId: 'PS-04', name: 'Fatimah (Demo Mustahik)', phone: '080000000104', email: '', address: 'VPA RT 04, Batam', domicileStatus: 'non_daerah',
+  personId: 'PS-04', name: 'Fatimah', phone: '080000000104', email: '', address: 'VPA RT 04, Batam', domicileStatus: 'non_daerah',
   'lines[0][category]': 'Zakat Fitrah', 'lines[0][type]': 'uang', 'lines[0][jiwa]': '1', 'lines[0][value]': '45000',
 });
 assert.equal(bridge.db.transactions.length, transactionsBeforeMustahik, 'a Mustahik Zakat transaction is rejected before a record is created');
 submitForm('operator-transaction', {
-  personId: 'PS-04', name: 'Fatimah (Demo Mustahik)', phone: '080000000104', email: '', address: 'VPA RT 04, Batam', domicileStatus: 'non_daerah',
+  personId: 'PS-04', name: 'Fatimah', phone: '080000000104', email: '', address: 'VPA RT 04, Batam', domicileStatus: 'non_daerah',
   'lines[0][category]': 'Fidyah', 'lines[0][type]': 'uang', 'lines[0][jiwa]': '2', 'lines[0][value]': '130000',
   note: 'Uji pembayaran Mustahik',
 });
