@@ -1,7 +1,7 @@
 # Portal Zakat Publik & Pendataan Mandiri — Evaluasi Prototype
 
 **Status: TAHAP EVALUASI SIMULASI. BUKAN IMPLEMENTASI PRODUKSI.**  
-Tanggal pembaruan: 15 November 2026
+Tanggal pembaruan: 1 Desember 2026
 
 > Portal ini belum menggunakan backend standar aman produksi. Seluruh data berada pada `localStorage` browser, OTP dibuat dan ditampilkan pada halaman yang sama, dan tautan/QR tidak menyinkronkan data ant perangkat. Tidak ada OTP sungguhan yang dikirim ke WhatsApp, SMS, atau email. Gunakan data sintetis saja; jangan masukkan data warga, kontak, alamat, ataupun transaksi nyata. Fitur ini tidak menerima atau memproses pembayaran uang/beras sungguhan.
 
@@ -61,11 +61,14 @@ Token demo dibuat memakai `crypto.getRandomValues` di browser dan disimpan sebag
 ### Langkah 1 — Identitas
 
 - Nama lengkap: wajib.
-- Nomor HP/WhatsApp: wajib.
-- Email: opsional, kecuali jika dipilih sebagai kanal OTP simulasi.
+- Nomor HP/WhatsApp: opsional.
+- Email: opsional.
+- Minimal salah satu kontak wajib diisi. Jika keduanya diisi, keduanya akan diverifikasi; jika hanya satu diisi, OTP otomatis menggunakan kanal tersebut. Nomor HP hanya menerima angka dan tanda pemisah yang wajar (bukan huruf), sedangkan email harus sesuai format email.
 - Alamat lengkap: wajib pada prototype.
 - Domisili: warga daerah lembaga atau dari luar daerah.
+- Tanggungan keluarga (opsional): pilih **nama lengkap + hubungan** setiap anggota, atau **jumlah saja** tanpa nama anggota untuk menjaga privasi. Data melekat pada person/kepala keluarga pada Lembaga terkait.
 - Persetujuan: warga harus mencentang bahwa ia memahami batas simulasi dan tidak menggunakan data nyata.
+- Pemilik kartu lembaga yang sama dapat menggunakan opsi scan QR kartu atau menempel token QR untuk mengisi awal nama/kontak. Pilihan ini opsional; OTP tetap wajib untuk setiap kontak yang diisi.
 
 ### Langkah 2 — OTP simulasi
 
@@ -79,7 +82,7 @@ Ini hanya simulasi antarmuka. OTP tidak membuktikan penguasaan kontak pada peran
 
 ### Langkah 3 — Pemeriksaan identitas dan transaksi
 
-Setelah OTP demo dianggap benar, aplikasi mencari identitas hanya pada Lembaga yang membuka tautan (kunci internal `tenantId`) dan periode terkait. Pencocokan dilakukan pada kontak sesuai kanal verifikasi, dinormalisasi, serta nama yang harus cocok dengan identitas tersimpan.
+Setelah OTP demo dianggap benar, aplikasi mencari identitas hanya pada Lembaga yang membuka tautan (kunci internal `tenantId`) dan periode terkait. Pencocokan dilakukan pada kontak sesuai kanal verifikasi, dinormalisasi, serta nama yang harus cocok dengan identitas tersimpan. Jika QR kartu dipindai, hasil scan harus cocok dengan person yang sama; scan tidak menggantikan OTP.
 
 Kasus ambigu dihentikan dan diarahkan ke petugas, antara lain:
 
@@ -87,11 +90,21 @@ Kasus ambigu dihentikan dan diarahkan ke petugas, antara lain:
 - nomor HP dan email mengarah ke orang berbeda;
 - kontak ditemukan tetapi nama tidak cocok.
 
-Aplikasi tidak otomatis menggabungkan dua data hanya karena nomor HP/email sama. Ini penting karena satu nomor dapat dipakai bersama oleh anggota keluarga.
+Aplikasi tidak otomatis menggabungkan dua data hanya karena nomor HP/email sama. Pada prototype per 1 Desember 2026, nomor HP dan email yang diisi juga ditolak bila sudah digunakan person lain dalam Lembaga yang sama. Aturan ketat ini mengurangi hasil pencarian ambigu, tetapi dapat menolak keluarga yang berbagi satu kontak; pengecualian keluarga/wali belum diputuskan untuk produksi. Ini tidak membatalkan keputusan terpisah pada 3 Desember 2026 bahwa tanggungan boleh dicatat sebagai nama+hubungan atau jumlah saja; kedua kebijakan memiliki tujuan berbeda.
+
+### Kartu Muzakki lembaga setelah OTP
+
+Jika QR kartu dipindai pada Langkah 1, sistem memeriksa bahwa kartu aktif dan diterbitkan oleh Lembaga dari tautan yang sedang dibuka. Nama dan setiap kontak yang diisi harus sesuai dengan data person pemilik kartu; nomor HP atau email yang tidak disertakan tidak menjadi syarat tambahan. Setiap kontak yang disertakan tetap menjalani OTP sesuai challenge yang dibuat formulir publik; QR tidak membuka histori atau transaksi sebelum OTP benar.
+
+Jika setelah OTP person belum ditemukan, aplikasi membuat person tenant-scoped dan langsung menerbitkan kartu sebelum warga membuat transaksi. Kartu memakai kode unik dan QR `SIZISNUR|MUZAKKI|tenantId|personId|cardCode`. Modal/popup browser menampilkan pesan simulasi WhatsApp/email beserta pratinjau kartu gambar yang memiliki QR, serta opsi unduh PNG dan cetak/simpan PDF. Person yang sudah memiliki kartu tidak mendapat kartu duplikat.
+
+Kartu hanya berlaku pada Lembaga penerbit. Token kartu dari tenant lain, kartu nonaktif, atau token yang tidak cocok dengan data person akan ditolak. Kartu identitas ini berbeda dari QR formulir publik dan QR transaksi Pending.
 
 ### Langkah 4 — Transaksi
 
 Jika tidak ada rencana yang masih belum diselesaikan, warga dapat mengisi formulir zakat dan kalkulator berdasarkan tarif lembaga. Daftar yang tersedia mengikuti kalkulator prototype: Zakat Fitrah, Zakat Maal, Zakat Profesi, Fidyah, Kafarat, dan Infak/Sedekah.
+
+Sebelum kalkulator menyimpan transaksi, jumlah tanggungan pada identitas publik/person dipakai untuk menyelaraskan total jiwa seluruh baris Zakat Fitrah, termasuk bila pembayaran dipisah menjadi Fitrah uang dan beras. Jika belum ada data tanggungan, nilai awal Fitrah adalah satu jiwa. Rincian media Fitrah tidak boleh lebih banyak daripada total jiwa tanggungan. Kategori selain Fitrah tetap memakai kuantitasnya sendiri.
 
 Transaksi disimpan dengan:
 
@@ -100,7 +113,7 @@ Transaksi disimpan dengan:
 - `personId` hasil identitas atau person baru;
 - `status: pending`;
 - nomor transaksi dengan awalan `PU-`;
-- waktu kedaluwarsa demo 24 jam;
+- masa verifikasi transaksi maksimal 2 jam sejak transaksi dibuat atau sampai periode ditutup, mana yang lebih dahulu; warga wajib menunjukkan QR ke meja Amil sebelum tenggat;
 - kontak dan kanal OTP simulasi yang digunakan.
 
 Transaksi muncul pada daftar transaksi lembaga yang sama sehingga petugas dapat melanjutkan pemeriksaan QR, penerimaan fisik, akad, dan verifikasi memakai alur operasional yang sudah tersedia.
@@ -114,12 +127,14 @@ Transaksi muncul pada daftar transaksi lembaga yang sama sehingga petugas dapat 
 
 ### Langkah 6 — Modul input transaksi bersama
 
-Formulir publik menggunakan pembangun form, mesin kalkulasi, parser baris, pemeriksaan kelebihan, model rincian, dan renderer struk yang sama dengan Layanan Mandiri Muzakki serta input konter Operator/Amil. Satu transaksi dapat memuat beberapa baris jenis/media (maksimal 12), misalnya Fitrah uang, Fitrah beras, dan Fidyah uang dalam satu nomor transaksi/QR. Dalam aturan prototype, media beras tersedia untuk Fitrah; kategori lain menggunakan uang. Total uang (Rp) dan beras (kg) dihitung terpisah.
+Formulir publik menggunakan pembangun form, mesin kalkulasi, parser baris, pemeriksaan kelebihan, model rincian, dan renderer struk yang sama dengan Layanan Mandiri Muzakki serta input konter Operator/Amil. Satu pembayar dapat menginput maksimal tujuh kombinasi unik dalam satu nomor transaksi/QR: Fitrah uang, Fitrah beras, Maal, Profesi, Fidyah, Kafarat, dan Infak/Sedekah. Kombinasi yang telah dipilih tidak dapat dipilih ulang; tombol tambah mengambil kombinasi yang masih tersedia dan baris dapat dihapus. Dalam aturan prototype, media beras tersedia untuk Fitrah; kategori lain menggunakan uang. Total uang (Rp) dan beras (kg) dihitung terpisah. Jumlah jiwa Fitrah uang/beras tetap disinkronkan ke tanggungan dan ditolak bila jumlah rincian media melebihi target.
+
+Label **Sumber Input** pada transaksi publik menggunakan format `Publik (INISIAL)` berdasarkan nama Muzakki yang mengisi formulir. Label ini konsisten dengan format `Amil (INISIAL)`, `Konter (INISIAL)`, dan `Mandiri (INISIAL)` pada kanal lain; enum teknis asal transaksi tidak diubah.
 
 - Input Rupiah diformat dengan titik ribuan sesuai lokal Indonesia, misalnya `1.250.000`.
 - Input beras menerima koma desimal, misalnya `2,5` kg.
 - Setiap baris menampilkan kewajiban, nilai dibayar, kekurangan/kelebihan, dan parameter kategori yang relevan.
-- Jika kelebihan pada Fitrah/Maal/Profesi belum dicentang untuk dialihkan menjadi Infak/Sedekah, dialog konfirmasi bersama muncul sebelum penyimpanan.
+- Kewajiban positif pada setiap rincian harus dibayar minimal sesuai estimasi; kurang bayar ditolak. Kelebihan Fitrah/Maal/Profesi/Fidyah/Kafarat dialihkan ke Infak/Sedekah pada media yang sama setelah persetujuan. Dialog tidak menyediakan opsi menyimpan kelebihan pada kategori asal.
 - Struk publik memakai renderer yang sama dengan transaksi petugas dan Muzakki: identitas Lembaga, nomor, status, semua baris dan media, unit, total uang/beras, serta QR aktif bila transaksi belum terminal.
 
 Rincian kalkulasi dan aturan yang sama lintas jalur tercatat pada `docs/INPUT_TRANSAKSI_TERPADU.md`.
@@ -215,12 +230,13 @@ Semua item berikut merupakan pekerjaan sebelum Portal Zakat Publik boleh dipakai
 ### 8.5 Pencocokan identitas dan anti-duplikasi
 
 - Cocokkan berdasarkan Lembaga dan periode; tetapkan algoritma normalisasi nomor Indonesia/email dan aturan perubahan kontak.
-- Jangan menggabungkan person otomatis hanya berdasarkan nomor HP; nomor keluarga bersama harus dapat ditangani.
-- Bila lebih dari satu person cocok, nama tidak cocok, atau email/HP mengarah ke orang berbeda, hentikan alur mandiri dan buat tugas verifikasi petugas tanpa membocorkan data lain.
+- Perilaku prototype saat ini: nomor HP dan email yang diisi harus unik di dalam satu tenant; normalisasi nomor Indonesia dan email dipakai sebelum perbandingan. Kontak identik lintas tenant tetap dapat digunakan pada membership berbeda.
+- Jangan menganggap aturan unik prototype sebagai kebijakan final. Stakeholder perlu memutuskan alur keluarga dengan kontak bersama, wali/pengasuh, kontak alternatif, verifikasi manual, koreksi kontak, dan pencegahan pengambilalihan akun.
+- Bila record legacy menghasilkan lebih dari satu kecocokan, nama/kontak tidak selaras, atau QR tidak menunjuk person yang sama, hentikan alur mandiri dan arahkan ke petugas tanpa membocorkan data orang lain.
 - Terapkan unique/partial index atau mekanisme lock transaksi untuk mencegah lebih dari satu transaksi terbuka untuk kunci bisnis yang disepakati (tenant, periode, person/account, jenis aturan bila diperlukan).
 - Periksa status transaksi pada server tepat sebelum insert.
 - Gunakan idempotency key untuk mencegah double-submit akibat klik berulang, jaringan terputus, refresh, atau retry.
-- Prototype saat ini mendukung satu bundel multi-rincian (multi-line) dalam satu nomor transaksi/QR, maksimal 12 baris; setiap baris menyimpan kategori dan media terpisah. Sebelum produksi, stakeholder tetap harus mengesahkan kebijakan kombinasi kategori, batas transaksi aktif per periode, pencatatan akuntansi, dan perlakuan pembayaran bertahap.
+- Prototype saat ini menerapkan keputusan stakeholder tujuh kombinasi rincian unik per pembayar dalam satu nomor transaksi/QR, dengan Fitrah uang dan beras sebagai dua kombinasi terpisah. Duplikasi ditolak di mesin transaksi; kurang bayar pada kewajiban positif ditolak; kelebihan dialihkan ke Infak/Sedekah pada media yang sama. Lihat `docs/KEPUTUSAN_STAKEHOLDER_RINCIAN_TRANSAKSI.md`. Sebelum produksi, tetap diperlukan desain pencatatan akuntansi, batas transaksi aktif per periode, pengembalian, settlement parsial, dan validasi ulang aturan di server.
 
 ### 8.6 State machine transaksi, QR transaksi, dan bukti
 
@@ -267,7 +283,7 @@ Semua item berikut merupakan pekerjaan sebelum Portal Zakat Publik boleh dipakai
 - [ ] Isolasi tenant ditetapkan dan telah diuji.
 - [ ] Token tautan opaque di-hash di server, dapat dicabut, dan kedaluwarsa.
 - [ ] Provider OTP sungguhan terintegrasi dan anti-abuse aktif.
-- [ ] Kebijakan pencocokan identitas dan keluarga dengan kontak bersama disetujui.
+- [ ] Kebijakan pencocokan identitas dan keluarga dengan kontak bersama (termasuk wali/kontak alternatif) disetujui. Keputusan fungsional input tanggungan opsional telah disahkan; yang belum selesai adalah verifikasi kontak dan tata kelola produksi.
 - [ ] Pencegahan duplikasi atomik dan idempotency aktif.
 - [ ] State machine dan aturan pembatalan diverifikasi backend.
 - [ ] QR transaksi ditandatangani/diotorisasi server dan tidak memuat PII.
@@ -287,7 +303,8 @@ Tes tersebut mencakup:
 - akses form tanpa login dan penanda simulasi;
 - data warga tidak terekspos sebelum verifikasi OTP;
 - OTP demo dan sesi kontak;
-- pembuatan identitas dan transaksi Pending tenant-scoped;
+- pemindaian QR kartu pada form publik, pemeriksaan tenant pemilik, dan pembuktian bahwa tahap OTP tetap diwajibkan;
+- pembuatan identitas dan kartu tenant-scoped setelah OTP, simulasi pesan berisi pratinjau kartu QR, serta transaksi Pending tenant-scoped;
 - deteksi transaksi unpaid dan blokir duplikasi;
 - akses bukti dan pembatalan yang memenuhi syarat;
 - larangan pembatalan setelah diproses petugas atau berstatus Paid;
@@ -295,3 +312,8 @@ Tes tersebut mencakup:
 - pencabutan tautan dan isolasi data lintas tenant.
 
 Tes ini menggunakan mock browser Node dan tidak menguji pengiriman OTP/provider, perangkat lain, backend, produksi, atau keamanan nyata.
+
+
+## Tanggungan keluarga pada Formulir Publik — keputusan stakeholder 3 Desember 2026
+
+Panel tanggungan berada pada langkah identitas, bukan registrasi akun Muzakki global. Pengisi dapat melewatinya, mencatat nama lengkap dan hubungan anggota, atau hanya memasukkan jumlah. Data yang dipilih dipertahankan selama OTP demo; setelah verifikasi, data disimpan/diperbarui pada identitas person yang sesuai. Form transaksi membaca tanggungan tersebut sebagai acuan total jiwa Zakat Fitrah lintas media. Keputusan ini telah disahkan dan bukan lagi kebutuhan validasi stakeholder yang tertunda. Detail struktur, aturan default, validasi dan pengecualian akun mandiri terdapat pada `KEPUTUSAN_STAKEHOLDER_TANGGUNGAN_KELUARGA.md`.

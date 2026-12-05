@@ -52,13 +52,24 @@ assert.ok(A.db.platformAdmins.some((item) => item.id === rootAccountId))
 assert.equal(A.db.tenants.length, 1, 'Masjid An-Nur is the default one-institution dataset')
 assert.equal(A.db.tenants[0].id, 'TN-ANNUR')
 assert.equal(A.db.datasetProfile, 'annur-default')
+assert.ok((A.db.rules || []).every((rule) => !Object.hasOwn(rule, 'monthlyIncentive') && !Object.hasOwn(rule, 'method')), 'current seed contains no retired incentive settings')
+assert.equal(A.db.transactions.length, 0, 'default seed must not preload workspace transactions')
 assert.equal(A.db.mustahiks.length, 129)
+assert.ok(A.db.users.some((item) => item.tenantId === 'TN-ANNUR' && item.role === 'Admin'), 'default seed retains the institution Admin account')
+assert.ok(A.db.users.some((item) => item.tenantId === 'TN-ANNUR' && item.role === 'Muzakki'), 'default seed retains the Muzakki login')
+assert.ok(A.db.muzakki.length > 0, 'default seed retains existing Muzakki records')
+assert.ok(A.db.accounts.length > 0, 'default seed retains Muzakki account profiles')
+for (const key of ['periods', 'transactions', 'deposits', 'allocations', 'distributions', 'schedule', 'notifications', 'audit', 'batches', 'shiftSessions', 'corrections', 'journalEntries', 'syncQueue', 'periodReports', 'publicIntakeLinks', 'authOtpChallenges']) {
+  assert.deepEqual(Array.from(A.db[key] || []), [], `default ${key} collection should start empty`)
+}
+assert.equal(A.db.applications.length, 0)
 const prototypeSettingsSource = fs.readFileSync(path.join(root, 'js/prototype-settings.js'), 'utf8')
 assert.ok(!prototypeSettingsSource.includes('new MutationObserver('), 'settings page must not install a subtree observer that can recursively replace the root DOM')
 assert.ok(fs.readFileSync(path.join(root, 'js/platform-admin.js'), 'utf8').includes("if (tab === 'prototype-settings')"), 'prototype settings must be a native platform tab')
 const seedMustahiks = A.seed().mustahiks
 const seedHash = crypto.createHash('sha256').update(JSON.stringify(seedMustahiks)).digest('hex')
-assert.equal(seedHash, 'c2c2ea3fad8e7dc91cd0ed666deabcf743108b8447703af10034996759a9a2f5', 'Mustahik seed baseline must remain byte-for-byte stable')
+assert.equal(seedHash, '1c2f58be1c78a145049da402198d9e8b1c15c4ca72aa6a36b87b7ed816a19e21', 'Mustahik seed baseline reflects removal of the unused registration number')
+assert.ok(seedMustahiks.every((item) => !Object.hasOwn(item, 'registrationNo')), 'new seed records no longer carry an unused registration number')
 
 // Current landing copy lists the seven tenant roles, with platform root kept separate.
 A.state.page = 'landing'
@@ -114,6 +125,7 @@ const liveDb = A.db
 A.db.platformAdmins.find((item) => item.id === rootAccountId).passwordAuth = { algorithm: 'PBKDF2-SHA256', salt: 'root-salt', hash: 'root-hash', iterations: 1 }
 const rootPasswordAuth = JSON.stringify(A.db.platformAdmins.find((item) => item.id === rootAccountId).passwordAuth)
 const oldTransactionCount = liveDb.transactions.length
+assert.equal(oldTransactionCount, 0, 'workspace is empty before test-specific records are added')
 const baselineMustahikJson = JSON.stringify(liveDb.mustahiks)
 assert.equal(settings.integrityReport().issues, 0, 'default seed should have no orphaned transaction/tenant relationships')
 
@@ -131,14 +143,27 @@ assert.equal(A.user().id, rootAccountId, 'root session remains active after rese
 // Export and import round-trip restores the complete V5 database.
 A.db.transactions.push({ id: 'TR-TEST-ONLY', tenantId: 'TN-ANNUR', periodId: 'PR-1447', serial: 'TEST-001', personId: 'PS-01', lines: [], status: 'tercatat' })
 A.persist()
+A.db.ruleHistory = [{ id: 'RH-BACKUP-TEST', tenantId: 'TN-ANNUR', version: 1, action: 'baseline', rules: { moneyRate: 45000, weights: { fakir: 50, miskin: 35, mualaf: 15 } } }]
+A.db.rules[0].historyId = 'RH-BACKUP-TEST'
+A.db.rules[0].version = 1
+A.persist()
 const exported = settings.backupPayload()
 assert.equal(exported.format, 'SIZISNUR-PROTOTYPE-BACKUP')
+assert.equal(exported.data.ruleHistory[0].id, 'RH-BACKUP-TEST', 'full backup must include tariff history')
+const legacyBackupWithoutRuleHistory = JSON.parse(JSON.stringify(exported.data))
+delete legacyBackupWithoutRuleHistory.ruleHistory
+assert.deepEqual(Array.from(settings.normalizeImportedDatabase(legacyBackupWithoutRuleHistory).ruleHistory), [], 'older V5 backups initialize the new tariff history collection')
 const disabledRootBackup = JSON.parse(JSON.stringify(exported))
 disabledRootBackup.data.platformAdmins[0].active = false
 disabledRootBackup.data.platformAdmins[0].scope = 'tenant'
 disabledRootBackup.data.platformAdmins[0].role = 'Admin'
 disabledRootBackup.data.users.push({ id: rootAccountId, tenantId: 'TN-ANNUR', role: 'Admin' })
 const safeImported = settings.parseBackup(disabledRootBackup)
+const retiredIncentiveBackup = JSON.parse(JSON.stringify(exported.data))
+retiredIncentiveBackup.rules[0].monthlyIncentive = 500000
+retiredIncentiveBackup.rules[0].method = 'Metode kehadiran lama'
+const normalizedRetiredBackup = settings.normalizeImportedDatabase(retiredIncentiveBackup)
+assert.ok(normalizedRetiredBackup.rules.every((rule) => !Object.hasOwn(rule, 'monthlyIncentive') && !Object.hasOwn(rule, 'method')), 'legacy incentive rule fields are stripped during backup import')
 assert.equal(safeImported.platformAdmins[0].active, true, 'import normalization must preserve root access')
 assert.equal(safeImported.platformAdmins[0].scope, 'platform')
 assert.ok(!safeImported.users.some((item) => item.id === rootAccountId), 'root account must not be imported into tenant users')
@@ -152,6 +177,7 @@ assert.ok(window.__SiZisNurTest.html().includes('KONFIRMASI IMPOR'))
 settings.clearAllData({ reload: false })
 assert.equal(A.db.tenants.length, 0)
 assert.equal(A.db.mustahiks.length, 0)
+assert.deepEqual(Array.from(A.db.ruleHistory || []), [], 'clear-all initializes an empty tariff policy history collection')
 for (const key of ['accounts','households','muzakkiMemberships','supportTickets','journalEntries','syncQueue','periodReports','areas','rws','rts']) assert.deepEqual(Array.from(A.db[key] || []), [], `${key} should be an empty initialized collection after clear-all`)
 assert.equal(A.db.platformAdmins.length, 1)
 assert.equal(A.db.platformAdmins[0].id, rootAccountId)
@@ -164,14 +190,18 @@ assert.equal(A.db.transactions.length, oldTransactionCount + 1)
 assert.equal(A.db.mustahiks.length, 129)
 
 // Dataset presets are explicit and mutually exclusive. The multi-tenant one
-// restores the two mosque records plus the Al-Falah application; the default
-// dataset contains only Masjid An-Nur and keeps its 129 synthetic workbook rows.
+// retains both mosque profiles but no sample workspace records; the default
+// dataset contains only Masjid An-Nur and keeps its 129 synthetic Mustahik rows.
 const multiSummary = settings.loadDatasetPreset('multi-tenant', { reload: false })
 assert.equal(multiSummary.tenants, 2)
-assert.equal(multiSummary.applications, 1)
+assert.equal(multiSummary.applications, 0)
 assert.deepEqual(A.db.tenants.map((item) => item.id).sort(), ['TN-ALHIKMAH', 'TN-ANNUR'])
-assert.equal(A.db.applications[0].name, 'Masjid Al-Falah')
+assert.equal(A.db.applications.length, 0, 'the Multi-Lembaga preset starts with no sample application requests')
 assert.equal(A.db.datasetProfile, 'multi-tenant')
+assert.deepEqual(A.db.periods, [], 'Multi-Lembaga has no active or draft periods')
+for (const key of ['transactions', 'deposits', 'allocations', 'distributions', 'schedule', 'notifications', 'audit', 'batches', 'shiftSessions', 'corrections', 'journalEntries', 'syncQueue', 'periodReports', 'publicIntakeLinks', 'authOtpChallenges']) {
+  assert.deepEqual(Array.from(A.db[key] || []), [], `Multi-Lembaga ${key} collection should be empty`)
+}
 assert.equal(A.db.mustahiks.length, 129)
 assert.equal(A.db.platformAdmins.length, 1)
 assert.equal(JSON.stringify(A.db.platformAdmins[0].passwordAuth), rootPasswordAuth)
@@ -185,6 +215,8 @@ assert.equal(annurSummary.tenants, 1)
 assert.equal(A.db.tenants[0].id, 'TN-ANNUR')
 assert.equal(A.db.applications.length, 0)
 assert.equal(A.db.datasetProfile, 'annur-default')
+assert.deepEqual(A.db.periods, [], 'An-Nur reset has no active or draft periods')
+for (const key of ['transactions', 'deposits', 'allocations', 'distributions']) assert.deepEqual(Array.from(A.db[key] || []), [], `An-Nur ${key} collection should be empty`)
 assert.equal(A.db.platformAdmins.length, 1)
 assert.equal(JSON.stringify(A.db.platformAdmins[0].passwordAuth), rootPasswordAuth)
 assert.equal(A.db.accounts.some((item) => item.id === 'ACC-MZK-01'), true, 'Annur dataset restores the personal demo account')
@@ -207,6 +239,7 @@ assert.equal(A.db.tenants.length, 0)
 assert.equal(A.db.users.length, 0)
 assert.equal(A.db.transactions.length, 0)
 assert.equal(A.db.mustahiks.length, 0)
+assert.deepEqual(Array.from(A.db.ruleHistory || []), [], 'clear-all initializes an empty tariff policy history collection')
 for (const key of ['accounts','households','muzakkiMemberships','supportTickets','journalEntries','syncQueue','periodReports','areas','rws','rts']) assert.deepEqual(Array.from(A.db[key] || []), [], `${key} should be an empty initialized collection after clear-all`)
 assert.equal(A.db.platformAdmins.length, 1)
 assert.equal(A.db.users.length, 0, 'clear-all removes every tenant user, including the orphaned US-REL account')

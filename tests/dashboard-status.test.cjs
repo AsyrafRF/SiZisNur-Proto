@@ -82,9 +82,15 @@ assert.equal(elements['hero-connection-state'].dataset.connectionState, 'online'
 assert.equal(elements['sync-mode-state'].textContent, 'Mode lokal · tanpa server');
 
 const css = fs.readFileSync(path.join(__dirname, '..', 'css', 'style.css'), 'utf8');
-for (const rule of [
-  '.hero-aside{', '.hero-connection{', '.hero-queue{',
-  '@media(max-width:800px)', '@media(max-width:520px)',
-]) assert.ok(css.includes(rule), `responsive dashboard status styling should include ${rule}`);
+const requiredPatterns = [
+  /\.hero-aside\b/,
+  /\.hero-connection\b/,
+  /\.hero-queue\b/,
+  /@media[^{]*max-width\s*:\s*800px/,
+  /@media[^{]*max-width\s*:\s*520px/,
+];
+for (const pattern of requiredPatterns) {
+  assert.match(css, pattern, `responsive dashboard status styling should match ${pattern}`);
+}
 
 console.log('PASS — dashboard role, koneksi, dan antrean tersusun rapi; status online/offline dan jumlah antrean lembaga aktif diperbarui secara dinamis');

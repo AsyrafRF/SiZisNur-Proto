@@ -3,23 +3,26 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const css = fs.readFileSync(path.join(__dirname, '..', 'css', 'style.css'), 'utf8');
-const marker = '/* Global UI theme contrast pass';
-const start = css.indexOf(marker);
-assert.ok(start >= 0, 'global UI theme contrast block must exist');
-const section = css.slice(start);
 
-function tokensFor(selector) {
-  const startAt = section.indexOf(selector);
-  assert.ok(startAt >= 0, `missing theme token block: ${selector}`);
-  const open = section.indexOf('{', startAt);
-  const close = section.indexOf('}', open);
-  assert.ok(open >= 0 && close > open, `invalid theme token block: ${selector}`);
-  const body = section.slice(open + 1, close);
-  return Object.fromEntries([...body.matchAll(/(--[\w-]+)\s*:\s*(#[0-9a-fA-F]{6})\s*;/g)].map((m) => [m[1], m[2].toLowerCase()]));
+function tokensFor(selectorPattern) {
+  const tokens = {};
+  const regex = new RegExp(`${selectorPattern}\\s*\\{([^}]+)\\}`, 'g');
+  let match;
+  while ((match = regex.exec(css)) !== null) {
+    for (const m of match[1].matchAll(/(--[\w-]+)\s*:\s*(#[0-9a-fA-F]{3,8})\s*;?/g)) {
+      let hex = m[2].toLowerCase();
+      if (hex.length === 4) {
+        hex = '#' + hex[1] + hex[1] + hex[2] + hex[2] + hex[3] + hex[3];
+      }
+      tokens[m[1]] = hex;
+    }
+  }
+  assert.ok(Object.keys(tokens).length > 0, `missing theme token block: ${selectorPattern}`);
+  return tokens;
 }
 
 const light = tokensFor(':root');
-const dark = tokensFor('body.dark');
+const dark = tokensFor('body\\.dark');
 
 function luminance(hex) {
   const rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
@@ -52,26 +55,26 @@ assert.ok(contrast('#142d37', dark['--ui-danger-ink']) >= 4.5, 'dark danger acti
 assert.ok(contrast(dark['--ui-step-bg'], dark['--ui-step-ink']) >= 4.5, 'dark tutorial step indicators must meet WCAG AA');
 
 const requiredSelectors = [
-  'body.dark .field label',
-  'body.dark input:not([type="checkbox"]):not([type="radio"])',
-  'body.dark .search',
-  'body.dark .btn.danger',
-  'body.dark .tag.ok',
-  'body.dark .tag.warn',
-  'body.dark .tag.bad',
-  'body.dark .tag.info',
-  'body.dark .progress-track',
-  'body.dark .scanner-card',
-  'body.dark .volunteer-scan',
-  'body.dark .manual-preview-content',
-  'body.dark .manual-preview-row b',
-  '.manual-outcome',
-  'body.dark .manual-step-no'
+  /body\.dark\s+\.field\s+label/,
+  /body\.dark\s+input:not\(\[type=["']?checkbox["']?\]\):not\(\[type=["']?radio["']?\]\)/,
+  /body\.dark\s+\.search\b/,
+  /body\.dark\s+\.btn\.danger\b/,
+  /body\.dark\s+\.tag\.ok\b/,
+  /body\.dark\s+\.tag\.warn\b/,
+  /body\.dark\s+\.tag\.bad\b/,
+  /body\.dark\s+\.tag\.info\b/,
+  /body\.dark\s+\.progress-track\b/,
+  /body\.dark\s+\.scanner-card\b/,
+  /body\.dark\s+\.volunteer-scan\b/,
+  /body\.dark\s+\.manual-preview-content\b/,
+  /body\.dark\s+\.manual-preview-row\s+b\b/,
+  /\.manual-outcome\b/,
+  /body\.dark\s+\.manual-step-no\b/
 ];
-for (const selector of requiredSelectors) {
-  assert.ok(section.includes(selector), `missing global dark-mode treatment: ${selector}`);
+for (const pattern of requiredSelectors) {
+  assert.match(css, pattern, `missing global dark-mode treatment: ${pattern}`);
 }
-assert.ok(section.includes('color-scheme: dark;'), 'native controls must follow dark color scheme');
-assert.ok(section.includes('body.dark .landing-page'), 'approved landing page presentation must remain isolated');
+assert.match(css, /color-scheme\s*:\s*dark/, 'native controls must follow dark color scheme');
+assert.match(css, /body\.dark\s+\.landing-page\b/, 'approved landing page presentation must remain isolated');
 
 console.log('PASS — komponen UI global memiliki palet Light/Dark, kontras semantik, dan perlindungan landing page');

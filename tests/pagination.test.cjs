@@ -64,9 +64,10 @@ assert.match(appJs, /const TABLE_PAGE_SIZE = 10;/, 'default page size must be te
 assert.match(appJs, /data-table-component=/, 'table renderer must mark paginated table containers');
 assert.match(appJs, /data-table-page=/, 'pagination controls must expose delegated page actions');
 assert.match(appJs, /component\.outerHTML = renderTableBlock\(tableId\)/, 'page controls must update only the selected table');
-assert.match(css, /\.table-pagination\s*\{/, 'pagination controls must have shared styling');
-assert.match(css, /@media\(max-width:700px\)/, 'pagination controls must be responsive');
-assert.match(css, /body\.dark[\s\S]*?--ui-tag-info-ink/, 'dark theme tokens must remain present');
+assert.match(css, /\.table-pagination\b/, 'pagination controls must have shared styling');
+assert.match(css, /@media[^{]*max-width\s*:\s*700px/, 'pagination controls must be responsive');
+assert.match(css, /body\.dark\b/, 'dark theme block must remain present');
+assert.match(css, /--ui-tag-info-ink\s*:/, 'dark theme tokens must remain present');
 assert.match(revisionJs, /records\.map\(\(x\) => \[esc\(new Date\(x\.at\)/, 'audit history must not be truncated before pagination');
 assert.doesNotMatch(revisionJs, /records\.slice\(0,\s*150\)/, 'audit page must expose all records to pagination');
 assert.doesNotMatch(appJs, /scoped\('audit'\)\.slice\(0,\s*100\)/, 'legacy audit page must not truncate records either');

@@ -672,3 +672,8 @@ may consider it more useful to permit linking proprietary applications with
 the library.  If this is what you want to do, use the GNU Lesser General
 Public License instead of this License.  But first, please read
 <https://www.gnu.org/licenses/why-not-lgpl.html>.
+
+--------------------------------------------------------------------------------
+Third-Party Components:
+- QRCode for JavaScript by Kazuhiko Arase (MIT License) - js/qrcode.js
+- jsQR by Cosmo Wolfe (Apache License 2.0) - js/jsqr.js

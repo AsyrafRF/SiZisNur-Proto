@@ -10,6 +10,7 @@ let source = fs.readFileSync(path.join(root, 'js/app.js'), 'utf8')
 source = source.replace('render();\n})();', 'window.__SiZisNurTest = { html: () => elements.app.innerHTML };\nrender();\n})();')
 source += '\n;\n' + fs.readFileSync(path.join(root, 'js/revision-v5.js'), 'utf8')
 source += '\n;\n' + fs.readFileSync(path.join(root, 'js/authentication.js'), 'utf8')
+source += '\n;\n' + fs.readFileSync(path.join(root, 'js/identity-validation.js'), 'utf8')
 
 class MemoryStorage {
   constructor() { this.values = new Map() }
@@ -61,6 +62,13 @@ function submitAuthForm(authForm, data, extra = {}) {
 }
 function assertRejected(promise, pattern) { return assert.rejects(promise, pattern) }
 
+async function completeOtpFlow() {
+  const challenges = auth.getOtpChallenges()
+  assert.ok(challenges.length, 'an OTP challenge must exist for the active flow')
+  const data = Object.fromEntries(challenges.filter((item) => item.status !== 'verified').map((item) => [`otp_${item.channel}`, item.code]))
+  await submitAuthForm('verify-otp', data)
+}
+
 ;(async () => {
   await auth.ready
   assert.ok(bridge.db.users.every((user) => user.passwordAuth?.algorithm === 'PBKDF2-SHA256'))
@@ -79,29 +87,40 @@ function assertRejected(promise, pattern) { return assert.rejects(promise, patte
   assert.ok(html.includes('Login sebagai Panitia'))
   assert.ok(html.includes('Akses Demo Langsung'))
   assert.ok(!html.includes('data-auth-demo='), 'quick demo account tiles must not appear in the normal login choice screen')
+  bridge.state.authView = 'demo'
+  bridge.render()
+  assert.ok(elements.app.innerHTML.includes('Admin SiZisNur'), 'the separate demo access screen still includes the root platform account')
+  assert.ok(elements.app.innerHTML.includes('Konsol platform'), 'root demo access is clearly distinguished from tenant accounts')
+  bridge.state.authView = 'choose'
   bridge.state.page = 'landing'
   bridge.render()
   assert.ok(!elements.app.innerHTML.includes('data-action=\"tenant-apply\"'), 'landing page does not expose a direct institution registration form')
   assert.ok(elements.app.innerHTML.includes('Login / ajukan lembaga melalui jalur Panitia'))
+  assert.ok(elements.app.innerHTML.includes('Satu platform untuk banyak lembaga'))
+  assert.ok(!elements.app.innerHTML.includes('Dari An-Nur VPA, untuk kebutuhan yang lebih luas'))
   bridge.state.page = 'login'
   bridge.state.authView = 'choose'
   bridge.render()
-  const anonymousTenantApply = {
-    target: { closest(selector) { return selector.includes('tenant-apply') ? { dataset: { action: 'tenant-apply' } } : null } },
-    preventDefault() {}, stopImmediatePropagation() {},
+  bridge.state.authView = 'login-panitia'
+  bridge.render()
+  assert.ok(elements.app.innerHTML.includes('data-auth-view="register-institution"'), 'institution registration is entered from the Panitia login flow')
+  const institutionEntry = {
+    target: { closest(selector) { return selector.includes('data-auth-view') ? { dataset: { authView: 'register-institution' } } : null } },
+    preventDefault() {},
   }
-  listeners.click[listeners.click.length - 2](anonymousTenantApply)
-  assert.equal(bridge.state.authView, 'login-panitia', 'public institution application entry routes through Panitia login before register')
+  listeners.click[listeners.click.length - 1](institutionEntry)
+  assert.equal(bridge.state.authView, 'register-institution', 'institution application opens from the dedicated Panitia registration link')
 
   bridge.state.authView = 'login-muzakki'
   bridge.render()
   html = elements.app.innerHTML
-  assert.ok(html.includes('Email atau Nomor HP'))
+  assert.ok(html.includes('Email, Nomor HP, atau Username'))
   assert.ok(html.includes('autocomplete="current-password"'))
   assert.ok(html.includes('Tidak punya akun?'))
   assert.ok(html.includes('data-auth-social="Google"'))
   assert.ok(html.includes('data-auth-social="Facebook"'))
-  assert.ok(html.includes('data-auth-social="Apple"'))
+  assert.ok(html.includes('data-auth-social="Microsoft"'))
+  assert.ok(!html.includes('data-auth-social="Apple"'))
   await assertRejected(auth.authenticate('admin.annur@demo.invalid', 'Admin#2026', 'muzakki'), /tidak sesuai/)
   await assertRejected(auth.authenticate('muzakki01@demo.invalid', 'Muzakki#2026', 'panitia'), /tidak sesuai/)
 
@@ -119,9 +138,14 @@ function assertRejected(promise, pattern) { return assert.rejects(promise, patte
     name: 'Muzakki Uji Login', phone: '081299991111', email: 'muzakki.auth@example.invalid',
     address: 'Alamat Uji Login, Batam', password: 'MuzakkiTest#1', passwordConfirm: 'MuzakkiTest#1',
   })
+  assert.equal(bridge.state.authFlow.purpose, 'register-muzakki')
+  assert.equal(auth.getOtpChallenges().map((item) => item.channel).sort().join(','), 'email,phone')
+  await completeOtpFlow()
   const registered = bridge.db.users.find((user) => user.email === 'muzakki.auth@example.invalid')
   assert.ok(registered)
   assert.equal(registered.role, 'Muzakki')
+  assert.ok(registered.emailVerifiedAt, 'email is marked verified only after OTP')
+  assert.ok(registered.phoneVerifiedAt, 'phone is marked verified only after OTP')
   assert.equal(registered.tenantId, null)
   assert.equal(bridge.db.users.length, beforeUsers + 1)
   assert.equal(bridge.db.accounts.length, beforeAccounts + 1)
@@ -129,6 +153,39 @@ function assertRejected(promise, pattern) { return assert.rejects(promise, patte
   assert.equal(bridge.db.muzakkiMemberships.some((membership) => membership.userId === registered.id), false)
   assert.equal(await auth.verifyPassword('MuzakkiTest#1', registered.passwordAuth), true)
   assert.equal(bridge.session.userId, registered.id)
+
+  // Self-registration requires one valid contact, not both. OTP is issued only for populated channels.
+  assert.ok(!html.includes('name="phone" type="tel" required'), 'Muzakki phone is optional at registration');
+  assert.ok(!html.includes('name="email" type="email" required'), 'Muzakki email is optional at registration');
+  const beforeSingleContactUsers = bridge.db.users.length;
+  await submitAuthForm('register-muzakki', {
+    name: 'Muzakki Hanya Nomor', phone: '081299991121', email: '', address: 'Alamat Phone Only',
+    password: 'PhoneOnly#1', passwordConfirm: 'PhoneOnly#1',
+  });
+  assert.equal(auth.getOtpChallenges().map((item) => item.channel).join(','), 'phone');
+  await completeOtpFlow();
+  const phoneOnly = bridge.db.users.find((item) => item.phone === '081299991121');
+  assert.ok(phoneOnly && phoneOnly.phoneVerifiedAt, 'phone-only registration succeeds after phone OTP');
+  assert.equal(phoneOnly.email, '');
+  assert.equal(bridge.db.users.length, beforeSingleContactUsers + 1);
+
+  await submitAuthForm('register-muzakki', {
+    name: 'Muzakki Hanya Email', phone: '', email: 'email.only@example.invalid', address: 'Alamat Email Only',
+    password: 'EmailOnly#1', passwordConfirm: 'EmailOnly#1',
+  });
+  assert.equal(auth.getOtpChallenges().map((item) => item.channel).join(','), 'email');
+  await completeOtpFlow();
+  const emailOnly = bridge.db.users.find((item) => item.email === 'email.only@example.invalid');
+  assert.ok(emailOnly && emailOnly.emailVerifiedAt, 'email-only registration succeeds after email OTP');
+  assert.equal(emailOnly.phone, '');
+
+  const beforeInvalidRegistration = bridge.db.users.length;
+  await submitAuthForm('register-muzakki', {
+    name: 'Muzakki Kontak Salah', phone: '0812ABCD1234', email: '', address: 'Alamat Invalid',
+    password: 'InvalidContact#1', passwordConfirm: 'InvalidContact#1',
+  });
+  assert.equal(bridge.db.users.length, beforeInvalidRegistration, 'alphabetic characters are rejected in phone-only account registration');
+  await assertRejected(auth.authenticate('0812ABCD1234', 'PhoneOnly#1', 'muzakki'), /nomor HP/);
 
   bridge.logout()
   bridge.state.page = 'login'
@@ -178,6 +235,9 @@ function assertRejected(promise, pattern) { return assert.rejects(promise, patte
   assert.equal(staff.phone, '081299998001')
   assert.equal(await auth.verifyPassword('PetugasTest#1', staff.passwordAuth), true)
   await auth.authenticate('petugas.auth@example.invalid', 'PetugasTest#1', 'panitia', 'Operator')
+  assert.equal(bridge.state.authFlow.purpose, 'login', 'new staff contact verification is required on first login')
+  await completeOtpFlow()
+  assert.ok(staff.emailVerifiedAt && staff.phoneVerifiedAt)
   assert.equal(bridge.session.userId, staff.id)
   await auth.authenticate('081299998001', 'PetugasTest#1', 'panitia', 'Operator')
   assert.equal(bridge.session.userId, staff.id, 'Panitia can sign in using the normalized mobile number')
@@ -198,6 +258,8 @@ function assertRejected(promise, pattern) { return assert.rejects(promise, patte
   assert.ok(sameContactAmil, 'same contacts are allowed in a different role')
   assert.equal(sameContactAmil.phone, staff.phone)
   await auth.authenticate('petugas.auth@example.invalid', 'PetugasTest#2', 'panitia', 'Amil')
+  assert.equal(bridge.state.authFlow.purpose, 'login')
+  await completeOtpFlow()
   assert.equal(bridge.session.userId, sameContactAmil.id, 'role selection resolves the account with shared contacts')
 
   // Email and mobile are each unique within one role and one institution.
@@ -247,6 +309,8 @@ function assertRejected(promise, pattern) { return assert.rejects(promise, patte
     name: 'Lembaga Uji Auth', contact: 'Penanggung Jawab Uji', email: applicationEmail,
     phone: '081200000099', address: 'Alamat Uji Auth', terms: 'on',
   })
+  assert.equal(bridge.state.authFlow.purpose, 'institution-application')
+  await completeOtpFlow()
   const application = bridge.db.applications.find((item) => item.email === applicationEmail)
   assert.ok(application)
   assert.equal(application.status, 'menunggu')
@@ -284,5 +348,132 @@ function assertRejected(promise, pattern) { return assert.rejects(promise, patte
   await auth.authenticate(applicationEmail, 'AdminUjiBaru#1', 'panitia')
   assert.equal(bridge.session.userId, initialAdmin.id)
 
-  console.log('PASS — login Muzakki/Panitia terpisah, hash password, pendaftaran Muzakki/lembaga, pembatasan role, akun Panitia oleh Admin, Admin awal setelah persetujuan, penggantian password awal, dan Akses Demo terpisah tervalidasi')
+  // Login-screen password recovery verifies every available contact before replacing the hash.
+  bridge.logout()
+  bridge.state.page = 'login'
+  bridge.state.authView = 'login-muzakki'
+  await submitAuthForm('forgot-password', { identifier: registered.email }, { role: 'muzakki' })
+  assert.equal(bridge.state.authFlow.purpose, 'password-reset')
+  await completeOtpFlow()
+  assert.equal(bridge.state.authView, 'reset-password')
+  await submitAuthForm('reset-password', { password: 'MuzakkiRecovered#2', passwordConfirm: 'MuzakkiRecovered#2' })
+  assert.equal(await auth.verifyPassword('MuzakkiRecovered#2', registered.passwordAuth), true)
+  assert.equal(bridge.state.authView, 'login-muzakki')
+
+  // Account & Security exists for all tenant roles and contact edits are committed only after OTP.
+  await auth.authenticate(registered.email, 'MuzakkiRecovered#2', 'muzakki')
+  bridge.state.page = 'account'
+  bridge.render()
+  assert.ok(elements.app.innerHTML.includes('Profil dan kontak akun'))
+  assert.ok(elements.app.innerHTML.includes('Keamanan password'))
+  await submitAuthForm('account-profile', {
+    name: 'Muzakki Uji Diperbarui', username: registered.username, email: 'muzakki.updated@example.invalid', phone: '081299991112', address: 'Jl. Alamat Baru No. 12, Batam',
+  })
+  assert.equal(bridge.state.authFlow.purpose, 'profile-update')
+  await completeOtpFlow()
+  assert.equal(registered.email, 'muzakki.updated@example.invalid')
+  assert.equal(registered.phone, '081299991112')
+  assert.equal(registered.emailVerifiedAt, null, 'new email remains unverified until a separate contact-verification step')
+  assert.equal(registered.phoneVerifiedAt, null, 'new phone remains unverified until a separate contact-verification step')
+  assert.equal(registered.address, 'Jl. Alamat Baru No. 12, Batam')
+  assert.equal(registered.username, registered.username)
+  const registeredAccount = bridge.db.accounts.find((item) => item.userId === registered.id)
+  assert.equal(registeredAccount.email, registered.email)
+  assert.equal(registeredAccount.phone, registered.phone)
+
+  await submitAuthForm('account-profile', {
+    name: registered.name, username: registered.username, email: registered.email, phone: '', address: registered.address,
+  })
+  assert.equal(bridge.state.authFlow.purpose, 'profile-update', 'removing a contact also requires OTP to the currently registered contact');
+  await completeOtpFlow()
+  assert.equal(registered.phone, '', 'Muzakki account may keep email and clear phone after verification');
+  assert.equal(registeredAccount.phone, '', 'cleared phone is mirrored to the linked account profile');
+  assert.equal(registered.phoneVerifiedAt, null, 'cleared phone has no verification timestamp')
+
+  await submitAuthForm('change-password', {
+    currentPassword: 'MuzakkiRecovered#2', password: 'MuzakkiChanged#3', passwordConfirm: 'MuzakkiChanged#3',
+  })
+  assert.equal(bridge.state.authFlow.purpose, 'password-change')
+  await completeOtpFlow()
+  assert.equal(await auth.verifyPassword('MuzakkiChanged#3', registered.passwordAuth), true)
+
+  // Forgot-password is reachable from Account & Security without leaving the signed-in account area.
+  const dispatchAuthAction = (name) => {
+    const action = { dataset: { authAction: name } }
+    const event = { target: { closest(selector) { return selector.includes('data-auth-action') ? action : null } }, preventDefault() {} }
+    listeners.click[listeners.click.length - 1](event)
+  }
+  dispatchAuthAction('forgot-from-account')
+  assert.equal(bridge.state.authFlow.purpose, 'password-reset')
+  assert.equal(bridge.state.authFlow.origin, 'account')
+  await completeOtpFlow()
+  await submitAuthForm('reset-password', { password: 'MuzakkiAccountReset#4', passwordConfirm: 'MuzakkiAccountReset#4' })
+  assert.equal(await auth.verifyPassword('MuzakkiAccountReset#4', registered.passwordAuth), true)
+  assert.equal(bridge.state.page, 'account', 'account-origin recovery stays in Account & Security')
+
+  // Panitia recovery requires a role selection and resets the selected tenant-role account only.
+  bridge.logout()
+  bridge.state.page = 'login'
+  bridge.state.authView = 'forgot-password'
+  bridge.state.authRecoveryRole = 'panitia'
+  bridge.render()
+  assert.ok(elements.app.innerHTML.includes('recovery-account-role'))
+  await submitAuthForm('forgot-password', { identifier: seedAdmin.email, accountRole: 'Admin' }, { role: 'panitia' })
+  assert.equal(bridge.state.authFlow.userId, seedAdmin.id)
+  await completeOtpFlow()
+  await submitAuthForm('reset-password', { password: 'AdminRecovered#7', passwordConfirm: 'AdminRecovered#7' })
+  assert.equal(await auth.verifyPassword('AdminRecovered#7', seedAdmin.passwordAuth), true)
+  assert.ok(seedAdmin.emailVerifiedAt && seedAdmin.phoneVerifiedAt, 'successful account recovery also verifies the contacts used for OTP')
+
+  assert.ok(bridge.db.authOtpChallenges.length >= 8, 'OTP challenge metadata is retained for local audit/debugging')
+
+  // OTP hardening: five failures lock a challenge; expired codes are rejected; resend has cooldown and a hard cap.
+  auth.startOtpFlow({ purpose: 'account-verify', user: registered, channels: [{ channel: 'email', destination: registered.email }], origin: 'account' })
+  let securityChallenge = auth.getOtpChallenges()[0]
+  const wrongCode = securityChallenge.code === '000000' ? '000001' : '000000'
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    await assertRejected(auth.completeOtpFlow({ otp_email: wrongCode }), attempt === 4 ? /Batas 5 percobaan/ : /tidak sesuai/)
+  }
+  assert.equal(securityChallenge.status, 'locked')
+  assert.equal(securityChallenge.code, null)
+
+  auth.startOtpFlow({ purpose: 'account-verify', user: registered, channels: [{ channel: 'email', destination: registered.email }], origin: 'account' })
+  securityChallenge = auth.getOtpChallenges()[0]
+  securityChallenge.expiresAt = new Date(Date.now() - 1000).toISOString()
+  await assertRejected(auth.completeOtpFlow({ otp_email: securityChallenge.code }), /kedaluwarsa/)
+  assert.equal(securityChallenge.status, 'expired')
+  assert.equal(securityChallenge.code, null)
+
+  auth.startOtpFlow({ purpose: 'account-verify', user: registered, channels: [{ channel: 'email', destination: registered.email }], origin: 'account' })
+  securityChallenge = auth.getOtpChallenges()[0]
+  const firstDemoCode = securityChallenge.code
+  assert.throws(() => auth.resendOtpFlow(), /Tunggu 30 detik/, 'resend inside the 30-second cooldown is rejected')
+  assert.equal(securityChallenge.resends, 0)
+  assert.equal(securityChallenge.code, firstDemoCode)
+  for (let resend = 1; resend <= 3; resend += 1) {
+    securityChallenge.lastSentAt = new Date(Date.now() - 31_000).toISOString()
+    auth.resendOtpFlow()
+    assert.equal(securityChallenge.resends, resend)
+  }
+  securityChallenge.lastSentAt = new Date(Date.now() - 31_000).toISOString()
+  assert.throws(() => auth.resendOtpFlow(), /Batas kirim ulang/, 'a fourth resend is rejected')
+  assert.equal(securityChallenge.resends, 3)
+
+  // Account & Security is available to every tenant role, and root uses the same component in its own console.
+  bridge.state.authFlow = null
+  bridge.state.authView = 'choose'
+  for (const account of bridge.db.users.filter((item) => item.active)) {
+    bridge.login(account.id, false)
+    bridge.state.page = 'account'
+    assert.equal(bridge.can('account'), true, `Akun & Keamanan is accessible to ${account.role}`)
+    bridge.render()
+    assert.ok(elements.app.innerHTML.includes('Keamanan password'), `password controls render for ${account.role}`)
+    assert.ok(elements.app.innerHTML.includes('Lupa password?'), `recovery shortcut renders for ${account.role}`)
+  }
+  const root = bridge.db.platformAdmins.find((item) => item.active)
+  bridge.login(root.id, false)
+  assert.ok(auth.accountSettingsMarkup().includes('Keamanan password'), 'root account uses the shared security settings component')
+  assert.ok(auth.accountSettingsMarkup().includes('Lupa password?'), 'root account has password recovery in its settings')
+
+  console.log('PASS — login Muzakki/Panitia terpisah, hash password, OTP pada kontak terisi dan registrasi email-only/phone-only, lupa password, halaman Akun & Keamanan seluruh role dan root, profil dan ubah password akun, pengajuan lembaga, OTP lockout/kedaluwarsa/cooldown/batas kirim ulang, akun Panitia oleh Admin, Admin awal setelah persetujuan, penggantian password awal, dan Akses Demo terpisah tervalidasi')
 })().catch((error) => { console.error(error); process.exitCode = 1 })

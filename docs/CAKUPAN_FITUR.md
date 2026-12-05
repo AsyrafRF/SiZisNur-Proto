@@ -5,31 +5,44 @@ Dokumen ini memisahkan apa yang dapat dicoba di prototype dari komponen yang mas
 | Area | Status prototype | Yang dapat diuji | Yang belum menjadi layanan produksi |
 |---|---|---|---|
 | Actor dan akses | INTERAKTIF + SIMULASI | Tujuh role lembaga, form login terpisah Muzakki/Panitia, hash password PBKDF2 lokal, akses demo langsung di halaman terpisah, akun **Admin SiZisNur** terpisah di `platformAdmins`, konsol root dan menu per role | Backend autentikasi, MFA, OTP kontak, otorisasi server, audit izin dan pembatasan API |
-| Admin lembaga dan master | INTERAKTIF | Akun demo lembaga, role, profil lembaga, periode, tarif, parameter, pendataan dan verifikasi Mustahik | Versioning master bertanda tangan dan isolasi server |
+| Admin lembaga dan master | INTERAKTIF | Akun demo lembaga, role, profil lembaga, periode, tarif, parameter, Data Muzakki per Lembaga dengan tanggungan keluarga opsional (nama+hubungan atau jumlah saja), pendataan dan verifikasi Mustahik | Versioning master bertanda tangan, tata kelola data keluarga produksi, dan isolasi server |
 | Admin SiZisNur (root/platform) | INTERAKTIF + SIMULASI | Buat lembaga + Admin awal, tinjau pengajuan, ubah metadata/status lembaga, aktif/nonaktif akun lembaga, pengaturan global, mode pemeliharaan, audit root | Password/MFA, RBAC server, approval ganda, audit immutable, proses onboarding/legal sesungguhnya |
-| Muzakki | INTERAKTIF + SIMULASI | Registrasi akun mandiri dengan nama lengkap, nomor HP, email, alamat, dan password login (tanpa memilih lembaga); setelah login, pilih lembaga aktif dari menu akun untuk membuat keanggotaan dan data Muzakki lembaga. Mendukung multi-lembaga, domisili/Daerah/RT, profil, keluarga, kalkulator, transaksi, QR, dan riwayat | Verifikasi kontak OTP, autentikasi, pengelolaan persetujuan privasi dan sinkronisasi multi-device |
-| Operator | INTERAKTIF | Walk-in, identitas Muzakki, kalkulasi otomatis fitrah/maal/profesi/fidyah/kafarat, pratinjau kewajiban dan kelebihan, pemisahan ke infak/sedekah serta konfirmasi sebelum menyimpan kelebihan yang belum dialokasikan, transaksi Pending dan QR | Integrasi loket dan printer khusus yang tervalidasi |
-| Amil | INTERAKTIF + SIMULASI | Input konter dengan kalkulator transaksi bersama Operator, buka/tutup shift, scan QR, ringkasan akad, verifikasi pembayaran, BSZ, cetak thermal | Validasi akad oleh otoritas agama, perangkat kasir dan printer tersertifikasi |
+| Muzakki | INTERAKTIF + SIMULASI | Registrasi akun global dengan nama lengkap, nomor HP, email, alamat, dan password login (tanpa memilih lembaga atau mengisi tanggungan); setelah login, pilih Lembaga aktif untuk membuat membership/person. Data keluarga dikelola pada Layanan Mandiri dan dicerminkan ke person per membership. Mendukung multi-lembaga, domisili/Daerah/RT, profil, keluarga, kalkulator, transaksi, QR, dan riwayat | Verifikasi kontak OTP produksi, autentikasi, pengelolaan persetujuan privasi dan sinkronisasi multi-device |
+| Operator | INTERAKTIF | Walk-in dan identitas Muzakki dengan tanggungan opsional (nama + hubungan atau jumlah saja), pencarian person terdaftar, sinkronisasi total jiwa Fitrah lintas media, kalkulasi otomatis seluruh jenis, pratinjau kewajiban/kelebihan, transaksi Pending dan QR | Integrasi loket dan printer khusus yang tervalidasi; pengamanan serta tata kelola data keluarga produksi |
+| Amil | INTERAKTIF + SIMULASI | Input konter dengan kalkulator transaksi bersama Operator, Mulai/Tutup Shift otomatis, pencatatan transaksi melalui `shiftId` saat pengesahan, riwayat shift pribadi, scan QR kamera/gambar/manual, ringkasan akad, verifikasi pembayaran, BSZ, cetak thermal | Penutupan terjamin saat browser/perangkat mati, validasi akad oleh otoritas agama, perangkat kasir dan printer tersertifikasi |
+| Pelacakan Shift Amil | INTERAKTIF + SIMULASI | Amil melihat shift sendiri; Admin dan Pengurus melihat seluruh shift pada tenant aktif; waktu mulai/selesai, durasi, jumlah transaksi, total uang/beras, detail transaksi, filter Amil/tanggal/status, sortir, ekspor CSV dan XLSX | Database server, filter/otorisasi server-side, laporan lintas perangkat, penutupan server saat logout/heartbeat dan rekonsiliasi sesi lintas perangkat |
 | Bendahara | INTERAKTIF + SIMULASI | Berita acara shift tertutup, kas aktual, rekening/logistik tahap dua, selisih, jurnal uang/beras, koreksi, alokasi dan batch | Bank feed, rekonsiliasi otomatis rekening, approval tambahan/dual-control server dan kebijakan akuntansi final |
 | Relawan | INTERAKTIF + SIMULASI | UI mobile-first, QR atau kode, batch yang ditugaskan, cegah pencatatan ganda | Bukti tanda tangan digital, foto/GPS, mode konflik offline terjamin |
 | Pengurus | INTERAKTIF + SIMULASI | Baca laporan, transaksi, kas, jurnal, koreksi, audit dan menyetujui program penyaluran | E-signature sah, dasbor lintas lembaga terpusat dan notifikasi approval |
+| Formulir Publik | INTERAKTIF + SIMULASI | Identitas publik setelah OTP demo, input tanggungan opsional bernama/jumlah privat, kalkulator transaksi bersama, QR transaksi dan kartu Muzakki tenant-scoped | OTP/provider nyata, backend lintas perangkat, perlindungan data keluarga dan delivery sungguhan |
+| Validasi identitas per Lembaga | INTERAKTIF + SIMULASI | Pencarian nama sama/mirip pada person dan Panitia tenant aktif; konfirmasi orang sama/berbeda dengan kontak/alamat tersamarkan; nama panggilan unik per nama lengkap pada tenant; join Muzakki dan formulir publik memeriksa pada saat identitas tenant dibuat | Pencocokan/constraint di backend, evaluasi ambang kemiripan, proses merge person berotorisasi, kontrol akses data personal dan audit server |
 | Mustahik | INTERAKTIF + SIMULASI | Form survei, status dan formula sesuai workbook, QR penerima | Validasi lapangan, penetapan kebijakan final, verifikasi identitas dan persetujuan data |
-| Dashboard | INTERAKTIF | Grafik kategori, filter, ringkasan uang dan beras terpisah | Live update lintas perangkat, analitik produksi dan kontrol kualitas data |
+| Dashboard | INTERAKTIF | Grafik kategori, filter media Uang/Beras dan status Diterima/Terverifikasi/Tersalurkan, ringkasan uang dan beras terpisah | Live update lintas perangkat, analitik produksi dan kontrol kualitas data |
 | Rekonsiliasi multi-tahap | INTERAKTIF + SIMULASI | Tahap 1 uang/beras fisik, tahap 2 rekening/logistik, selisih beralasan, koreksi dan hash audit | Bank API, kontrol approval di server, immutable log, backup dan rekonsiliasi eksternal |
 | Alokasi dan batch | INTERAKTIF + SIMULASI | Workbook Tahap 1/2, draf fleksibel, approval Pengurus, batch bertahap dan distribusi | Kebijakan prioritas dan formula bantuan yang disahkan stakeholder |
 | Jurnal dan laporan keuangan | INTERAKTIF + SIMULASI | Jurnal otomatis uang IDR dan persediaan kg, neraca ringkas, perubahan dana, ekspor XLSX | Bagan akun final, standar akuntansi, audit independen dan laporan resmi |
 | Laporan dan UPZ | INTERAKTIF + SIMULASI | Filter periode/jenis, CSV, XLSX, cetak ke PDF, ringkasan UPZ | Pengiriman bulanan ke pusat, validasi skema dan integrasi resmi BAZNAS |
 | Notifikasi | SIMULASI | Pesan lokal, status, ucapan transaksi dan kanal pilihan | Provider email/WA/SMS, template resmi, opt-out dan delivery receipts |
-| Support dan feedback | INTERAKTIF + SIMULASI | Ticket bantuan/bug/feedback tersimpan lokal | Monitoring eksternal, SLA, notifikasi dan manajemen insiden |
+| Support dan feedback | INTERAKTIF + SIMULASI | Tiket bantuan/bug/feedback/security masuk ke inbox Admin SiZisNur; root melihat asal Lembaga, pelapor, prioritas, percakapan, dan dapat membalas; pengguna Lembaga melihat riwayat serta membalas tiketnya; Admin Lembaga dapat memantau tiket satu Lembaga | Backend/API lintas perangkat, notifikasi, lampiran, SLA, penugasan, eskalasi insiden, otorisasi server-side dan retensi |
 | Offline-first | INTERAKTIF + SIMULASI | Cache shell PWA dan antrean perubahan pada browser | Backend sync, resolusi konflik, enkripsi lokal, autentikasi ulang dan jaminan transaksi offline |
 | Audit | INTERAKTIF + SIMULASI | Rantai SHA-256, pemeriksaan konsistensi, log per lembaga | Append-only server, digital signature, WORM, backup terpisah dan audit independen |
 | Privasi dan legal | DOKUMENTASI | Checklist kesiapan rilis dan catatan risiko di halaman Evaluasi Prototype | Penilaian dampak privasi, perjanjian pemrosesan data, tinjauan hukum dan persetujuan BAZNAS |
+
+## Keputusan stakeholder — tanggungan keluarga Muzakki — 3 Desember 2026
+
+Kebutuhan input tanggungan keluarga opsional telah diputuskan stakeholder dan diterapkan. Identitas Muzakki pada Data Muzakki/registrasi konter, Input Transaksi Konter untuk person baru, dan Formulir Publik dapat menyimpan nama lengkap + hubungan anggota atau jumlah saja tanpa nama. Informasi menjadi bagian dari person/kepala keluarga pada Lembaga aktif. Nilai tersebut mengendalikan total jiwa Zakat Fitrah lintas seluruh baris uang/beras; jika belum diisi, transaksi memakai default satu jiwa. Rincian media Fitrah yang melebihi jumlah tanggungan ditolak.
+
+Registrasi akun Muzakki global tidak mendapat form tanggungan tambahan. Pengelolaan keluarga mandiri tetap melalui Layanan Mandiri → Data keluarga tanggungan, dan datanya dicerminkan ke person pada seluruh membership akun. Keputusan fungsional ini bukan lagi item validasi terbuka; kajian legal, privasi, retensi, dan keamanan pemrosesan data keluarga untuk produksi tetap wajib. Lihat `docs/KEPUTUSAN_STAKEHOLDER_TANGGUNGAN_KELUARGA.md`.
+
+## Ketetapan lingkup Amil
+
+Versi saat ini tidak menyediakan perencanaan jadwal shift manual maupun perhitungan, pembagian, penjadwalan, atau pembayaran insentif Amil. Shift dimulai melalui tombol **Mulai Shift** pada halaman Penerimaan & Verifikasi. Transaksi yang menjadi `Paid` otomatis terhubung ke shift aktif yang sama. Data jadwal lama, bila masih tersimpan, hanya dipertahankan sebagai arsip kompatibilitas dan tidak ditampilkan sebagai workflow aktif. Penutupan pada logout/pergantian akun/keluar dari area aplikasi dilakukan oleh logika client prototype; event penutupan tab (`pagehide`) merupakan best-effort.
 
 ## Ruang kendali Admin SiZisNur
 
 Admin SiZisNur berada di luar tujuh role lembaga. Akun demo `root@sizisnur.demo` (`PA-SIZISNUR-ROOT`) tersimpan di `platformAdmins` dengan `scope: platform` dan tanpa `tenantId`. Data akun root tidak dimasukkan ke koleksi `users` milik lembaga.
 
-Konsol root menyediakan ringkasan platform, Lembaga Terdaftar, Pengajuan Lembaga, Akun Pengguna Lembaga, Pengaturan Sistem, Audit Platform, dan Profil Root. Pengajuan publik hanya dapat diputuskan melalui konsol root; lembaga yang ditangguhkan atau saat mode pemeliharaan aktif tidak dapat membuka workspace lembaga. Detail dan skenario uji ada pada `ADMIN_SIZISNUR_ROOT.md`.
+Konsol root menyediakan ringkasan platform, Lembaga Terdaftar, Pengajuan Lembaga, Akun Pengguna Lembaga, **Tiket Bantuan**, Pengaturan Sistem, Audit Platform, dan Profil Root. Tiket disimpan menurut `tenantId`; Admin root melihat semua Lembaga, Admin Lembaga melihat tiket Lembaganya, dan pengguna lain hanya melihat tiket yang diajukannya sendiri. Pengajuan publik hanya dapat diputuskan melalui konsol root; lembaga yang ditangguhkan atau saat mode pemeliharaan aktif tidak dapat membuka workspace lembaga. Detail dan skenario uji ada pada `ADMIN_SIZISNUR_ROOT.md`.
 
 Perhatian: pemisahan di atas hanya pemisahan logis pada prototype browser. `localStorage` dan JavaScript dapat dimodifikasi pemilik perangkat. Jangan anggap akun root demo sebagai superadmin aman sebelum autentikasi, MFA, RBAC server-side, isolasi lembaga, dan audit append-only diterapkan.
 
@@ -37,7 +50,7 @@ Perhatian: pemisahan di atas hanya pemisahan logis pada prototype browser. `loca
 
 1. Semua transaksi dari Muzakki dan Operator dimulai pada status `Pending`.
 2. Hanya Amil yang dapat memvalidasi transaksi setelah shift dibuka, QR sesuai lembaga, pembayaran fisik diterima, dan akad dikonfirmasi.
-3. Masa berlaku transaksi Pending adalah 24 jam atau sampai periode ditutup.
+3. Masa berlaku transaksi Pending maksimal 2 jam sejak transaksi dibuat atau sampai periode ditutup, mana yang lebih dahulu. Muzakki harus menunjukkan QR ke meja Amil sebelum tenggat; setelah itu transaksi dan QR kedaluwarsa.
 4. Satu akun Muzakki dapat terhubung dengan beberapa lembaga, namun hanya satu transaksi aktif per lembaga per periode.
 5. Lembaga hanya dapat memeriksa QR transaksi yang berasal dari lembaga itu sendiri.
 6. Operator tidak mempunyai wewenang menerima uang atau mengesahkan transaksi. Amil dapat melakukan input konter sebagai fungsi tambahan.
@@ -54,14 +67,13 @@ Perhatian: pemisahan di atas hanya pemisahan logis pada prototype browser. `loca
 1. Tarif dan parameter disimpan pada konfigurasi `rules` masing-masing lembaga. Admin dapat mengubah tarif fitrah uang/beras, fidyah, biaya makan kafarat, nisab emas, harga emas acuan dan kadar zakat maal/profesi. Perubahan berlaku untuk transaksi baru; histori transaksi tidak dihitung ulang.
 2. Zakat maal dihitung 2,5% dari harta bersih jika nilai harta mencapai nisab (default 85 gram emas) dan haul satu tahun dinyatakan terpenuhi. Zakat profesi dihitung 2,5% dari penghasilan bulanan jika mencapai nisab tahunan dibagi 12; untuk penghasilan yang tidak mencapai nisab bulanan tersedia mode akumulasi setahun dibanding nisab tahunan. Komponen harta dan dasar haul tetap harus diverifikasi.
 3. Kalkulasi maal pada prototype saat ini menerima satu agregat harta bersih dengan nisab/haul umum; kategori khusus seperti pertanian, peternakan dan jenis usaha khusus perlu rumus tersendiri sebelum produksi. Fidyah dihitung per hari dengan tarif yang diatur lembaga. Kafarat dibedakan menurut jenis kasus; untuk kasus bertahap, opsi makan 60 orang baru dihitung setelah pengguna mengonfirmasi tidak mampu menunaikan tahapan sebelumnya. Penghitungan ini tidak menggantikan tahapan yang harus dipenuhi. Biaya makan kafarat sengaja bernilai 0 sampai Admin mengatur dan mengesahkannya.
-4. Bila pembayaran fitrah, maal atau profesi melebihi estimasi kewajiban, pengguna dapat mencentang alokasi kelebihan ke infak/sedekah. Jika belum dicentang, aplikasi meminta konfirmasi sebelum transaksi disimpan. Fidyah dan kafarat tidak otomatis dipisahkan.
+4. Satu pembayar dapat memasukkan maksimal tujuh kombinasi unik: Fitrah uang, Fitrah beras, Maal, Profesi, Fidyah, Kafarat, dan Infak/Sedekah. Kombinasi yang sudah digunakan dinonaktifkan; Hapus baris membebaskan kombinasi. Jika suatu baris memiliki kewajiban positif, pembayaran kurang ditolak. Pembayaran lebih dari Fitrah/Maal/Profesi/Fidyah/Kafarat wajib dialihkan ke Infak/Sedekah pada media yang sama melalui persetujuan/konfirmasi. Kewajiban bernilai nol tidak dipaksa memiliki minimum.
 5. Kelebihan yang dialihkan disimpan sebagai baris transaksi terpisah `Infak/Sedekah` dengan media yang sama agar rincian kategori tetap terbaca.
 
 ## Keputusan yang masih memerlukan stakeholder
 
 - Apakah satu transaksi Muzakki per periode dapat berisi banyak kategori zakat atau perlu transaksi terpisah.
-- Bagaimana prosedur klaim transaksi Walk-in ke akun baru setelah nomor HP atau email berhasil diverifikasi. Prototype tidak menautkan histori secara otomatis karena OTP belum tersedia.
-- Apakah expiry Pending tetap 24 jam, mengikuti batas akhir periode, atau kebijakan lain.
+- Bagaimana prosedur klaim transaksi Walk-in ke akun baru setelah nomor HP/email diverifikasi. Prototype kini memiliki OTP simulasi untuk membuktikan urutan alur, tetapi tidak menautkan histori secara otomatis; aturan persetujuan klaim, pencocokan identitas dan pemeriksaan petugas masih perlu diputuskan.
 - Formula alokasi fleksibel, kriteria prioritas, dan distribusi tahap sebelum hari raya.
 - Perlakuan saldo agregat Tahap 2 workbook senilai Rp37.500 dan 13,04 paket.
 - Validasi formula mustahik dan perbedaan nilai cache/formula row 16 pada workbook sumber.
@@ -80,3 +92,14 @@ Tahap 1 dan Tahap 2 tetap disediakan sesuai workbook. Total yang diuji untuk alo
 ## Standar kesiapan rilis
 
 Sebelum go-live, tim perlu melakukan threat modeling, secure SDLC, kontrol akses server-side, MFA untuk role kritis, validasi input, enkripsi saat transit dan tersimpan, audit append-only, backup terpisah, uji pemulihan, logging terpantau, privacy impact assessment, pengujian aksesibilitas, uji beban dan UAT. Tinjau ketentuan pengelolaan zakat dan pelindungan data pribadi bersama penasihat hukum dan BAZNAS.
+
+
+## Catatan pengelolaan periode — 26 November 2026
+
+Admin Lembaga dapat menghapus periode berstatus `draf` melalui menu **Periode Zakat**. Penghapusan memerlukan konfirmasi dan ditolak bila masih ada record lain yang terhubung melalui `periodId` (misalnya transaksi, setoran, alokasi, penyaluran, jadwal, shift, atau tautan publik). Periode `aktif` dan `arsip` tidak menyediakan aksi hapus dan tetap dilindungi pada pemeriksaan aksi.
+
+## Kartu Muzakki QR dan pencarian identitas — 1 Desember 2026
+
+**Sudah dimodelkan pada prototype:** pencarian Data Muzakki/konter berdasarkan nama, HP, email, ID person/Muzakki dan kode kartu; scan QR manual/kamera/unggah gambar pada konter dan Formulir Publik; QR diverifikasi tenant-scoped; OTP tetap wajib pada jalur publik; kartu PNG dan cetak/simpan PDF; penerbitan saat membership baru dari konter, OTP publik, atau self-service join; simulasi pesan WhatsApp/email berisi kartu QR; validasi keunikan kontak person per tenant; serta kartu terpisah untuk membership lintas Lembaga.
+
+**Belum menjadi kemampuan produksi:** pengiriman provider WhatsApp/email, attachment image sungguhan, backend dan signature token, pencabutan/rotasi kartu terpusat, log pemindaian server, deteksi kepemilikan kontak yang sesungguhnya, prosedur kartu hilang, dan kebijakan kontak bersama keluarga. Keputusan input tanggungan opsional (nama+hubungan atau jumlah saja) telah disahkan dan tidak termasuk daftar keputusan yang tertunda. Lihat `docs/REVIEW_ALUR_DAN_TIKET_SUPPORT_2026-11-25.md` dan `docs/KEPUTUSAN_STAKEHOLDER_TANGGUNGAN_KELUARGA.md`.
