@@ -101,3 +101,6 @@ body.dark .shared-transaction-form input[data-line-field="jiwa"][readonly]{backg
 /* Read-only survey detail and automatically derived mustahik territory fields. */
 .readonly-value{min-height:39px;display:flex;align-items:center;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--soft);color:var(--text);font-size:12px;line-height:1.5;overflow-wrap:anywhere}
 .field-error{display:block;color:var(--danger)!important;font-size:11px!important;font-weight:700}
+/* Compact, responsive pagination for identity matching prompts. */
+.identity-match-pagination{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:12px 0}.identity-match-pagination>span{color:var(--muted,#65766d);font-size:11px}.identity-match-pagination-actions{display:flex;align-items:center;gap:8px;color:var(--muted,#65766d);font-size:12px}.identity-match-pagination-actions>span{white-space:nowrap}.identity-match-pagination .btn:disabled{opacity:.45;cursor:not-allowed}
+@media(max-width:620px){.identity-match-pagination{align-items:stretch}.identity-match-pagination-actions{width:100%;justify-content:space-between}.identity-match-pagination-actions .btn{min-width:100px}}

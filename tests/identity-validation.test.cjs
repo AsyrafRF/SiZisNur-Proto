@@ -48,6 +48,34 @@ const fuzzy = identity.findMatches('TN-ANNUR', 'Joko Pratamaa')
 assert.equal(fuzzy.length, 1, 'near-identical full names should be detected')
 assert.equal(fuzzy[0].id, existing.id)
 assert.equal(fuzzy[0].exact, false)
+assert.equal(A.displayName(existing), 'Joko Pratama (Jo)', 'tenant identity display appends the optional nickname in parentheses')
+assert.equal(A.displayName({ name: 'Budi Santoso', callName: '' }), 'Budi Santoso', 'identities without a nickname keep the full-name display')
+
+const manyCandidates = Array.from({ length: 23 }, (_, index) => ({ key: `candidate-${index + 1}` }))
+const firstMatchPage = identity.paginateCandidates(manyCandidates, 1)
+const secondMatchPage = identity.paginateCandidates(manyCandidates, 2)
+const lastMatchPage = identity.paginateCandidates(manyCandidates, 3)
+const clampedMatchPage = identity.paginateCandidates(manyCandidates, 99)
+assert.equal(firstMatchPage.totalPages, 3)
+assert.equal(firstMatchPage.items.length, 10)
+assert.equal(firstMatchPage.startIndex, 0)
+assert.equal(secondMatchPage.items[0].key, 'candidate-11')
+assert.equal(secondMatchPage.items.length, 10)
+assert.equal(lastMatchPage.items.length, 3)
+assert.equal(clampedMatchPage.page, 3, 'identity-match pagination clamps an out-of-range page')
+assert.equal(identity.paginateCandidates(manyCandidates.slice(0, 10), 1).totalPages, 1, 'ten candidates do not need pagination')
+
+// The internal identity prompt renders only the first page and includes nicknames.
+A.db.persons.push(...Array.from({ length: 12 }, (_, index) => ({
+  id: `PS-IDENTITY-PAGE-${index + 1}`, tenantId: 'TN-ANNUR', name: 'Nanda Santoso', callName: `Nan ${index + 1}`,
+})))
+const pendingIdentityReview = identity.resolve('TN-ANNUR', 'Nanda Santoso')
+const identityModalHtml = A.state.modal?.body || ''
+assert.equal((identityModalHtml.match(/class=\"identity-match-card\"/g) || []).length, 10, 'internal identity review shows only 10 candidates per page')
+assert.match(identityModalHtml, /Nanda Santoso \(Nan 1\)/, 'internal identity review shows the nickname in parentheses')
+assert.match(identityModalHtml, /data-identity-page=\"2\"/, 'internal identity review offers a next-page control')
+A.state.modal = null
+void pendingIdentityReview
 assert.equal(identity.findMatches('TN-ANNUR', 'Joko Adi Pratama').length, 1, 'an added middle-name token should still be treated as a similar full name')
 assert.equal(identity.findMatches('TN-ANNUR', 'Warga Publik Nomor Saja').length, 0, 'different names that share a few common words should not be overmatched')
 assert.equal(identity.findMatches('TN-ALHIKMAH', 'Joko Pratamaa').length, 0, 'identity lookup must never cross institution boundaries')

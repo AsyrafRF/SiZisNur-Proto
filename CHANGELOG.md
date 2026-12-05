@@ -1,5 +1,13 @@
 # Changelog SiZisNur Prototype
 
+## Tampilan nama panggilan dan paginasi pencocokan identitas — 5 Desember 2026
+
+- Menampilkan nama person dan akun petugas lembaga sebagai `Nama Lengkap (Nama Panggilan)` pada bagian antarmuka yang menampilkan identitas. Form edit tetap menyimpan nama lengkap resmi secara terpisah; identifier, membership, serta relasi transaksi tidak diubah.
+- Menyelaraskan nama pada pilihan identitas transaksi konter, pencarian, direktori, struk publik, laporan/ekspor, notifikasi, tiket bantuan, dan jejak aktivitas. Tampilan root/platform dan nama lembaga/periode tidak diubah karena bukan identitas person tenant.
+- Menambahkan paginasi 10 kandidat per halaman pada dialog pencocokan identitas internal dan tahap pencocokan Formulir Publik, termasuk navigasi Sebelumnya/Selanjutnya dan pelestarian input nama panggilan saat berpindah halaman.
+- Mempertahankan pencarian tenant-scoped, kunci kandidat, pemilihan berdasarkan ID person, serta aturan tidak melakukan merge otomatis. Paginasi hanya mengubah tampilan daftar.
+- Memperluas tes identitas dan Formulir Publik untuk format nama panggilan, jumlah kandidat per halaman, navigasi, dan pemilihan identitas setelah berpindah halaman. Memperbarui dokumentasi validasi identitas dan paginasi.
+
 ## Prioritas klasifikasi, sinkronisasi wilayah, dan alur Detail survei Mustahik — 5 Desember 2026
 
 - Menetapkan prioritas hasil skor kolom P: FAKIR tetap FAKIR dan MISKIN tetap MISKIN meskipun kolom Q terisi. Jalur Q (Mualaf, Ibnu Sabil, Fisabilillah, Gharimin, Riqab, Amil) hanya digunakan jika hasil P adalah CUKUP LAYAK. Bobot faktor dan ambang skor workbook tidak diubah.

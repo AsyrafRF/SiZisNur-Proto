@@ -217,8 +217,14 @@ console.log('PASS — pilihan lembaga menampilkan ID unik, alamat, daerah, peta 
 if (!bridge.db.periods.some((item) => item.tenantId === 'TN-ANNUR' && item.status === 'aktif')) bridge.db.periods.push({ id: 'PR-CARD-TEST', tenantId: 'TN-ANNUR', name: 'Periode uji kartu', status: 'aktif' });
 bridge.login('US-OPR', false);
 app.navigateRef('transactions');
+const nicknameCounterPerson = bridge.db.persons.find((item) => item.tenantId === 'TN-ANNUR');
+assert.ok(nicknameCounterPerson, 'counter fixture has a person in the active institution');
+const originalCounterCallName = nicknameCounterPerson.callName;
+nicknameCounterPerson.callName = 'Panggilan Konter';
 fireClick('operator-new');
 const counterMarkup = bridge.state.modal.body;
+assert.ok(counterMarkup.includes(`${nicknameCounterPerson.name} (Panggilan Konter)`), 'registered identity dropdown displays full name and nickname');
+nicknameCounterPerson.callName = originalCounterCallName;
 assert.equal(bridge.state.modal.title, 'Input transaksi konter');
 assert.ok(counterMarkup.includes('counter-muzakki-search'));
 assert.ok(counterMarkup.includes('Nama · No. HP · Email · Kode / ID identitas'));

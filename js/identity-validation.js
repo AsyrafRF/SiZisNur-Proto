@@ -136,15 +136,35 @@
     user.personId = person.id
     return person
   }
-  function promptMarkup(tenantId, fullName, candidates) {
-    const cards = candidates.map((candidate) => `<article class="identity-match-card"><div class="identity-match-title"><b>${A.e(candidate.name)}</b>${candidate.exact ? '<span class="tag warn">Nama sama</span>' : '<span class="tag info">Nama mirip</span>'}</div><div class="identity-match-meta"><span>Kontak: ${A.e(maskPhone(candidate.phone))} · ${A.e(maskEmail(candidate.email))}</span><span>Alamat: ${A.e(maskAddress(candidate.address))}</span></div><button type="button" class="btn sm primary" data-identity-choice="same" data-identity-target="${A.e(candidate.key)}">Ya, ini orang yang sama</button></article>`).join('')
-    return `<div class="alert warn"><b>Ditemukan nama lengkap yang sama atau mirip di lembaga ini.</b><p>Periksa data terdaftar berikut. Kontak dan alamat disamarkan sebagian untuk melindungi privasi. Jangan memilih orang yang sama hanya karena namanya mirip.</p></div><div class="identity-match-list">${cards}</div><section class="identity-different"><h4>Bukan orang yang sama?</h4><p>Tambahkan nama panggilan agar petugas dapat membedakan identitas. Nama panggilan hanya harus unik di antara orang dengan nama lengkap yang sama dalam lembaga ini; nama panggilan sama boleh digunakan oleh nama lengkap yang berbeda.</p><div class="field"><label for="identity-call-name">Nama panggilan / penanda *</label><input id="identity-call-name" data-identity-callname type="text" autocomplete="nickname" maxlength="50" placeholder="Contoh: Jo / Joko Utara"></div><p class="caption" id="identity-callname-error" role="alert"></p><div class="form-actions"><button type="button" class="btn" data-identity-choice="different">Bukan orang yang sama · lanjutkan</button><button type="button" class="btn ghost" data-identity-choice="cancel">Batal</button></div></section>`
+  const MATCH_PAGE_SIZE = 10
+  function paginateCandidates(candidates, page = 1, pageSize = MATCH_PAGE_SIZE) {
+    const size = Math.max(1, Number(pageSize) || MATCH_PAGE_SIZE)
+    const total = candidates.length
+    const totalPages = Math.max(1, Math.ceil(total / size))
+    const currentPage = Math.min(totalPages, Math.max(1, Number(page) || 1))
+    const startIndex = (currentPage - 1) * size
+    const items = candidates.slice(startIndex, startIndex + size)
+    return { page: currentPage, pageSize: size, total, totalPages, startIndex, endIndex: startIndex + items.length, items }
+  }
+  function matchPaginationMarkup(page, totalPages, startIndex, endIndex, total) {
+    if (totalPages <= 1) return ''
+    return `<nav class="identity-match-pagination" aria-label="Navigasi hasil pencocokan nama"><span class="caption">Menampilkan <b>${startIndex + 1}–${endIndex}</b> dari <b>${total}</b> kandidat</span><div class="identity-match-pagination-actions"><button type="button" class="btn sm" data-identity-choice="page" data-identity-page="${page - 1}" ${page <= 1 ? 'disabled' : ''}>Sebelumnya</button><span aria-live="polite">Halaman <b>${page}</b> dari <b>${totalPages}</b></span><button type="button" class="btn sm" data-identity-choice="page" data-identity-page="${page + 1}" ${page >= totalPages ? 'disabled' : ''}>Selanjutnya</button></div></nav>`
+  }
+  function promptMarkup(tenantId, fullName, candidates, page = 1, callNameDraft = '') {
+    const pageData = paginateCandidates(candidates, page)
+    const { page: currentPage, totalPages, startIndex, endIndex } = pageData
+    const cards = pageData.items.map((candidate) => `<article class="identity-match-card"><div class="identity-match-title"><b>${A.e(A.displayName ? A.displayName(candidate, candidate.name) : candidate.name)}</b>${candidate.exact ? '<span class="tag warn">Nama sama</span>' : '<span class="tag info">Nama mirip</span>'}</div><div class="identity-match-meta"><span>Kontak: ${A.e(maskPhone(candidate.phone))} · ${A.e(maskEmail(candidate.email))}</span><span>Alamat: ${A.e(maskAddress(candidate.address))}</span></div><button type="button" class="btn sm primary" data-identity-choice="same" data-identity-target="${A.e(candidate.key)}">Ya, ini orang yang sama</button></article>`).join('')
+    const pagination = matchPaginationMarkup(currentPage, totalPages, startIndex, endIndex, pageData.total)
+    return `<div class="alert warn"><b>Ditemukan nama lengkap yang sama atau mirip di lembaga ini.</b><p>Periksa data terdaftar berikut. Kontak dan alamat disamarkan sebagian untuk melindungi privasi. Jangan memilih orang yang sama hanya karena namanya mirip. ${candidates.length > MATCH_PAGE_SIZE ? `Ada ${candidates.length} kandidat; daftar ditampilkan ${MATCH_PAGE_SIZE} per halaman.` : ''}</p></div>${pagination}<div class="identity-match-list">${cards}</div>${pagination}<section class="identity-different"><h4>Bukan orang yang sama?</h4><p>Tambahkan nama panggilan agar petugas dapat membedakan identitas. Nama panggilan hanya harus unik di antara orang dengan nama lengkap yang sama dalam lembaga ini; nama panggilan sama boleh digunakan oleh nama lengkap yang berbeda.</p><div class="field"><label for="identity-call-name">Nama panggilan / penanda *</label><input id="identity-call-name" data-identity-callname type="text" autocomplete="nickname" maxlength="50" placeholder="Contoh: Jo / Joko Utara" value="${A.e(callNameDraft)}"></div><p class="caption" id="identity-callname-error" role="alert"></p><div class="form-actions"><button type="button" class="btn" data-identity-choice="different">Bukan orang yang sama · lanjutkan</button><button type="button" class="btn ghost" data-identity-choice="cancel">Batal</button></div></section>`
   }
   function resolve(tenantId, fullName, options = {}) {
     const candidates = findMatches(tenantId, fullName, options)
     if (!candidates.length) return Promise.resolve({ same: false, callName: String(options.callName || '').trim(), candidate: null })
     return new Promise((resolvePromise) => {
       let settled = false
+      let currentPage = 1
+      let callNameDraft = ''
+      const bodyMarkup = () => promptMarkup(tenantId, fullName, candidates, currentPage, callNameDraft)
       const finish = (value) => {
         if (settled) return
         settled = true
@@ -157,6 +177,17 @@
         const button = event.target.closest?.('[data-identity-choice]')
         if (!button) return
         const action = button.dataset.identityChoice
+        if (action === 'page') {
+          event.preventDefault(); event.stopImmediatePropagation?.()
+          const requestedPage = Number(button.dataset.identityPage)
+          const totalPages = Math.max(1, Math.ceil(candidates.length / MATCH_PAGE_SIZE))
+          if (!Number.isFinite(requestedPage)) return
+          callNameDraft = String(document.querySelector('[data-identity-callname]')?.value || callNameDraft)
+          currentPage = Math.min(totalPages, Math.max(1, requestedPage))
+          if (A.state.modal) A.state.modal.body = bodyMarkup()
+          A.render()
+          return
+        }
         if (action === 'cancel') {
           event.preventDefault(); event.stopImmediatePropagation?.()
           finish({ cancelled: true }); return
@@ -185,9 +216,9 @@
         }
       }
       document.addEventListener('click', onChoice, true)
-      A.modal('Konfirmasi kecocokan identitas', promptMarkup(tenantId, fullName, candidates), true)
+      A.modal('Konfirmasi kecocokan identitas', bodyMarkup(), true)
     })
   }
 
-  window.__SIZISNUR_IDENTITY = { normalizeName, similarity, findMatches, isSimilar, validateCallName, ensurePersonForMatch, resolve, maskPhone, maskEmail, maskAddress }
+  window.__SIZISNUR_IDENTITY = { normalizeName, similarity, findMatches, isSimilar, validateCallName, ensurePersonForMatch, resolve, maskPhone, maskEmail, maskAddress, paginateCandidates, matchPageSize: MATCH_PAGE_SIZE }
 })()

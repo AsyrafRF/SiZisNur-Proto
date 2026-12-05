@@ -103,6 +103,18 @@ assert.ok(!html.includes('Total Muzakki terdaftar'), 'Muzakki must not see aggre
 const muzAccount = bridge.db.accounts.find((item) => item.userId === 'US-MZK');
 const muzMembership = bridge.db.muzakkiMemberships.find((item) => item.userId === 'US-MZK' && item.tenantId === 'TN-ANNUR');
 assert.ok(muzAccount && muzMembership, 'demo Muzakki has an account and membership');
+const profilePerson = bridge.db.persons.find((item) => item.id === muzMembership.personId && item.tenantId === 'TN-ANNUR');
+assert.ok(profilePerson, 'membership resolves to the tenant person record');
+const originalCallName = profilePerson.callName;
+profilePerson.callName = 'Panggilan Uji';
+app.navigateRef('muzakki-services');
+html = app.html();
+assert.ok(html.includes(`${profilePerson.name} (Panggilan Uji)`), 'Muzakki service identity displays the nickname in parentheses');
+const legalNameField = html.match(/<label for="name">Nama lengkap<\/label><input id="name" name="name" type="text" value="([^"]*)"/);
+assert.equal(legalNameField?.[1], profilePerson.name, 'editable legal-name input keeps the stored full name, not the display label');
+profilePerson.callName = originalCallName;
+app.navigateRef('my-zis');
+html = app.html();
 const pendingSelfTx = {
   id: 'TR-MZK-PENDING-CANCEL', tenantId: 'TN-ANNUR', periodId: 'PR-1447', serial: 'MS-TEST-0001',
   personId: muzMembership.personId, accountId: muzAccount.id, accountUserId: 'US-MZK',

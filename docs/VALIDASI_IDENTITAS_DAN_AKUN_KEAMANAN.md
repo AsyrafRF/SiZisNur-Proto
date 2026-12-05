@@ -25,6 +25,10 @@ Nama panggilan unik untuk kombinasi nama lengkap yang sama di lembaga yang sama.
 
 Nama panggilan adalah penanda tampilan, bukan identifier akun, bukan pengganti nama resmi, dan bukan kunci relasi transaksi.
 
+Untuk tampilan di dalam aplikasi Lembaga, nama person dan akun petugas ditulis sebagai **Nama Lengkap (Nama Panggilan)** apabila nama panggilan tersedia dan berbeda dari nama lengkap. Aturan tampilan ini berlaku pada direktori, pilihan identitas transaksi konter, daftar pencocokan, struk, laporan/ekspor, notifikasi, tiket bantuan, serta jejak aktivitas yang baru dibuat. Nilai nama lengkap pada form edit dan record sumber tetap disimpan sebagai nama resmi tanpa menambahkan teks tanda kurung; ID person, ID akun, membership, dan relasi transaksi tidak berubah.
+
+Daftar kandidat pada dialog pencocokan internal dan tahap pencocokan Formulir Publik ditampilkan **10 kandidat per halaman** dengan navigasi Sebelumnya/Selanjutnya. Paginasi hanya membatasi kandidat yang terlihat pada satu layar; seluruh kandidat yang ditemukan tetap tersedia untuk ditinjau. Saat berpindah halaman, sistem mempertahankan input nama panggilan. Pemilihan kandidat tetap memakai kunci kandidat dan ID person yang sudah ada serta pencarian tetap dibatasi pada Lembaga aktif.
+
 ## 3. Jalur identitas yang diperiksa
 
 | Jalur | Waktu pemeriksaan | Perilaku |
@@ -74,7 +78,9 @@ Implementasi produksi perlu registrasi aplikasi resmi pada tiap provider, OAuth 
 Test otomatis yang relevan:
 
 - `tests/identity-validation.test.cjs`: normalisasi/kemiripan nama, batas tenant, keunikan nama panggilan per nama lengkap, reuse nama panggilan untuk nama lengkap berbeda, masking, dan pengaitan akun petugas ke person.
+  Tes ini juga memeriksa format Nama Lengkap (Nama Panggilan), batas 10 kandidat per halaman, navigasi, dan penjagaan pilihan kandidat.
 - `tests/public-intake.test.cjs`: deteksi nama setelah OTP, kontak/alamat yang berbeda, pilihan person yang sama, serta validasi nama panggilan.
+  Tes ini juga memeriksa paginasi kandidat pada tahap pencocokan publik dan pemilihan identitas yang sama setelah berpindah halaman.
 - `tests/authentication.test.cjs`: form akun, username, OTP profil/password, status kontak belum diverifikasi, dan provider sosial yang ditampilkan.
 - `node --test tests/*.test.cjs`: pemeriksaan regresi seluruh suite prototype.
 

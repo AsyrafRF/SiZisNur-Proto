@@ -153,9 +153,9 @@
         </div><div class="form-actions"><button class="btn primary" type="submit">Simpan profil lembaga</button></div></form>
           <div class="mini-list"><div class="mini-item"><span>ID unik lembaga</span><b class="mono">${esc(tenant.publicCode || tenant.id)}</b></div><div class="mini-item"><span>Status</span>${badge(tenant.status)}</div><div class="mini-item"><span>Jumlah pengguna</span><b>${fmt(metrics.users)}</b></div><div class="mini-item"><span>Admin lembaga</span><b>${fmt(metrics.admins)}</b></div></div>
         </section>
-        <section class="card"><h3>Akun Admin lembaga</h3>${admins.length ? A.table(['Nama','Email','Status'], admins.map((user) => [esc(user.name),esc(user.email),badge(user.active?'aktif':'nonaktif')])) : '<div class="empty">Belum ada Admin lembaga.</div>'}<div class="alert light">Admin lembaga mengelola tarif, periode, akun panitia, dan operasional lembaganya. Admin SiZisNur tidak mengubah keputusan zakat maupun data transaksi.</div></section>
+        <section class="card"><h3>Akun Admin lembaga</h3>${admins.length ? A.table(['Nama','Email','Status'], admins.map((user) => [esc(A.displayName(user)),esc(user.email),badge(user.active?'aktif':'nonaktif')])) : '<div class="empty">Belum ada Admin lembaga.</div>'}<div class="alert light">Admin lembaga mengelola tarif, periode, akun panitia, dan operasional lembaganya. Admin SiZisNur tidak mengubah keputusan zakat maupun data transaksi.</div></section>
       </div>
-      <section class="card"><h3>Ringkasan pengguna lembaga</h3>${A.table(['Nama','Peran','Email','Status'], members.map((user) => [esc(user.name),badge(user.role),esc(user.email),badge(user.active?'aktif':'nonaktif')]))}</section>`
+      <section class="card"><h3>Ringkasan pengguna lembaga</h3>${A.table(['Nama','Peran','Email','Status'], members.map((user) => [esc(A.displayName(user)),badge(user.role),esc(user.email),badge(user.active?'aktif':'nonaktif')]))}</section>`
   }
 
   function platformApplications() {
@@ -170,7 +170,7 @@
 
   function platformUsers() {
     const rows = db.users.map((user) => [
-      `<b>${esc(user.name)}</b><div class="tiny mono">${esc(user.id)}</div>`, esc(tenantName(user.tenantId)), badge(user.role), esc(user.email || '—'), badge(user.active ? 'aktif' : 'nonaktif'),
+      `<b>${esc(A.displayName(user))}</b><div class="tiny mono">${esc(user.id)}</div>`, esc(tenantName(user.tenantId)), badge(user.role), esc(user.email || '—'), badge(user.active ? 'aktif' : 'nonaktif'),
       `<button class="btn sm" type="button" data-root-action="user-toggle" data-id="${esc(user.id)}">${user.active ? 'Nonaktifkan' : 'Aktifkan'}</button>`,
     ])
     return `${A.boxhead('Akun Pengguna Lembaga', 'Pantau akun di seluruh lembaga. Akun root dipisahkan dan tidak tercampur dalam daftar pengguna lembaga.')}
@@ -234,7 +234,7 @@
     return [{
       id: `LEGACY-${ticket.id}`,
       senderId: ticket.userId || null,
-      senderName: ticket.createdByName || db.users.find((item) => item.id === ticket.userId && item.tenantId === ticket.tenantId)?.name || 'Pelapor',
+      senderName: ticket.createdByName || (() => { const requester = db.users.find((item) => item.id === ticket.userId && item.tenantId === ticket.tenantId); return requester ? A.displayName(requester) : 'Pelapor' })(),
       senderRole: ticket.role || 'Pengguna lembaga',
       senderScope: 'tenant',
       body: ticket.description || '',
@@ -280,7 +280,7 @@
       return [
         `<b>${esc(ticket.subject || 'Tiket bantuan')}</b><div class="tiny mono">${esc(ticket.id)}</div><div class="tiny">${esc(SUPPORT_KIND_LABELS[ticket.kind] || ticket.kind || 'Bantuan')}</div>`,
         `<b>${esc(originName)}</b><div class="tiny">${esc(originDetail)}</div>`,
-        `${esc(ticket.createdByName || requester?.name || 'Pelapor')}<div class="tiny">${esc(ticket.role || requester?.role || 'Pengguna')}</div>`,
+        `${esc((requester ? A.displayName(requester) : ticket.createdByName || 'Pelapor'))}<div class="tiny">${esc(ticket.role || requester?.role || 'Pengguna')}</div>`,
         badge(priority),
         `<span class="ticket-status-text ${status === 'selesai' ? 'is-done' : ['baru','menunggu_admin'].includes(status) ? 'is-pending' : ''}">${esc(supportTicketStatus(status))}</span>`,
         date(lastMessage?.createdAt || ticket.updatedAt || ticket.createdAt),
@@ -315,10 +315,10 @@
     const contactEmail = String(ticket.contactEmail || '')
     const contactPhone = String(ticket.contactPhone || '')
     const emailAction = contactEmail ? `<a class="btn sm" href="mailto:${encodeURIComponent(contactEmail)}?subject=${encodeURIComponent('Tindak lanjut ' + (ticket.id || 'kontak SiZisNur'))}">Balas via email</a>` : ''
-    const thread = messages.map((message) => `<article class="ticket-message ${message.senderScope === 'platform' ? 'is-platform' : 'is-tenant'}">
-      <div class="ticket-message-head"><b>${esc(message.senderName || 'Pengguna')}</b><span>${esc(message.senderRole || 'Pengguna')} · ${date(message.createdAt)}</span></div>
+    const thread = messages.map((message) => { const sender = message.senderScope === 'tenant' ? db.users.find((item) => item.id === message.senderId && item.tenantId === ticket.tenantId) : null; const senderName = sender ? A.displayName(sender) : (message.senderName || 'Pengguna'); return `<article class="ticket-message ${message.senderScope === 'platform' ? 'is-platform' : 'is-tenant'}">
+      <div class="ticket-message-head"><b>${esc(senderName)}</b><span>${esc(message.senderRole || 'Pengguna')} · ${date(message.createdAt)}</span></div>
       <p>${esc(message.body || '').replace(/\n/g, '<br>')}</p>
-    </article>`).join('')
+    </article>` }) .join('')
     const defaultStatus = publicSource
       ? (ticket.status === 'selesai' ? 'diproses' : ticket.status === 'menunggu_pelapor' ? 'menunggu_pelapor' : 'diproses')
       : (ticket.status === 'selesai' ? 'menunggu_tenant' : ticket.status === 'menunggu_tenant' ? 'menunggu_tenant' : 'diproses')
@@ -331,7 +331,7 @@
     A.modal(`Tiket ${ticket.id} · ${ticket.subject || 'Bantuan'}`, `
       <div class="ticket-detail-meta">
         <div><span>${publicSource ? 'Asal' : 'Lembaga'}</span><b>${esc(originName)}</b><small>${esc(originId)}</small></div>
-        <div><span>Pelapor</span><b>${esc(ticket.createdByName || requester?.name || 'Pelapor')}</b><small>${esc(ticket.role || requester?.role || 'Pengguna lembaga')}</small></div>
+        <div><span>Pelapor</span><b>${esc((requester ? A.displayName(requester) : ticket.createdByName || 'Pelapor'))}</b><small>${esc(ticket.role || requester?.role || 'Pengguna lembaga')}</small></div>
         <div><span>Jenis / prioritas</span><b>${esc(SUPPORT_KIND_LABELS[ticket.kind] || ticket.kind || 'Bantuan')} · ${esc(ticket.priority || 'normal')}</b><small>${publicSource ? 'Kontak pengirim tercantum di bawah' : `Kontak: ${esc(ticket.contact || 'Tidak dicantumkan')}`}</small></div>
         <div><span>Status sekarang</span><b>${esc(supportTicketStatus(ticket.status || 'baru'))}</b><small>Dibuat ${esc(date(ticket.createdAt))}</small></div>
       </div>

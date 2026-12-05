@@ -16,6 +16,12 @@ Paginasi berlaku secara terpusat pada tabel di seluruh role dan halaman, termasu
 
 Riwayat audit tidak lagi dipotong pada 150 baris sebelum ditampilkan. Seluruh record lembaga aktif diberikan ke helper paginasi.
 
+## Pencocokan identitas
+
+Paginasi daftar kandidat pencocokan nama terpisah dari paginasi tabel dan menggunakan batas **10 kandidat per halaman** pada dialog internal maupun tahap duplikasi nama di Formulir Publik. Kontrol Sebelumnya/Selanjutnya ditampilkan bila kandidat lebih dari 10. Nama kandidat mengikuti format `Nama Lengkap (Nama Panggilan)` bila panggilan tersedia.
+
+Navigasi hanya mengubah potongan kandidat yang terlihat. Pencarian kandidat tetap dilakukan pada seluruh data person/akun yang memenuhi aturan pencocokan dalam Lembaga aktif. Nilai nama panggilan yang sedang diketik dipertahankan saat berpindah halaman, sedangkan pemilihan orang tetap menggunakan kunci kandidat dan ID person yang stabil. Tidak ada record, hasil pencarian, relasi transaksi, atau batas tenant yang diubah oleh paginasi.
+
 ## Filter direktori
 
 - Daftar Muzakki mendukung pencarian dan filter Warga daerah/Non-daerah, RW, serta RT dari Master Wilayah Lembaga aktif.
@@ -35,3 +41,5 @@ node tests/pagination.test.cjs
 ```
 
 Tes mencakup renderer HTML 23 baris menjadi 10 + 10 + 3, navigasi halaman pertama/kedua, batas halaman, tabel pendek dan kosong, keberadaan kontrol responsif, daftar lembaga Muzakki, audit tanpa batas 100/150 baris, serta jalur PDF menggunakan seluruh baris laporan.
+
+Tes pencocokan identitas dan Formulir Publik untuk paginasi kandidat dijalankan melalui `node tests/identity-validation.test.cjs` dan `node tests/public-intake.test.cjs`.

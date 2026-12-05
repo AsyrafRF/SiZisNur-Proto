@@ -323,6 +323,11 @@ const knownDuplicate = {
   address: 'Jl. Rahasia Nomor 889, RT 09, RW 02, Yogyakarta',
 }
 A.db.persons.push(knownDuplicate)
+A.db.persons.push(...Array.from({ length: 12 }, (_, index) => ({
+  id: `PS-PUBLIC-DUPLICATE-PAGE-${index + 1}`, tenantId: 'TN-ANNUR', name: knownDuplicate.name,
+  callName: `Warga ${index + 1}`, phone: `081200002${String(index).padStart(3, '0')}`,
+  email: `warga.${index + 1}@example.invalid`, address: `Alamat uji ${index + 1}`,
+})))
 // A contact match does not bypass the name confirmation when the submitted address differs.
 session.stage = 'identity'; session.identity = null; session.otpChallenges = []; session.cardPrefill = null; session.scannedCardPersonId = null; session.scannedCardToken = null
 portal.beginIdentity(newForm('identity', {
@@ -333,6 +338,15 @@ const addressOtp = session.otpChallenges.find((item) => item.channel === 'whatsa
 const addressEmailOtp = session.otpChallenges.find((item) => item.channel === 'email').code
 portal.verifyIdentityOtp(newForm('otp', { otp: addressOtp, otp_email: addressEmailOtp }), session, ctx)
 assert.equal(session.stage, 'duplicate-name', 'same contact with a changed address must still prompt for identity confirmation')
+assert.equal((elements.app.innerHTML.match(/class=\"identity-match-card\"/g) || []).length, 10, 'public identity matching shows only 10 candidates per page')
+assert.ok(elements.app.innerHTML.includes('Halaman <b>1</b> dari <b>2</b>'), 'public identity matching exposes the current page and total pages')
+assert.ok(elements.app.innerHTML.includes('Warga 1'), 'public identity candidates include the nickname in parentheses')
+const publicPageButton = { dataset: { publicIntakeAction: 'name-match-page', page: '2' } }
+const publicPageEvent = { target: { closest: () => publicPageButton }, preventDefault() {} }
+const publicClickListener = (listeners.click || []).at(-1)
+publicClickListener(publicPageEvent)
+assert.equal((elements.app.innerHTML.match(/class=\"identity-match-card\"/g) || []).length, 3, 'public identity matching shows only the remaining candidates on the last page')
+assert.ok(elements.app.innerHTML.includes('Halaman <b>2</b> dari <b>2</b>'), 'public identity matching navigates to page two')
 portal.selectPublicNameMatch(`p:${knownDuplicate.id}`)
 assert.equal(knownDuplicate.address, 'Jl. Rahasia Nomor 889, RT 09, RW 02, Yogyakarta', 'public OTP and same-name confirmation must not overwrite a registered address')
 

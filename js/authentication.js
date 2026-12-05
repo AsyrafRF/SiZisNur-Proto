@@ -201,7 +201,7 @@
   function auditSecurity(type, detail, user = A.user()) {
     if (user?.scope === 'platform') {
       db.platformAudit ||= []
-      db.platformAudit.unshift({ id: A.id('PAU'), at: A.now(), actorId: user.id, actorName: user.name, type, detail })
+      db.platformAudit.unshift({ id: A.id('PAU'), at: A.now(), actorId: user.id, actorName: A.displayName(user), type, detail })
     } else if (user) {
       A.aud('AUTH_SECURITY', `${type}: ${detail}`)
     }
@@ -361,7 +361,7 @@
 
   function demoMarkup() {
     const tenantName = (id) => db.tenants.find((tenant) => tenant.id === id)?.name || 'Belum terhubung lembaga'
-    const userTiles = (db.users || []).filter((user) => user.active).map((user) => `<button type="button" class="auth-demo-tile" data-auth-demo="${esc(user.id)}"><b>${esc(user.name)}${user.callName ? ` · ${esc(user.callName)}` : ''}</b><span>${esc(user.role)} · ${esc(tenantName(user.tenantId))}</span><small>${esc(user.email || user.id)}${user.phone ? ` · ${esc(user.phone)}` : ''}</small></button>`).join('')
+    const userTiles = (db.users || []).filter((user) => user.active).map((user) => `<button type="button" class="auth-demo-tile" data-auth-demo="${esc(user.id)}"><b>${esc(A.displayName(user))}</b><span>${esc(user.role)} · ${esc(tenantName(user.tenantId))}</span><small>${esc(user.email || user.id)}${user.phone ? ` · ${esc(user.phone)}` : ''}</small></button>`).join('')
     const rootTiles = (db.platformAdmins || []).filter((user) => user.active).map((user) => `<button type="button" class="auth-demo-tile auth-demo-root" data-auth-demo="${esc(user.id)}"><b>${esc(user.name)}</b><span>Admin SiZisNur · Konsol platform</span><small>${esc(user.email || user.id)}</small></button>`).join('')
     return authShell('Akses Demo Langsung', 'Pilih akun contoh untuk langsung membuka dashboard sesuai role. Halaman ini terpisah dari simulasi login email dan password.',
       `<button type="button" class="btn sm ghost" data-auth-view="choose">← Kembali ke pilihan akses</button>
@@ -1018,7 +1018,7 @@
       const provider = social.dataset.authSocial
       const linked = allAccounts().filter((account) => account.active !== false && (account.socialAccounts || []).some((item) => item.provider === provider))
       if (!linked.length) { A.toast(`Belum ada akun ${provider} yang ditautkan. Masuk dengan email/username dan password, lalu tautkan provider dari Akun & Keamanan.`, 'error'); return }
-      A.modal(`Login dengan ${provider}`, `<p>Pilih akun lokal yang ditautkan ke ${provider}. Untuk MFA simulasi, OTP tetap dikirim ke kontak SiZisNur yang terdaftar.</p><div class="auth-demo-grid">${linked.map((account) => `<button type="button" class="auth-demo-tile" data-auth-social-select="${esc(account.id)}" data-provider="${provider}"><b>${esc(account.name)}</b><span>${esc(account.username || account.email || account.id)} · ${esc(account.role)}</span></button>`).join('')}</div><button type="button" class="btn ghost" data-auth-close-modal>Batal</button>`)
+      A.modal(`Login dengan ${provider}`, `<p>Pilih akun lokal yang ditautkan ke ${provider}. Untuk MFA simulasi, OTP tetap dikirim ke kontak SiZisNur yang terdaftar.</p><div class="auth-demo-grid">${linked.map((account) => `<button type="button" class="auth-demo-tile" data-auth-social-select="${esc(account.id)}" data-provider="${provider}"><b>${esc(A.displayName(account))}</b><span>${esc(account.username || account.email || account.id)} · ${esc(account.role)}</span></button>`).join('')}</div><button type="button" class="btn ghost" data-auth-close-modal>Batal</button>`)
       return
     }
     const close = event.target.closest('[data-auth-close-modal]')
