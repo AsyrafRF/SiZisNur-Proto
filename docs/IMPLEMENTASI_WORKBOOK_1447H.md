@@ -48,11 +48,11 @@ Master sheet `LIST MUSTAHIK 2026` memakai kolom H–M sebagai lima faktor skor. 
 | Penghasilan (L) | NOL / <1 juta / 1–2 juta / 2–3 juta / 3–4 juta / 4–5 juta / >5 juta | 100 / 80 / 60 / 40 / 20 / 0 / 0 |
 | Tanggungan (M) | 1 / 2 / 3 / teks `4 ATAU LEBIH` | 25 / 50 / 75 / 100 |
 
-**Pemetaan input aplikasi saat ini (perubahan tenant):** kolom H tidak lagi memakai teks statis `NON RW 10`. Pilihan dibentuk dari Master Wilayah tenant aktif. Kosong tetap 0; pilihan `Non-[Daerah]` tenant aktif bernilai 50; pilihan `[Daerah] · [RW] · [RT]` yang valid pada tenant aktif bernilai 100. Nilai disimpan sebagai ID area atau ID RT dengan validasi relasi tenant, sehingga RT tenant lain tidak dapat dipakai. Domisili administratif (`domicileStatus`, `areaId`, `rwId`, `rtId`) tetap merupakan field terpisah dan tidak otomatis berubah ketika kolom H dipilih. Data H lama dimigrasikan ke ID RT/area jika pemetaan pada tenant dapat ditentukan secara unik; nilai legacy yang ambigu dipertahankan untuk pemeriksaan manual.
+**Pemetaan input aplikasi saat ini (perubahan tenant):** kolom H tidak lagi memakai teks statis `NON RW 10`. Pilihan dibentuk dari Master Wilayah tenant aktif. Kosong tetap 0; pilihan `Non-[Daerah]` tenant aktif bernilai 50; pilihan `[Daerah] · [RW] · [RT]` yang valid pada tenant aktif bernilai 100. Nilai disimpan sebagai ID area atau ID RT dengan validasi relasi tenant, sehingga RT tenant lain tidak dapat dipakai. Kolom H menjadi satu-satunya sumber wilayah penilaian sekaligus domisili administratif: `domicileStatus`, `areaId`, `rwId`, dan `rtId` pada identitas Person disinkronkan dari pilihan H. Form survei menampilkan status domisili/RW/RT sebagai nilai baca-saja; pengguna tidak dapat mengubahnya secara terpisah. Data H lama dimigrasikan ke ID RT/area jika pemetaan pada tenant dapat ditentukan secara unik; nilai legacy yang ambigu harus dipilih ulang melalui kolom H sebelum survei disimpan.
 
 `P` (jalur Fakir/Miskin): skor 0 = kosong; skor >360 = FAKIR; skor >240 = MISKIN; selain itu = CUKUP LAYAK.
 
-`R` (final status) mengikuti formula workbook:
+`R` (final status) pada formula workbook sumber memiliki cabang berikut:
 
 - Q kosong + P FAKIR → FAKIR.
 - Q kosong + P MISKIN → MISKIN.
@@ -61,11 +61,15 @@ Master sheet `LIST MUSTAHIK 2026` memakai kolom H–M sebagai lima faktor skor. 
 - Q kosong + P kosong → kosong.
 - Kondisi lain → CUKUP LAYAK.
 
+**Aturan final yang diterapkan pada prototype setelah keputusan stakeholder (5 Desember 2026):** hasil jalur skor P menjadi prioritas. Bila P=FAKIR, status akhir R=FAKIR meskipun Q terisi; bila P=MISKIN, R=MISKIN meskipun Q terisi. Pilihan Q (Mualaf, Ibnu Sabil, Fisabilillah, Gharimin, Riqab, atau Amil) baru digunakan ketika P=CUKUP LAYAK. Bila P kosong (skor 0), status akhir juga kosong. Ini adalah override kebijakan pada prototype, bukan klaim bahwa formula sumber workbook telah berubah. Bobot skor dan ambang P tetap sama.
+
 **Anomali formula:** baris data pertama (row 7) pada kolom W memberi skor menikah 50 dan tidak menikah 25. Formula mayoritas baris 8 dan seterusnya membaliknya (menikah 25, tidak menikah 50). V3 menggunakan formula mayoritas baris 8+ dan menampilkan anomali tersebut untuk konfirmasi.
 
-**Perbedaan cache dan formula final:** row 16 menyimpan R=MISKIN, tetapi formula R yang terlihat pada sel akan menghasilkan CUKUP LAYAK ketika dihitung ulang (Q=MUALAF dan P=FAKIR). Menghitung ulang semua formula dengan pengecualian rumus W row 7 menghasilkan 21 Fakir, 102 Miskin, 1 Cukup Layak, dan 5 Mualaf. Rekap Summary1 tetap menggunakan 21 Fakir, 103 Miskin, 5 Mualaf. V3 mempertahankan kedua hasil sebagai referensi yang berbeda; pengurus perlu memutuskan sumber mana yang menjadi dasar daftar penerima.
+**Perbedaan cache dan formula final workbook sumber:** row 16 menyimpan R=MISKIN, tetapi formula R yang terlihat pada sel akan menghasilkan CUKUP LAYAK ketika dihitung ulang (Q=MUALAF dan P=FAKIR). Menghitung ulang formula workbook asli dengan pengecualian rumus W row 7 menghasilkan 21 Fakir, 102 Miskin, 1 Cukup Layak, dan 5 Mualaf; rekap Summary1 menggunakan 21 Fakir, 103 Miskin, dan 5 Mualaf. Perbedaan tersebut tetap dicatat sebagai histori/audit workbook. Prototype sekarang memakai aturan prioritas stakeholder di atas sehingga kombinasi P=FAKIR dan Q terisi tetap masuk Fakir, bukan Cukup Layak.
 
 **Kategori tidak lengkap:** opsi 4–5 JUTA ada pada data, tetapi formula X tidak memiliki cabang untuk kategori ini. Hasilnya mengikuti default formula 0. V3 tidak mengarang skor pengganti.
+
+**Validasi nominal penghasilan tambahan:** nominal boleh dikosongkan. Jika diisi, nilainya harus cocok dengan kategori L: NOL = Rp0; <1 JUTA = Rp1–999.999; 1–2 JUTA = Rp1.000.000–1.999.999; 2–3 JUTA = Rp2.000.000–2.999.999; 3–4 JUTA = Rp3.000.000–3.999.999; 4–5 JUTA = Rp4.000.000–5.000.000; >5 JUTA = di atas Rp5.000.000. Validasi ini menjaga konsistensi catatan nominal dan tidak mengubah skor kolom L.
 
 **Input tanggungan:** formula Y memberi skor 100 hanya saat nilai sel berupa teks `4 ATAU LEBIH`. Jika nilai angka `4` dimasukkan, formula mengikuti default 0. V3 menyediakan pilihan teks tersebut agar input sesuai workbook.
 

@@ -68,7 +68,8 @@ assert.ok(!prototypeSettingsSource.includes('new MutationObserver('), 'settings 
 assert.ok(fs.readFileSync(path.join(root, 'js/platform-admin.js'), 'utf8').includes("if (tab === 'prototype-settings')"), 'prototype settings must be a native platform tab')
 const seedMustahiks = A.seed().mustahiks
 const seedHash = crypto.createHash('sha256').update(JSON.stringify(seedMustahiks)).digest('hex')
-assert.equal(seedHash, 'c2c2ea3fad8e7dc91cd0ed666deabcf743108b8447703af10034996759a9a2f5', 'Mustahik seed baseline must remain byte-for-byte stable')
+assert.equal(seedHash, '1c2f58be1c78a145049da402198d9e8b1c15c4ca72aa6a36b87b7ed816a19e21', 'Mustahik seed baseline reflects removal of the unused registration number')
+assert.ok(seedMustahiks.every((item) => !Object.hasOwn(item, 'registrationNo')), 'new seed records no longer carry an unused registration number')
 
 // Current landing copy lists the seven tenant roles, with platform root kept separate.
 A.state.page = 'landing'

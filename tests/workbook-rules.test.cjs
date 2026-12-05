@@ -8,7 +8,7 @@ const revisionPath = require('node:path').join(__dirname, '..', 'js', 'revision-
 let source = fs.readFileSync(appPath, 'utf8').replace(/\r\n/g, '\n');
 source = source.replace(
   'render();\n})();',
-  'window.__SiZisNurTest={seed,scoreMustahik,classifyMustahik,allocationMoney,allocationRice,WORKBOOK_BASELINE,createWorkbookStage,workbookStageModal,mustahikModal,metrics,navigateRef:navigate,dbRef:()=>db,loginRef:login,html:()=>elements.app.innerHTML,modalHtml:()=>elements["modal-root"].innerHTML};\nrender();\n})();'
+  'window.__SiZisNurTest={seed,scoreMustahik,classifyMustahik,validateMustahikIncome,allocationMoney,allocationRice,WORKBOOK_BASELINE,createWorkbookStage,workbookStageModal,mustahikModal,metrics,navigateRef:navigate,dbRef:()=>db,loginRef:login,html:()=>elements.app.innerHTML,modalHtml:()=>elements["modal-root"].innerHTML};\nrender();\n})();'
 );
 
 source += '\n' + fs.readFileSync(revisionPath, 'utf8');
@@ -23,10 +23,11 @@ class MemoryStorage {
 const localStorage = new MemoryStorage();
 const sessionStorage = new MemoryStorage();
 const elements = { app: { innerHTML: '' }, 'modal-root': { innerHTML: '' } };
+const documentListeners = {};
 const document = {
   body: { classList: { toggle() {} } },
   getElementById(id) { return elements[id] || (elements[id] = { innerHTML: '' }); },
-  addEventListener() {},
+  addEventListener(type, listener) { (documentListeners[type] ||= []).push(listener); },
   querySelector() { return null; },
   querySelectorAll() { return []; },
   createElement() { return { style: {}, click() {}, remove() {} }; }
@@ -81,7 +82,7 @@ assert.equal(app.scoreMustahik({ region: 'VPA / RW 10', housing: 'Kontrakan', ma
 assert.equal(app.scoreMustahik({ region: 'VPA / RW 10', housing: 'Kost', marital: 'Cerai mati', incomeBand: '>5 JUTA', dependents: '4 ATAU LEBIH' }), 400);
 assert.equal(app.scoreMustahik({ region: 'VPA / RW 10', housing: 'Kost', marital: 'Cerai mati', incomeBand: '>5 JUTA', dependents: 4 }), 300, 'numeric 4 follows formula default 0; only literal 4 ATAU LEBIH receives 100');
 
-// Formula thresholds and the Q=MUALAF final-status branch.
+// Formula thresholds stay intact; score-based Fakir/Miskin takes precedence over Q.
 assert.equal(app.classifyMustahik(0, false).finalStatus, '');
 assert.equal(app.classifyMustahik(240, false).finalStatus, 'CUKUP LAYAK');
 assert.equal(app.classifyMustahik(241, false).finalStatus, 'MISKIN');
@@ -89,15 +90,27 @@ assert.equal(app.classifyMustahik(360, false).finalStatus, 'MISKIN');
 assert.equal(app.classifyMustahik(361, false).finalStatus, 'FAKIR');
 assert.equal(app.classifyMustahik(195, true).finalStatus, 'MUALAF');
 assert.equal(app.classifyMustahik(300, true).finalStatus, 'MISKIN');
-assert.equal(app.classifyMustahik(400, true).finalStatus, 'CUKUP LAYAK');
-assert.equal(app.classifyMustahik(380, true).finalStatus, 'CUKUP LAYAK', 'row 16 formula/cache discrepancy must remain visible');
+assert.equal(app.classifyMustahik(400, true).finalStatus, 'FAKIR');
+assert.equal(app.classifyMustahik(380, true).finalStatus, 'FAKIR', 'the score-based FAKIR result has priority even when Q is selected');
 
-// Q has the same decision branches as the previous Mualaf route for all six asnaf choices.
+// Q is eligible only when the score path returns CUKUP LAYAK, for all six choices.
 for (const route of ['MUALAF', 'IBNU SABIL', 'FISABILILLAH', 'GHARIMIN', 'RIQAB', 'AMIL']) {
   assert.equal(app.classifyMustahik(195, route).finalStatus, route, `${route} should be selected when P is CUKUP LAYAK`);
   assert.equal(app.classifyMustahik(300, route).finalStatus, 'MISKIN', `${route} must retain the P=MISKIN branch`);
-  assert.equal(app.classifyMustahik(380, route).finalStatus, 'CUKUP LAYAK', `${route} must retain the fallback for P=FAKIR`);
+  assert.equal(app.classifyMustahik(380, route).finalStatus, 'FAKIR', `${route} must not override P=FAKIR`);
 }
+
+// The optional nominal must remain inside the selected monthly-income band.
+assert.equal(app.validateMustahikIncome('', '2-3 JUTA').valid, true, 'the extra nominal is optional');
+assert.equal(app.validateMustahikIncome('2.000.000', '2-3 JUTA').valid, true);
+assert.equal(app.validateMustahikIncome('2.999.999', '2-3 JUTA').valid, true);
+assert.equal(app.validateMustahikIncome('4.000.000', '2-3 JUTA').valid, false, '4 million cannot be saved under 2–3 million');
+assert.equal(app.validateMustahikIncome('4.000.000', '4-5 JUTA').valid, true);
+assert.equal(app.validateMustahikIncome('5.000.000', '4-5 JUTA').valid, true);
+assert.equal(app.validateMustahikIncome('5.000.001', '>5 JUTA').valid, true);
+assert.equal(app.validateMustahikIncome('0', 'NOL').valid, true);
+assert.equal(app.validateMustahikIncome('500.000', '').valid, false, 'a nominal requires a selected L band');
+assert.equal(app.validateMustahikIncome('999999999999999999999999999', '>5 JUTA').valid, false, 'unbounded numeric strings must not be persisted as an unsafe rupiah value');
 
 // Modal forms autosave values and choices, restore them on reopen, and never persist passwords.
 const draftForm = {
@@ -201,6 +214,30 @@ app.mustahikModal(null);
 assert.ok(app.modalHtml().includes('incomeBand'));
 assert.ok(app.modalHtml().includes('Jalur Asnaf lain (kolom Q)'));
 for (const route of ['MUALAF', 'IBNU SABIL', 'FISABILILLAH', 'GHARIMIN', 'RIQAB', 'AMIL']) assert.ok(app.modalHtml().includes(`value=\"${route}\"`), `survey Q should offer ${route}`);
+assert.ok(!app.modalHtml().includes('Nomor pendaftaran'), 'the unused registration number is removed from the survey form');
+assert.ok(!app.modalHtml().includes('name="domicileStatus"'), 'administrative domicile is not independently editable in the mustahik survey');
+assert.ok(!app.modalHtml().includes('name="rwId"'));
+assert.ok(!app.modalHtml().includes('name="rtId"'));
+assert.ok(app.modalHtml().includes('data-mustahik-domicile="status"'));
+assert.ok(app.modalHtml().includes('mustahik-income-guide'));
+app.navigateRef('mustahik');
+assert.ok(app.html().includes('mustahik-detail-v5'), 'the mustahik directory exposes Detail as its table action');
+assert.ok(!app.html().includes('data-v5-action="mustahik-edit-v5"'), 'direct editing is removed from the directory table');
+const detailTarget = db.mustahiks.find((item) => item.tenantId === 'TN-ANNUR');
+function clickV5Action(action, id) {
+  const target = { dataset: { v5Action: action, id }, closest(selector) { return selector === '[data-v5-action]' ? this : null; } };
+  const event = { target, preventDefault() {}, stopPropagation() {} };
+  for (const listener of documentListeners.click || []) listener(event);
+}
+clickV5Action('mustahik-detail-v5', detailTarget.id);
+assert.ok(app.modalHtml().includes('Detail survei calon mustahik'), 'Detail opens the selected survey');
+assert.ok(app.modalHtml().includes('readonly-value'), 'survey detail uses read-only values');
+assert.ok(!app.modalHtml().includes('data-form="mustahik"'), 'the Detail modal does not expose editable survey inputs');
+assert.ok(app.modalHtml().includes('mustahik-edit-confirm-v5'), 'Edit survei is available from inside Detail');
+clickV5Action('mustahik-edit-confirm-v5', detailTarget.id);
+assert.ok(app.modalHtml().includes('Konfirmasi edit survei'), 'entering edit mode requires a confirmation step');
+clickV5Action('mustahik-edit-v5', detailTarget.id);
+assert.ok(app.modalHtml().includes('data-form="mustahik"'), 'the confirmed action opens the editable survey form');
 
 // Approved corrections are overlays and never mutate the original transaction totals.
 app.loginRef('US-BEN');

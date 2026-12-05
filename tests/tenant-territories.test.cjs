@@ -160,14 +160,30 @@ assert.throws(
   /Pilih RW dan RT yang valid/
 );
 
-// Administrative domicile updates never replace the workbook scoring area or score.
-const sampleMustahik = db.mustahiks[0];
+// Mustahik column H is now the single source for score geography and administrative domicile.
+const sampleMustahik = db.mustahiks.find((x) => x.tenantId === 'TN-ANNUR');
 const samplePerson = db.persons.find((x) => x.id === sampleMustahik.personId);
-const previousRegion = sampleMustahik.region;
-const previousScore = sampleMustahik.score;
-window.__SIZISNUR_SAVE_DOMICILE(samplePerson, { domicileStatus: 'warga_daerah', rwId: annurRws[0].id, rtId: annurRt.id }, 'TN-ANNUR');
-assert.equal(sampleMustahik.region, previousRegion);
-assert.equal(sampleMustahik.score, previousScore);
+const regionBeforeSync = sampleMustahik.region;
+const infoResident = window.__SIZISNUR_MUSTAHIK_DOMICILE_INFO(`AREA_RT|${annurRt.id}`, 'TN-ANNUR');
+assert.equal(infoResident.valid, true);
+assert.equal(infoResident.statusLabel, `Warga ${annurArea.name}`);
+assert.equal(infoResident.rwLabel, annurRws[0].name);
+assert.equal(infoResident.rtLabel, annurRt.name);
+window.__SIZISNUR_SYNC_MUSTAHIK_DOMICILE(samplePerson, `AREA_RT|${annurRt.id}`, 'TN-ANNUR');
+assert.deepEqual(
+  { status: samplePerson.domicileStatus, areaId: samplePerson.areaId, rwId: samplePerson.rwId, rtId: samplePerson.rtId },
+  { status: 'warga_daerah', areaId: annurArea.id, rwId: annurRws[0].id, rtId: annurRt.id }
+);
+const infoNonArea = window.__SIZISNUR_MUSTAHIK_DOMICILE_INFO(`NON_AREA|${annurArea.id}`, 'TN-ANNUR');
+assert.equal(infoNonArea.status, 'non_daerah');
+window.__SIZISNUR_SYNC_MUSTAHIK_DOMICILE(samplePerson, `NON_AREA|${annurArea.id}`, 'TN-ANNUR');
+assert.equal(samplePerson.domicileStatus, 'non_daerah');
+assert.equal(samplePerson.areaId, null);
+assert.equal(samplePerson.rwId, null);
+assert.equal(samplePerson.rtId, null);
+assert.equal(sampleMustahik.region, regionBeforeSync, 'syncing the derived person fields does not rewrite column H');
+assert.equal(window.__SIZISNUR_MUSTAHIK_DOMICILE_INFO(`AREA_RT|${db.rts.find((x) => x.tenantId === 'TN-ALHIKMAH').id}`, 'TN-ANNUR').valid, false,
+  'cross-tenant RT references cannot be synced into An-Nur');
 
 // The active V5 Muzakki and Mustahik forms place domicile choices before the address.
 app.loginRef('US-PTG');
@@ -176,7 +192,18 @@ let modal = app.modalHtml();
 assert.ok(modal.includes('Wilayah penilaian (kolom H)'));
 assert.ok(modal.includes('Jalur Asnaf lain (kolom Q)'));
 for (const route of ['IBNU SABIL', 'FISABILILLAH', 'GHARIMIN', 'RIQAB', 'AMIL']) assert.ok(modal.includes(route));
-assert.ok(modal.indexOf('name="domicileStatus"') < modal.indexOf('name="address"'));
+assert.ok(modal.includes('data-mustahik-domicile="status"'));
+assert.ok(modal.includes('data-mustahik-domicile="rw"'));
+assert.ok(modal.includes('data-mustahik-domicile="rt"'));
+assert.ok(!modal.includes('name="domicileStatus"'));
+assert.ok(!modal.includes('name="rwId"'));
+assert.ok(!modal.includes('name="rtId"'));
+app.mustahikModal(sampleMustahik);
+modal = app.modalHtml();
+assert.match(modal, /data-mustahik-domicile="status">Warga Perumahan VPA - Marbella 2<\/div>/);
+assert.match(modal, /data-mustahik-domicile="rw">RW 10<\/div>/);
+assert.match(modal, /data-mustahik-domicile="rt">RT 03<\/div>/);
+assert.ok(!modal.includes('[object Object]'), 'the synchronized labels show territory names rather than object values');
 
 // Lembaga admin pages and recaps render the hierarchy for the selected tenant.
 app.navigateRef('tenant');

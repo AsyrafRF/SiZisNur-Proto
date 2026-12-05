@@ -28,9 +28,20 @@ Semua data pada prototype adalah data demo lokal. Jangan memakai identitas warga
 2. Pilih **Warga daerah**. Pastikan hanya identitas yang memiliki relasi Daerah/RW/RT valid pada Master Wilayah An-Nur yang muncul. Pilih salah satu RW, lalu RT; pastikan hasil hanya berasal dari RT terpilih.
 3. Pilih **Non-daerah**. Pastikan RW/RT dinonaktifkan dan hasil hanya menampilkan identitas Non-daerah. Reset filter dan pastikan seluruh data lembaga aktif kembali ditampilkan.
 4. Buka **Mustahik, Survei & Kelayakan → Daftar calon / penerima Mustahik**. Ulangi filter Warga daerah/Non-daerah, RW, dan RT.
-5. Pilih masing-masing opsi asnaf dan status verifikasi (Calon/belum diverifikasi, Terverifikasi, atau Ditolak bila tersedia). Pastikan hasil memenuhi seluruh filter secara bersamaan. Uji pencarian nama/nomor pendaftaran dan reset filter.
+5. Pilih masing-masing opsi asnaf dan status verifikasi (Calon/belum diverifikasi, Terverifikasi, atau Ditolak bila tersedia). Pastikan hasil memenuhi seluruh filter secara bersamaan. Uji pencarian nama/No. HP/ID dan reset filter.
 6. Pilih Dataset Multi-Lembaga dan ulangi pada An-Nur serta Al-Hikmah. Pastikan pilihan RW/RT, daftar, dan state filter tidak bocor antar-Lembaga. Uji hasil dengan lebih dari 10 data untuk memastikan paginasi mengikuti hasil filter.
 7. Pastikan seluruh aksi di atas hanya mengubah tampilan daftar. Skor, asnaf, status verifikasi, data identitas/membership, transaksi, alokasi, dan penyaluran harus tetap sama.
+
+## A1. Survei Mustahik, prioritas skor, sinkronisasi wilayah, dan Detail
+
+1. Login sebagai Admin Lembaga, buka **Mustahik & Kelayakan → Tambah survei mustahik**. Pastikan form tidak lagi meminta **Nomor pendaftaran** dan tidak menyediakan input terpisah untuk Status domisili, RW, atau RT.
+2. Pilih wilayah pada **Wilayah penilaian (kolom H)**. Pastikan Status domisili, RW, dan RT langsung mengikuti pilihan H dan tampil sebagai nilai baca-saja. Uji pilihan Non-[Daerah], Daerah/RW/RT, dan Kosong; nilai skornya masing-masing harus 50, 100, dan 0.
+3. Pilih kategori penghasilan **2-3 JUTA**, isi nominal **Rp4.000.000**, lalu simpan. Sistem harus menolak dan menjelaskan rentang yang benar. Ubah nominal menjadi Rp2.500.000 dan pastikan dapat disimpan. Uji juga kategori 4–5 JUTA dengan nominal Rp4.000.000 serta >5 JUTA dengan nominal Rp5.000.001.
+4. Buat kombinasi faktor dengan skor di atas 360 dan pilih salah satu Jalur Asnaf lain (Q). Pastikan Jalur F/M dan Final status tetap **FAKIR**. Ulangi dengan skor 241–360; Final status harus **MISKIN** walaupun Q terisi.
+5. Buat kombinasi faktor dengan skor 1–240 dan pilih Q, misalnya MUALAF atau GHARIMIN. Pastikan Final status mengikuti Q. Jika Q tidak dipilih, Final status adalah **CUKUP LAYAK**. Jika total skor 0, Final status tetap kosong dan Q tidak mengubahnya.
+6. Simpan data, kembali ke daftar, lalu tekan **Detail**. Pastikan seluruh nilai tampil baca-saja dan tidak ada input edit. Tekan **Edit survei**, lalu uji **Kembali ke detail**; data harus tetap sama. Buka lagi Edit survei dan pilih **Lanjut edit survei**.
+7. Ubah satu nilai dan tekan simpan. Batalkan konfirmasi penyimpanan; data lama harus tetap utuh. Ulangi dan setujui konfirmasi; perubahan harus tersimpan, skor/asnaf dihitung ulang, daftar dan Detail menampilkan nilai terbaru, serta audit mencatat perubahan.
+8. Periksa kolom H, Status domisili, RW, dan RT setelah penyimpanan. Pastikan tabel, detail, rekap wilayah, dan ekspor Mustahik menggunakan wilayah yang sama. Untuk data H legacy yang tidak dapat dipetakan otomatis, sistem harus meminta pemilihan ulang dan tidak menebak wilayah.
 
 ## B. Registrasi dan transaksi mandiri Muzakki
 

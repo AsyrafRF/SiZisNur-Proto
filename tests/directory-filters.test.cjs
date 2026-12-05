@@ -126,9 +126,9 @@ const mFakirCalonPerson = addPerson('PS-FILTER-MF', 'Calon Fakir Lokal', 'warga_
 const mMiskinVerifiedPerson = addPerson('PS-FILTER-MM', 'Miskin Verified Lokal', 'warga_daerah', rts[1].id);
 const mMualafVerifiedPerson = addPerson('PS-FILTER-MU', 'Mualaf Verified NonDaerah', 'non_daerah');
 db.mustahiks.push(
-  { id: 'MS-FILTER-F', tenantId, personId: mFakirCalonPerson.id, finalStatus: 'FAKIR', asnaf: 'FAKIR', status: 'calon', score: 410, region: '' },
-  { id: 'MS-FILTER-M', tenantId, personId: mMiskinVerifiedPerson.id, finalStatus: 'MISKIN', asnaf: 'MISKIN', status: 'terverifikasi', score: 310, region: '' },
-  { id: 'MS-FILTER-U', tenantId, personId: mMualafVerifiedPerson.id, finalStatus: 'MUALAF', asnaf: 'MUALAF', status: 'terverifikasi', score: 200, region: '', asnafRoute: 'MUALAF', mualafRoute: true },
+  { id: 'MS-FILTER-F', tenantId, personId: mFakirCalonPerson.id, finalStatus: 'FAKIR', asnaf: 'FAKIR', status: 'calon', score: 410, region: `AREA_RT|${rts[0].id}` },
+  { id: 'MS-FILTER-M', tenantId, personId: mMiskinVerifiedPerson.id, finalStatus: 'MISKIN', asnaf: 'MISKIN', status: 'terverifikasi', score: 310, region: `AREA_RT|${rts[1].id}` },
+  { id: 'MS-FILTER-U', tenantId, personId: mMualafVerifiedPerson.id, finalStatus: 'MUALAF', asnaf: 'MUALAF', status: 'terverifikasi', score: 200, region: `NON_AREA|${area.id}`, asnafRoute: 'MUALAF', mualafRoute: true },
 );
 bridge.state.page = 'mustahik';
 bridge.render();
@@ -213,7 +213,7 @@ const personB = {
 bridge.db.persons.push(personB);
 bridge.db.mustahiks.push({
   id: 'MS-FILTER-T2', tenantId: tenantB, personId: personB.id, finalStatus: 'MISKIN', asnaf: 'MISKIN',
-  status: 'calon', score: 300, region: '',
+  status: 'calon', score: 300, region: `AREA_RT|${rtB.id}`,
 });
 bridge.state.page = 'mustahik';
 bridge.render();

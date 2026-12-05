@@ -1,5 +1,14 @@
 # Changelog SiZisNur Prototype
 
+## Prioritas klasifikasi, sinkronisasi wilayah, dan alur Detail survei Mustahik — 5 Desember 2026
+
+- Menetapkan prioritas hasil skor kolom P: FAKIR tetap FAKIR dan MISKIN tetap MISKIN meskipun kolom Q terisi. Jalur Q (Mualaf, Ibnu Sabil, Fisabilillah, Gharimin, Riqab, Amil) hanya digunakan jika hasil P adalah CUKUP LAYAK. Bobot faktor dan ambang skor workbook tidak diubah.
+- Menjadikan kolom H sebagai satu-satunya input wilayah/domisi survei. Status domisili, RW, dan RT ditampilkan read-only serta disinkronkan ke identitas Person. Referensi wilayah tetap tenant-scoped dan wilayah legacy yang ambigu harus dipilih ulang.
+- Menghapus Nomor pendaftaran dari form survei, pencarian direktori, data seed baru, dan ekspor karena tidak berfungsi sebagai identifier atau dipakai komponen lain. Properti legacy yang mungkin masih tersimpan pada browser tidak dihapus paksa agar data lama tetap kompatibel.
+- Memvalidasi Nominal penghasilan tambahan terhadap rentang kategori L sebelum menyimpan; nominal tetap opsional dan tidak mengubah skor kategori L.
+- Mengganti aksi tabel Edit survei menjadi Detail. Detail menampilkan data baca-saja, dengan alur Detail → Edit survei → konfirmasi masuk mode edit → konfirmasi simpan perubahan.
+- Memperbarui tutorial, dokumentasi acuan workbook, README dan tes regresi untuk prioritas asnaf, rentang nominal, sinkronisasi kolom H, dan aksi Detail. Cache service worker dinaikkan agar browser memuat UI dan aturan terbaru.
+
 ## Penolakan transaksi Pending oleh Operator/Amil — 4 Desember 2026
 
 - Menambahkan tindakan **Tolak transaksi** pada daftar Penerimaan & Verifikasi untuk transaksi `pending` yang belum disahkan dan belum ditautkan ke shift/setoran. Operator hanya dapat menolak transaksi yang diinput oleh akunnya sendiri; Amil dapat menolak transaksi dari kanal lain setelah lookup QR/nomor seri.

@@ -267,7 +267,7 @@ node tests/public-portal.test.cjs
 node tests/public-intake.test.cjs
 ```
 
-Pengujian otomatis memeriksa aturan workbook 1447H, komposisi dataset Mustahik sintetis, preset Dataset Masjid An-Nur dan Multi-Lembaga, hapus semua data yang hanya menyisakan Root, larangan pembuatan ulang akun tenant yatim, alert Muzakki saat belum ada lembaga, master Daerah/RW/RT untuk tenant baru, matriks menu seluruh role, autentikasi simulasi, hash audit, alokasi, validasi relasi lintas lembaga, pemisahan domisili administratif dari kolom H penilaian, serta kontras warna alert/toast dan komponen UI global pada light dan dark mode. Tes `error-pages.test.cjs` memeriksa seluruh halaman error dan integrasi status koneksi. Tes tersebut bukan pengganti pengujian browser multi-perangkat, penetration test, uji aksesibilitas, uji beban, maupun UAT resmi bersama stakeholder.
+Pengujian otomatis memeriksa aturan workbook 1447H, komposisi dataset Mustahik sintetis, prioritas skor Fakir/Miskin atas jalur Asnaf Q, validasi nominal terhadap kategori penghasilan, sinkronisasi domisili dari kolom H, preset Dataset Masjid An-Nur dan Multi-Lembaga, hapus semua data yang hanya menyisakan Root, larangan pembuatan ulang akun tenant yatim, alert Muzakki saat belum ada lembaga, master Daerah/RW/RT untuk tenant baru, matriks menu seluruh role, autentikasi simulasi, hash audit, alokasi, validasi relasi lintas lembaga, serta kontras warna alert/toast dan komponen UI global pada light dan dark mode. Tes `error-pages.test.cjs` memeriksa seluruh halaman error dan integrasi status koneksi. Tes tersebut bukan pengganti pengujian browser multi-perangkat, penetration test, uji aksesibilitas, uji beban, maupun UAT resmi bersama stakeholder.
 
 ## Tentang, kontak, dan tiket situs publik
 

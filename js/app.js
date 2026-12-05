@@ -100,7 +100,7 @@ function seedMultiTenant(){const data={
  for(const g of syntheticGroups){for(let n=g.start;n<=g.end;n++){
   const sid='PS-SYN-'+String(n).padStart(3,'0'),mid='MS-SYN-'+String(n).padStart(3,'0');
   data.persons.push({id:sid,tenantId:'TN-ANNUR',name:'Mustahik Demo '+String(n).padStart(3,'0'),phone:'',email:'',address:'Alamat sintetis RT 0'+((n%6)+1)});
-  data.mustahiks.push({id:mid,tenantId:'TN-ANNUR',personId:sid,registrationNo:'DEMO-'+String(n).padStart(3,'0'),rt:'RT 0'+((n%6)+1),region:g.region,asnaf:g.final,finalStatus:g.final,jalurFM:g.score>360?'FAKIR':g.score>240?'MISKIN':'CUKUP LAYAK',status:'terverifikasi',income:0,incomeBand:g.incomeBand,job:'Data sintetis',housing:g.housing,marital:g.marital,dependents:g.dependents,converted:g.route,mualafRoute:g.route,score:g.score,verifiedBy:'US-PTG',surveyNote:'Data sintetis untuk menguji rekap 1447H; bukan data warga.'});
+  data.mustahiks.push({id:mid,tenantId:'TN-ANNUR',personId:sid,rt:'RT 0'+((n%6)+1),region:g.region,asnaf:g.final,finalStatus:g.final,jalurFM:g.score>360?'FAKIR':g.score>240?'MISKIN':'CUKUP LAYAK',status:'terverifikasi',income:0,incomeBand:g.incomeBand,job:'Data sintetis',housing:g.housing,marital:g.marital,dependents:g.dependents,converted:g.route,mualafRoute:g.route,score:g.score,verifiedBy:'US-PTG',surveyNote:'Data sintetis untuk menguji rekap 1447H; bukan data warga.'});
  }}
  data.datasetProfile='multi-tenant';
  data.datasetLabel='Dataset Multi-Lembaga';
@@ -409,13 +409,32 @@ function normalizeMustahikAsnafRoute(route){if(route===true)return'MUALAF';const
 function classifyMustahik(score,asnafRoute){
  const p=score===0?'':score>360?'FAKIR':score>240?'MISKIN':'CUKUP LAYAK';
  const q=normalizeMustahikAsnafRoute(asnafRoute);
- let r='CUKUP LAYAK';
- if(!q&&p==='FAKIR')r='FAKIR';
- else if(q&&p==='MISKIN')r='MISKIN';
- else if(!q&&p==='MISKIN')r='MISKIN';
- else if(q&&p==='CUKUP LAYAK')r=q;
- else if(!q&&p==='')r='';
+ // The score-based Fakir/Miskin result takes precedence over an optional
+ // Q route. Q is only eligible after the F/M path has returned CUKUP LAYAK.
+ let r='';
+ if(p==='FAKIR'||p==='MISKIN')r=p;
+ else if(p==='CUKUP LAYAK')r=q||'CUKUP LAYAK';
  return {jalurFM:p,finalStatus:r};
+}
+const MUSTAHIK_INCOME_RANGES=Object.freeze({
+ 'NOL':{min:0,max:0,label:'Rp 0'},
+ '<1 JUTA':{min:1,max:999999,label:'Rp 1–999.999'},
+ '1-2 JUTA':{min:1000000,max:1999999,label:'Rp 1.000.000–1.999.999'},
+ '2-3 JUTA':{min:2000000,max:2999999,label:'Rp 2.000.000–2.999.999'},
+ '3-4 JUTA':{min:3000000,max:3999999,label:'Rp 3.000.000–3.999.999'},
+ '4-5 JUTA':{min:4000000,max:5000000,label:'Rp 4.000.000–5.000.000'},
+ '>5 JUTA':{min:5000001,max:null,label:'di atas Rp 5.000.000'},
+});
+function validateMustahikIncome(income,incomeBand){
+ const raw=String(income??'').trim();
+ if(!raw)return {valid:true,value:null,message:''};
+ const digits=raw.replace(/\D/g,'');
+ if(!digits)return {valid:false,value:null,message:'Nominal penghasilan harus berupa angka rupiah yang valid.'};
+ const value=Number(digits),band=String(incomeBand??'').trim().toUpperCase(),range=MUSTAHIK_INCOME_RANGES[band];
+ if(!Number.isSafeInteger(value))return {valid:false,value:null,message:'Nominal penghasilan harus berupa angka rupiah yang valid.'};
+ if(!range)return {valid:false,value,message:'Pilih Penghasilan rata-rata / bulan (kolom L) sebelum mengisi nominal penghasilan.'};
+ if(value<range.min||(range.max!==null&&value>range.max))return {valid:false,value,message:`Nominal penghasilan harus berada pada rentang ${range.label} sesuai kategori ${band}.`};
+ return {valid:true,value,message:`Nominal sesuai kategori ${band} (${range.label}).`};
 }
 function allocationMoney(a){return sum(a.items||[],'money')+num(a.balanceMoney)}
 function allocationRice(a){return sum(a.items||[],'rice')+num(a.balanceRiceKg)}
@@ -426,7 +445,48 @@ function updateMustahikScorePreview(){
  const el=document.getElementById('mustahik-score-preview');if(!el)return;
  el.innerHTML=`<b>Skor sementara: ${score} / 500</b><br>Jalur F/M (P): ${e(classification.jalurFM||'Kosong')} · Jalur Asnaf lain (Q): ${e(route||'Kosong')} · Final status (R): <b>${e(classification.finalStatus||'Kosong')}</b>`;
 }
-function mustahikModal(m){let p=m?person(m.personId):null;const bands=['NOL','<1 JUTA','1-2 JUTA','2-3 JUTA','3-4 JUTA','4-5 JUTA','>5 JUTA'];const asnafOptions=[['','Tidak melalui jalur asnaf lain'],...MUSTAHIK_ASNAF_ROUTES.map(x=>[x,x])];const regionField=window.__SIZISNUR_MUSTAHIK_REGION_FIELD?window.__SIZISNUR_MUSTAHIK_REGION_FIELD(m,tenantId()):sel('Wilayah penilaian (kolom H)','region',[['','Kosong (skor 0)']],m?.region||'');const awalMualafField=fld('Awal Mualaf (form survey)','awalMualaf',m?.awalMualaf||'','text').replace('<div class="field">','<div class="field" id="mustahik-awal-mualaf-field">');const currentRoute=normalizeMustahikAsnafRoute(m?.asnafRoute||(m?.mualafRoute?'MUALAF':''));modal(m?'Edit penilaian mustahik':'Survei calon mustahik',`<form data-form="mustahik" data-id="${e(m?.id||'')}"><div class="grid-form cols3">${fld('Nomor pendaftaran','registrationNo',m?.registrationNo||'','text')}${fld('Nama lengkap *','name',p?.name||'','text','required')}${fld('Nomor HP','phone',p?.phone||'','tel')}${fld('NIK','nik',p?.nik||'','text')}${fld('Tempat lahir','birthPlace',p?.birthPlace||'','text')}${fld('Tanggal lahir','birthDate',p?.birthDate||'','date')}${window.__SIZISNUR_DOMICILE_FIELDS?window.__SIZISNUR_DOMICILE_FIELDS(p,tenantId()):''}${fld('Alamat lengkap *','address',p?.address||'','text','required')}${regionField}${fld('Pekerjaan (kolom K)','job',m?.job||'','text')}${sel('Penghasilan rata-rata / bulan (kolom L)','incomeBand',[['','Belum diisi (skor 0)'],...bands.map(x=>[x,x])],m?.incomeBand||'')}${fld('Nominal penghasilan (catatan tambahan)','income',Math.round(Number(m?.income??0)).toLocaleString('id-ID'),'text','inputmode="numeric" data-format="idr" min="0"')}${sel('Jumlah tanggungan (kolom M)','dependents',[['','Belum diisi (skor 0)'],['1','1'],['2','2'],['3','3'],['4 ATAU LEBIH','4 atau lebih']],m?.dependents??'')}${sel('Tempat tinggal (kolom I)','housing',housingOptions,m?.housing||'KONTRAKAN')}${sel('Status pernikahan (kolom J)','marital',maritalOptions,m?.marital||'MENIKAH')}${sel('Jalur Asnaf lain (kolom Q)','asnafRoute',asnafOptions,currentRoute)}${awalMualafField}${sel('Status verifikasi','status',['calon','terverifikasi','ditolak'],m?.status||'calon')}</div>${textarea('Catatan survei / justifikasi (kolom S)','surveyNote',m?.surveyNote||'')}<div class="alert warn">Skor memakai formula mayoritas baris 8+ pada workbook. Tanggungan harus dipilih sebagai 1, 2, 3, atau teks 4 ATAU LEBIH; angka 4 biasa mendapat default 0. Kategori 4–5 JUTA mendapat 0 karena tidak memiliki cabang formula. Baris data pertama memiliki rumus status pernikahan yang berbeda dan ditandai di Acuan Workbook. Awal Mualaf hanya relevan saat jalur Q adalah MUALAF.</div><div id="mustahik-score-preview" class="alert light">Skor akan dihitung dari lima faktor saat data disimpan.</div>${frmBtn('Simpan hasil survei')}</form>`,true);const f=document.querySelector('[data-form="mustahik"]');if(f){const toggleAwalMualaf=()=>{const field=document.getElementById('mustahik-awal-mualaf-field');if(field)field.hidden=f.elements.asnafRoute?.value!=='MUALAF'};f.addEventListener('input',updateMustahikScorePreview);f.addEventListener('change',event=>{if(event.target.name==='asnafRoute')toggleAwalMualaf();updateMustahikScorePreview()});toggleAwalMualaf();updateMustahikScorePreview()}}
+function updateMustahikDomicilePreview(){
+ const f=document.querySelector('[data-form="mustahik"]');if(!f)return;
+ const info=window.__SIZISNUR_MUSTAHIK_DOMICILE_INFO?.(f.elements.region?.value||'',tenantId());
+ const defaults={status:'Belum ditentukan',rw:'—',rt:'—'};
+ const values=info?{status:info.statusLabel,rw:info.rwLabel,rt:info.rtLabel}:defaults;
+ for(const [key,value] of Object.entries({status:values.status||defaults.status,rw:values.rw||defaults.rw,rt:values.rt||defaults.rt})){
+  const target=document.querySelector(`[data-mustahik-domicile="${key}"]`);if(target)target.textContent=value;
+ }
+ const warning=document.getElementById('mustahik-domicile-warning');
+ if(warning){warning.hidden=!!values.valid||!f.elements.region?.value;warning.textContent=values.valid?'':(values.message||'Wilayah lama belum dapat dicocokkan dengan Master Wilayah. Pilih ulang kolom H.');}
+}
+function updateMustahikIncomeGuide(){
+ const f=document.querySelector('[data-form="mustahik"]');if(!f)return;
+ const result=validateMustahikIncome(f.elements.income?.value||'',f.elements.incomeBand?.value||'');
+ const guide=document.getElementById('mustahik-income-guide');
+ if(!guide)return;
+ const band=String(f.elements.incomeBand?.value||'').trim().toUpperCase();
+ const range=MUSTAHIK_INCOME_RANGES[band];
+ guide.textContent=result.message||(range?`Rentang yang diperbolehkan: ${range.label}.`:'Pilih kategori kolom L; nominal boleh dikosongkan.');
+ guide.classList.toggle('field-error',!result.valid);
+}
+function mustahikModal(m){
+ let p=m?person(m.personId):null;
+ const bands=['NOL','<1 JUTA','1-2 JUTA','2-3 JUTA','3-4 JUTA','4-5 JUTA','>5 JUTA'];
+ const asnafOptions=[['','Tidak melalui jalur asnaf lain'],...MUSTAHIK_ASNAF_ROUTES.map(x=>[x,x])];
+ const regionField=window.__SIZISNUR_MUSTAHIK_REGION_FIELD?window.__SIZISNUR_MUSTAHIK_REGION_FIELD(m,tenantId()):sel('Wilayah penilaian (kolom H)','region',[['','Kosong (skor 0)']],m?.region||'');
+ const domicileInfo=window.__SIZISNUR_MUSTAHIK_DOMICILE_INFO?.(m?.region||'',tenantId())||{statusLabel:'Belum ditentukan',rwLabel:'—',rtLabel:'—',valid:true};
+ const domicileSummary=`<div class="field"><label>Status domisili · mengikuti kolom H</label><div class="readonly-value" data-mustahik-domicile="status">${e(domicileInfo.statusLabel||'Belum ditentukan')}</div></div><div class="field"><label>RW · mengikuti kolom H</label><div class="readonly-value" data-mustahik-domicile="rw">${e(domicileInfo.rwLabel||'—')}</div></div><div class="field"><label>RT · mengikuti kolom H</label><div class="readonly-value" data-mustahik-domicile="rt">${e(domicileInfo.rtLabel||'—')}</div></div>`;
+ const incomeValue=m&&Number(m.income)>0?Math.round(Number(m.income)).toLocaleString('id-ID'):(m?.incomeBand==='NOL'?'0':'');
+ const incomeField=fld('Nominal penghasilan (catatan tambahan)','income',incomeValue,'text','inputmode="numeric" data-format="idr" min="0"').replace('</div>','<small id="mustahik-income-guide" class="caption"></small></div>');
+ const awalMualafField=fld('Awal Mualaf (form survey)','awalMualaf',m?.awalMualaf||'','text').replace('<div class="field">','<div class="field" id="mustahik-awal-mualaf-field">');
+ const currentRoute=normalizeMustahikAsnafRoute(m?.asnafRoute||(m?.mualafRoute?'MUALAF':''));
+ const isEdit=!!m;
+ modal(isEdit?'Edit survei calon mustahik':'Survei calon mustahik',`<form data-form="mustahik" data-id="${e(m?.id||'')}"><div class="grid-form cols3">${fld('Nama lengkap *','name',p?.name||'','text','required')}${fld('Nomor HP','phone',p?.phone||'','tel')}${fld('NIK','nik',p?.nik||'','text')}${fld('Tempat lahir','birthPlace',p?.birthPlace||'','text')}${fld('Tanggal lahir','birthDate',p?.birthDate||'','date')}${fld('Alamat lengkap *','address',p?.address||'','text','required')}${regionField}${domicileSummary}${fld('Pekerjaan (kolom K)','job',m?.job||'','text')}${sel('Penghasilan rata-rata / bulan (kolom L)','incomeBand',[['','Belum diisi (skor 0)'],...bands.map(x=>[x,x])],m?.incomeBand||'')}${incomeField}${sel('Jumlah tanggungan (kolom M)','dependents',[['','Belum diisi (skor 0)'],['1','1'],['2','2'],['3','3'],['4 ATAU LEBIH','4 atau lebih']],m?.dependents??'')}${sel('Tempat tinggal (kolom I)','housing',housingOptions,m?.housing||'KONTRAKAN')}${sel('Status pernikahan (kolom J)','marital',maritalOptions,m?.marital||'MENIKAH')}${sel('Jalur Asnaf lain (kolom Q)','asnafRoute',asnafOptions,currentRoute)}${awalMualafField}${sel('Status verifikasi','status',['calon','terverifikasi','ditolak'],m?.status||'calon')}</div>${textarea('Catatan survei / justifikasi (kolom S)','surveyNote',m?.surveyNote||'')}<div class="alert light">Kolom H menjadi satu-satunya sumber wilayah penilaian sekaligus domisili. Status domisili, RW, dan RT di atas mengikuti pilihan H secara otomatis dan tidak dapat diubah terpisah.</div><div id="mustahik-domicile-warning" class="alert warn" hidden></div><div class="alert warn">Skor mengikuti bobot formula mayoritas baris 8+ pada workbook. Kategori 4–5 JUTA tetap bernilai 0 sesuai formula sumber; jangan mengubah bobot ini tanpa persetujuan pengelola. Tanggungan harus dipilih sebagai 1, 2, 3, atau teks 4 ATAU LEBIH. Awal Mualaf hanya relevan saat jalur Q adalah MUALAF.</div><div id="mustahik-score-preview" class="alert light">Skor akan dihitung dari lima faktor saat data disimpan.</div>${frmBtn(isEdit?'Simpan perubahan survei':'Simpan hasil survei')}</form>`,true);
+ const f=document.querySelector('[data-form="mustahik"]');
+ if(f){
+  const toggleAwalMualaf=()=>{const field=document.getElementById('mustahik-awal-mualaf-field');if(field)field.hidden=f.elements.asnafRoute?.value!=='MUALAF'};
+  f.addEventListener('input',event=>{updateMustahikScorePreview();if(event.target.name==='income')updateMustahikIncomeGuide()});
+  f.addEventListener('change',event=>{if(event.target.name==='asnafRoute')toggleAwalMualaf();if(['income','incomeBand'].includes(event.target.name))updateMustahikIncomeGuide();if(event.target.name==='region')updateMustahikDomicilePreview();updateMustahikScorePreview()});
+  toggleAwalMualaf();updateMustahikDomicilePreview();updateMustahikIncomeGuide();updateMustahikScorePreview();
+ }
+}
 function allocationPage(){return inactivePageFallback('Alokasi & Persetujuan')}
 function workbookStageModal(stage){
  const cfg=stage===1?{name:'Distribusi Tahap 1 — Acuan 1447H',money:{FAKIR:900000,MISKIN:500000,MUALAF:300000},packages:{FAKIR:3,MISKIN:2,MUALAF:1},balanceMoney:0,balanceRicePackages:0}: {name:'Distribusi Tahap 2 — Acuan 1447H',money:{FAKIR:1100000,MISKIN:500000,MUALAF:350000},packages:{FAKIR:7,MISKIN:3,MUALAF:2},balanceMoney:37500,balanceRicePackages:13.04};
@@ -521,12 +581,39 @@ case'notification-new':check('notifications');notificationModal();break;
 document.addEventListener('submit',async ev=>{
 const f=ev.target.closest('form[data-form]');if(!f)return;ev.preventDefault();touch();const d=getForm(f),idKey=f.dataset.id;
 let identityChoice=null;if(['mustahik','user'].includes(f.dataset.form)&&window.__SIZISNUR_IDENTITY){const current=f.dataset.form==='mustahik'?(idKey?scoped('mustahiks').find(x=>x.id===idKey):null):(idKey?scoped('users').find(x=>x.id===idKey):null);const currentPerson=current?(f.dataset.form==='mustahik'?person(current.personId):(current.personId?person(current.personId):null)):null;try{identityChoice=await window.__SIZISNUR_IDENTITY.resolve(tenantId(),d.name,{excludePersonId:currentPerson?.id,excludeUserId:f.dataset.form==='user'?current?.id:undefined});if(identityChoice.cancelled)return;if(current&&identityChoice.same&&identityChoice.person&&currentPerson&&identityChoice.person.id!==currentPerson.id)throw Error('Nama ini cocok dengan identitas orang lain. Record yang sudah memiliki transaksi atau riwayat tidak digabung otomatis. Batalkan dan minta Admin lembaga meninjau duplikasi identitas terlebih dahulu.')}catch(error){toast(error.message||String(error),'error');return}}
+if(f.dataset.form==='mustahik'&&idKey){const current=scoped('mustahiks').find(x=>x.id===idKey);const currentPerson=current?person(current.personId):null;if(!current){toast('Data survei Mustahik tidak ditemukan.','error');return}if(typeof window.confirm==='function'&&!window.confirm(`Simpan perubahan survei untuk ${currentPerson?.name||'calon mustahik'}? Perubahan akan memperbarui data identitas dan hasil penilaian.`))return}
 if(f.dataset.form==='rules'){try{requestRuleSave(d)}catch(error){console.error(error);toast(error.message||String(error),'error')}return}
 const didSave=mutate(()=>{switch(f.dataset.form){
 case'user':{check('users');assertRole(['Admin']);let u=idKey?scoped('users').find(x=>x.id===idKey):null;const email=String(d.email||'').trim().toLowerCase(),phone=String(d.phone||'').trim(),digits=phone.replace(/\D/g,''),phoneKey=digits.startsWith('0')?'62'+digits.slice(1):digits.startsWith('8')?'62'+digits:digits,role=String(d.role||''),name=String(d.name||'').trim(),callName=String(d.callName||'').trim();if(!name||!email||!phone)throw Error('Nama, email, dan nomor HP wajib diisi');if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw Error('Format email belum valid');if(!/^\+?[0-9][0-9\s().-]*$/.test(phone)||digits.length<9||digits.length>15||!/^\d{9,15}$/.test(phoneKey))throw Error('Nomor HP hanya boleh berisi angka dan tanda pemisah yang wajar (9–15 digit)');if(scoped('users').some(x=>x.id!==idKey&&x.role===role&&(String(x.email||'').trim().toLowerCase()===email||normalizePhone(x.phone)===phoneKey)))throw Error('Email atau nomor HP sudah digunakan pada role yang sama di lembaga ini');if(!u){u={id:id('US'),tenantId:tenantId(),active:true};db.users.push(u)}const resolvedCallName=identityChoice?.same?(identityChoice.callName||''):(identityChoice?.callName||callName||u.callName||'');Object.assign(u,{name,callName:resolvedCallName,phone,email,role});if(identityChoice?.same&&identityChoice.person)u.personId=identityChoice.person.id;aud('USER','Simpan akun '+u.name);break}
 case'period-new':{check('periods');assertRole(['Admin']);if(!d.name.trim())throw Error('Nama periode harus diisi');db.periods.push({id:id('PR'),tenantId:tenantId(),name:d.name.trim(),status:'draf',openedAt:null,closedAt:null});aud('PERIODE','Buat draf '+d.name);break}
 case'rules':throw Error('Perubahan tarif harus melalui modal konfirmasi terlebih dahulu.')
-case'mustahik':{check('mustahik');assertRole(['Admin']);if(!d.name.trim()||!d.address.trim())throw Error('Identitas mustahik tidak lengkap');const phone=String(d.phone||'').trim();if(phone&&(!/^\+?[0-9][0-9\s().-]*$/.test(phone)||phone.replace(/\D/g,'').length<9||phone.replace(/\D/g,'').length>15))throw Error('Nomor HP hanya boleh berisi angka dan tanda pemisah yang wajar (9–15 digit)');let m=idKey?scoped('mustahiks').find(x=>x.id===idKey):null,p=m?person(m.personId):null;const selectedExisting=!!identityChoice?.same&&!!identityChoice.person;if(selectedExisting)p=identityChoice.person;if(!m&&p)m=scoped('mustahiks').find(x=>x.personId===p.id)||null;const isNewPerson=!p;if(!p)p={id:id('PS'),tenantId:tenantId(),callName:identityChoice?.callName||''};if(!selectedExisting||!m){if(window.__SIZISNUR_SAVE_DOMICILE)window.__SIZISNUR_SAVE_DOMICILE(p,d,tenantId());Object.assign(p,{name:d.name.trim(),phone:d.phone.trim(),email:p.email||'',address:d.address.trim()})}if(isNewPerson)db.persons.push(p);if(!m){m={id:id('MS'),tenantId:tenantId(),personId:p.id};db.mustahiks.push(m)}const route=normalizeMustahikAsnafRoute(d.asnafRoute),score=scoreMustahik(d),classification=classifyMustahik(score,route);Object.assign(m,{registrationNo:d.registrationNo.trim(),region:d.region,job:d.job.trim(),income:num(d.income),incomeBand:d.incomeBand,housing:d.housing,marital:d.marital,dependents:d.dependents,converted:route==='MUALAF',mualafRoute:route==='MUALAF',asnafRoute:route,awalMualaf:route==='MUALAF'?String(d.awalMualaf||'').trim():'',jalurFM:classification.jalurFM,finalStatus:classification.finalStatus,asnaf:classification.finalStatus,status:d.status,surveyNote:d.surveyNote||'',score,verifiedBy:d.status==='terverifikasi'?user().id:null});Object.assign(p,{nik:d.nik.trim(),birthPlace:d.birthPlace.trim(),birthDate:d.birthDate});if(!selectedExisting)Object.assign(p,{phone:d.phone.trim(),address:d.address.trim()});aud('MUSTAHIK','Survei '+p.name+' skor '+score+' final '+classification.finalStatus);break}
+case'mustahik':{
+ check('mustahik');assertRole(['Admin']);
+ if(!d.name.trim()||!d.address.trim())throw Error('Identitas mustahik tidak lengkap');
+ const phone=String(d.phone||'').trim();
+ if(phone&&(!/^\+?[0-9][0-9\s().-]*$/.test(phone)||phone.replace(/\D/g,'').length<9||phone.replace(/\D/g,'').length>15))throw Error('Nomor HP hanya boleh berisi angka dan tanda pemisah yang wajar (9–15 digit)');
+ const incomeCheck=validateMustahikIncome(d.income,d.incomeBand);
+ if(!incomeCheck.valid)throw Error(incomeCheck.message);
+ const domicileInfo=window.__SIZISNUR_MUSTAHIK_DOMICILE_INFO?.(d.region,tenantId());
+ if(domicileInfo&&!domicileInfo.valid)throw Error(domicileInfo.message||'Pilih ulang wilayah penilaian dari Master Wilayah lembaga aktif.');
+ let m=idKey?scoped('mustahiks').find(x=>x.id===idKey):null,p=m?person(m.personId):null;
+ const selectedExisting=!!identityChoice?.same&&!!identityChoice.person;
+ if(selectedExisting)p=identityChoice.person;
+ if(!m&&p)m=scoped('mustahiks').find(x=>x.personId===p.id)||null;
+ const isNewPerson=!p;
+ if(!p)p={id:id('PS'),tenantId:tenantId(),callName:identityChoice?.callName||''};
+ if(m||!selectedExisting)Object.assign(p,{name:d.name.trim(),phone:d.phone.trim(),email:p.email||'',address:d.address.trim()});
+ if(typeof window.__SIZISNUR_SYNC_MUSTAHIK_DOMICILE==='function')window.__SIZISNUR_SYNC_MUSTAHIK_DOMICILE(p,d.region,tenantId());
+ else if(d.domicileStatus&&window.__SIZISNUR_SAVE_DOMICILE)window.__SIZISNUR_SAVE_DOMICILE(p,d,tenantId());
+ if(isNewPerson)db.persons.push(p);
+ if(!m){m={id:id('MS'),tenantId:tenantId(),personId:p.id};db.mustahiks.push(m)}
+ const route=normalizeMustahikAsnafRoute(d.asnafRoute),score=scoreMustahik(d),classification=classifyMustahik(score,route);
+ Object.assign(m,{region:d.region,job:d.job.trim(),income:incomeCheck.value??0,incomeBand:d.incomeBand,housing:d.housing,marital:d.marital,dependents:d.dependents,converted:route==='MUALAF',mualafRoute:route==='MUALAF',asnafRoute:route,awalMualaf:route==='MUALAF'?String(d.awalMualaf||'').trim():'',jalurFM:classification.jalurFM,finalStatus:classification.finalStatus,asnaf:classification.finalStatus,status:d.status,surveyNote:d.surveyNote||'',score,verifiedBy:d.status==='terverifikasi'?user().id:null});
+ Object.assign(p,{nik:d.nik.trim(),birthPlace:d.birthPlace.trim(),birthDate:d.birthDate});
+ if(m||!selectedExisting)Object.assign(p,{phone:d.phone.trim(),address:d.address.trim()});
+ aud('MUSTAHIK',(idKey?'Perubahan survei ':'Survei ')+p.name+' skor '+score+' final '+classification.finalStatus);
+ break
+}
 case'workbook-stage-allocation':{check('workbook');check('allocation');assertRole(['Bendahara']);const stage=num(f.dataset.stage);if(![1,2].includes(stage))throw Error('Tahap tidak valid');createWorkbookStage(stage,d.name.trim(),d.note.trim());break}
 case'notification':{check('notifications');assertRole(['Admin','Admin']);if(d.consent!=='yes')throw Error('Persetujuan penerima dibutuhkan untuk notifikasi non-transaksional');db.notifications.push({id:id('NT'),tenantId:tenantId(),personId:d.personId,channel:d.channel,subject:d.subject.trim(),status:'simulasi',date:today(),consent:true});aud('NOTIFIKASI','Antrian '+d.subject);break}
 case'verify-public':{const holder=document.getElementById('verify-result');if(holder){holder.innerHTML=verifiedResult(d.token.trim());state.filters.verify=d.token.trim()}return}

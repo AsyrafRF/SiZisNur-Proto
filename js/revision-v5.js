@@ -312,6 +312,54 @@
   window.__SIZISNUR_MUSTAHIK_REGION_FIELD = mustahikRegionField
   window.__SIZISNUR_MIGRATE_MUSTAHIK_REGIONS = migrateMustahikRegions
   migrateMustahikRegions()
+  function mustahikDomicileInfo(value, tenantId = currentTenantId()) {
+    const region = String(value ?? '').trim()
+    if (!region) return { valid: true, status: 'belum_diisi', statusLabel: 'Belum ditentukan', rwLabel: '—', rtLabel: '—', area: areaFor(tenantId), rw: null, rt: null }
+    if (region.startsWith(MUSTAHIK_NON_AREA_PREFIX)) {
+      const area = db.areas.find((item) => item.id === region.slice(MUSTAHIK_NON_AREA_PREFIX.length) && item.tenantId === tenantId && item.active !== false)
+      if (!area || areaFor(tenantId)?.id !== area.id) return { valid: false, status: 'perlu_dipetakan', statusLabel: 'Perlu pilih ulang', rwLabel: '—', rtLabel: '—', message: 'Pilihan wilayah non-daerah tidak aktif atau bukan milik lembaga ini. Pilih ulang kolom H dari Master Wilayah.' }
+      return { valid: true, status: 'non_daerah', statusLabel: `Non-${area.name}`, rwLabel: '—', rtLabel: '—', area, rw: null, rt: null }
+    }
+    if (region.startsWith(MUSTAHIK_AREA_RT_PREFIX)) {
+      const reference = tenantAreaRt(tenantId, region.slice(MUSTAHIK_AREA_RT_PREFIX.length))
+      if (!reference || reference.area.id !== areaFor(tenantId)?.id) return { valid: false, status: 'perlu_dipetakan', statusLabel: 'Perlu pilih ulang', rwLabel: '—', rtLabel: '—', message: 'Pilihan RT tidak aktif atau bukan milik lembaga ini. Pilih ulang kolom H dari Master Wilayah.' }
+      return { valid: true, status: 'warga_daerah', statusLabel: `Warga ${reference.area.name}`, rwLabel: reference.rw.name, rtLabel: reference.rt.name, ...reference }
+    }
+    return { valid: false, status: 'perlu_dipetakan', statusLabel: 'Perlu pilih ulang', rwLabel: '—', rtLabel: '—', message: 'Wilayah lama belum dapat dicocokkan dengan Master Wilayah. Pilih ulang kolom H.' }
+  }
+  function syncMustahikDomicile(person, value, tenantId = currentTenantId()) {
+    const info = mustahikDomicileInfo(value, tenantId)
+    if (!info.valid) throw new Error(info.message)
+    if (info.status === 'belum_diisi') Object.assign(person, { domicileStatus: null, areaId: null, rwId: null, rtId: null })
+    else if (info.status === 'non_daerah') Object.assign(person, { domicileStatus: 'non_daerah', areaId: null, rwId: null, rtId: null })
+    else Object.assign(person, { domicileStatus: 'warga_daerah', areaId: info.area.id, rwId: info.rw.id, rtId: info.rt.id })
+    return info
+  }
+  function mustahikDomicileParts(mustahik, person, tenantId = currentTenantId()) {
+    const info = mustahikDomicileInfo(mustahik?.region, tenantId)
+    if (!info.valid) return { status: 'perlu_dipetakan', statusLabel: info.statusLabel, area: areaFor(tenantId), rw: null, rt: null }
+    return { status: info.status, statusLabel: info.statusLabel, area: info.area, rw: info.rw, rt: info.rt }
+  }
+  let mustahikDomicileSyncChanged = false
+  db.mustahiks.forEach((mustahik) => {
+    const person = db.persons.find((item) => item.id === mustahik.personId && item.tenantId === mustahik.tenantId)
+    if (!person) return
+    const info = mustahikDomicileInfo(mustahik.region, mustahik.tenantId)
+    if (!info.valid) return
+    const expected = info.status === 'belum_diisi'
+      ? { domicileStatus: null, areaId: null, rwId: null, rtId: null }
+      : info.status === 'non_daerah'
+        ? { domicileStatus: 'non_daerah', areaId: null, rwId: null, rtId: null }
+        : { domicileStatus: 'warga_daerah', areaId: info.area.id, rwId: info.rw.id, rtId: info.rt.id }
+    if (Object.keys(expected).some((key) => (person[key] ?? null) !== expected[key])) {
+      Object.assign(person, expected)
+      mustahikDomicileSyncChanged = true
+    }
+  })
+  if (mustahikDomicileSyncChanged) A.persist()
+  window.__SIZISNUR_MUSTAHIK_DOMICILE_INFO = mustahikDomicileInfo
+  window.__SIZISNUR_SYNC_MUSTAHIK_DOMICILE = syncMustahikDomicile
+  window.__SIZISNUR_MUSTAHIK_DOMICILE_PARTS = mustahikDomicileParts
   function domicileParts(person, tenantId = currentTenantId()) {
     const area = areaFor(tenantId)
     const rw = db.rws.find((x) => x.id === person?.rwId && x.tenantId === tenantId)
@@ -3064,7 +3112,7 @@
           { menu: 'Periode Zakat', goal: 'Membuka periode kerja baru dan mengarsipkan periode yang sudah selesai.', steps: ['Buka Periode Zakat pada sidebar.', 'Tekan Buat periode baru dan tulis nama periode secara jelas, misalnya Ramadan 1448 H / 2027 M.', 'Simpan periode. Periode baru akan berstatus Draf dan belum dipakai untuk transaksi.', 'Pada baris periode yang benar, tekan Aktifkan. Pastikan hanya periode yang dimaksud yang berstatus Aktif.', 'Setelah seluruh penerimaan, rekonsiliasi, dan penyaluran selesai, gunakan Tutup & arsipkan untuk menutup periode. Baca pesan sistem sebelum melanjutkan.'], preview: [['Nama periode', 'Ramadan 1448 H / 2027 M'], ['Status awal', 'Draf'], ['Aksi pada draf', 'Aktifkan'], ['Aksi periode aktif', 'Tutup & arsipkan'], ['Aturan', 'Satu periode aktif per lembaga']], result: 'Periode yang benar tampil sebagai Aktif dan transaksi baru mengikuti periode tersebut.', caution: 'Jangan menutup periode ketika masih ada serah terima kas yang belum diverifikasi atau rencana alokasi yang menunggu keputusan. Sistem akan menolak penutupan tersebut.' },
           { menu: 'Pelacakan Shift Amil', goal: 'Meninjau aktivitas pelayanan Amil dari shift yang tercatat otomatis, tanpa membuat jadwal manual.', steps: ['Buka Pelacakan Shift Amil pada kelompok Manajemen & Sistem.', 'Periksa waktu mulai, waktu selesai, durasi, status, jumlah transaksi, total uang, dan total beras per shift.', 'Gunakan filter Amil, rentang tanggal, dan status untuk mempersempit riwayat. Urutkan berdasarkan waktu, durasi, atau jumlah/total transaksi.', 'Buka Detail transaksi untuk memeriksa transaksi yang terhubung ke shift terpilih.', 'Gunakan Unduh CSV atau Unduh XLSX untuk menyimpan laporan sesuai filter aktif.'], preview: [['Cakupan', 'Seluruh Amil pada lembaga aktif'], ['Filter', 'Amil · Tanggal · Status'], ['Pengurutan', 'Waktu · Durasi · Jumlah · Total'], ['Ekspor', 'CSV dan XLSX'], ['Input manual', 'Tidak tersedia']], result: 'Admin dapat melacak aktivitas pelayanan setiap Amil dan mengunduh laporan shift.', caution: 'Shift dibuat melalui tombol Mulai Shift pada akun Amil. Data transaksi terhubung ketika Amil mengesahkan pembayaran; penutupan berlangsung saat Amil menutup shift, logout, berganti akun, atau meninggalkan halaman.' },
           { menu: 'Tarif & Rumus', goal: 'Meninjau, mengubah, dan menerapkan tarif serta parameter melalui versi kebijakan yang terdokumentasi.', steps: ['Buka Tarif & Konfigurasi Perhitungan. Seluruh input pada tampilan awal bersifat read-only; gunakan tombol Riwayat di kanan atas untuk melihat versi yang pernah digunakan beserta detailnya.', 'Tekan Ubah untuk membuka input. Perubahan pada formulir masih berupa rancangan dan belum digunakan kalkulator.', 'Periksa tarif fitrah/fidyah/kafarat, nisab dan harga emas, nisab profesi, kadar zakat, pembulatan, bobot asnaf, dan ambang skor. Perbarui Sumber/keputusan aturan serta cantumkan SK wilayah terbaru yang menjadi dasar kebijakan.', 'Tekan Simpan tarif dan parameter lembaga. Baca modal yang membandingkan nilai saat ini dengan nilai yang akan diterapkan; pilih Kembali mengubah untuk membatalkan penerapan atau Konfirmasi & terapkan tarif untuk membuat versi baru.', 'Untuk menggunakan kembali versi sebelumnya, buka Riwayat → Lihat detail → Replikasi versi ini. Nilai lama hanya dimuat sebagai rancangan; wajib perbarui Sumber/keputusan aturan dan SK wilayah terbaru sebelum penyimpanan dan konfirmasi. Replikasi membuat versi baru, bukan menimpa riwayat lama.'], preview: [['Tampilan awal', 'Read-only'], ['Aksi edit', 'Ubah'], ['Simpan', 'Simpan tarif dan parameter lembaga'], ['Konfirmasi', 'Ringkasan perubahan sebelum penerapan'], ['Riwayat', 'Detail versi dan replikasi sebagai kebijakan baru']], result: 'Versi kebijakan terbaru menjadi acuan perhitungan berikutnya pada lembaga aktif. Versi sebelumnya dan transaksi historis tetap dipertahankan.', caution: 'Perubahan tarif tidak menghitung ulang transaksi, setoran, persetujuan alokasi, atau laporan historis. Nilai aturan tetap harus disahkan lembaga dan pembimbing agama; prototype ini belum menjadi penetapan hukum atau ketentuan syariah.' },
-          { menu: 'Mustahik & Kelayakan', goal: 'Mencatat calon penerima, mengisi hasil survei, meninjau skor, lalu memverifikasi data yang layak.', steps: ['Buka Mustahik & Kelayakan dan tekan Tambah survei mustahik.', 'Isi identitas calon penerima seperti nama, alamat, wilayah, RT, dan informasi kontak yang diperlukan. Gunakan data sintetis saat demonstrasi.', 'Lengkapi faktor survei yang tersedia, antara lain pekerjaan, kisaran penghasilan, jumlah tanggungan, tempat tinggal, status pernikahan, dan Jalur Asnaf lain bila sesuai (Mualaf, Ibnu Sabil, Fisabilillah, Gharimin, Riqab, atau Amil).', 'Baca kotak Skor sementara. Periksa Jalur F/M, Jalur Asnaf lain (Q), dan status akhir yang dihitung sistem sesuai cabang Q/P.', 'Simpan hasil survei. Kembali ke daftar, cocokkan identitas dan hasilnya, lalu tekan Verifikasi hanya setelah data dan kelayakan diperiksa.', 'Bila ada kekeliruan sebelum verifikasi, gunakan Edit survei untuk memperbaiki data. Setelah status terverifikasi, lakukan perubahan sesuai prosedur koreksi data yang disetujui lembaga.'], preview: [['Identitas', 'Nama · Alamat · RT'], ['Faktor survei', 'Wilayah · Penghasilan · Tanggungan'], ['Klasifikasi', 'Fakir · Miskin · Asnaf lain'], ['Skor sementara', 'Ditampilkan sebelum simpan'], ['Tombol', 'Simpan hasil survei · Verifikasi']], result: 'Data calon penerima tampil dalam daftar dan statusnya berubah menjadi terverifikasi setelah pemeriksaan.', caution: 'Hasil skor prototype mengikuti formula acuan workbook yang masih memiliki catatan pengecualian. Periksa menu Acuan Workbook 1447H dan minta validasi stakeholder sebelum memakai klasifikasi untuk penyaluran nyata.' },
+          { menu: 'Mustahik & Kelayakan', goal: 'Mencatat calon penerima, mengisi hasil survei, meninjau skor, lalu memverifikasi data yang layak.', steps: ['Buka Mustahik & Kelayakan dan tekan Tambah survei mustahik.', 'Isi identitas calon penerima dan pilih wilayah dari kolom H. Status domisili, RW, dan RT akan mengikuti pilihan H secara otomatis. Gunakan data sintetis saat demonstrasi.', 'Lengkapi faktor survei yang tersedia, antara lain pekerjaan, kisaran penghasilan, jumlah tanggungan, tempat tinggal, status pernikahan, dan Jalur Asnaf lain bila sesuai (Mualaf, Ibnu Sabil, Fisabilillah, Gharimin, Riqab, atau Amil). Jika nominal penghasilan tambahan diisi, pastikan berada di dalam rentang kategori L.', 'Baca kotak Skor sementara. Fakir/Miskin hasil skor selalu menjadi prioritas; jalur Q baru digunakan bila jalur F/M menghasilkan Cukup Layak.', 'Simpan hasil survei. Kembali ke daftar dan tekan Detail untuk meninjau data dalam tampilan baca-saja. Tekan Verifikasi hanya setelah data dan kelayakan diperiksa.', 'Untuk memperbaiki data, buka Detail → Edit survei, baca konfirmasi mode edit, lalu lanjutkan. Setelah meninjau perubahan, konfirmasi kembali saat menyimpan. Setelah status terverifikasi, lakukan perubahan sesuai prosedur koreksi data yang disetujui lembaga.'], preview: [['Identitas', 'Nama · Alamat · Wilayah H'], ['Faktor survei', 'Wilayah · Penghasilan · Tanggungan'], ['Klasifikasi', 'Fakir · Miskin · Asnaf lain'], ['Skor sementara', 'Ditampilkan sebelum simpan'], ['Tombol', 'Detail · Edit survei · Verifikasi']], result: 'Data calon penerima tampil dalam daftar dan detailnya dapat diperiksa tanpa mengubah data sebelum pengguna masuk ke mode edit dan mengonfirmasi penyimpanan.', caution: 'Hasil skor prototype mengikuti formula acuan workbook dengan aturan prioritas final yang ditetapkan stakeholder. Periksa menu Acuan Workbook 1447H dan minta validasi stakeholder sebelum memakai klasifikasi untuk penyaluran nyata.' },
           { menu: 'Notifikasi', goal: 'Melihat dan mengelola contoh antrean pesan yang berkaitan dengan layanan.', steps: ['Buka Notifikasi untuk melihat daftar notifikasi demo.', 'Periksa siapa penerima, saluran, subjek, dan status notifikasi.', 'Saat membuat antrean, pastikan persetujuan komunikasi penerima sudah ada dan pilih saluran yang sesuai.', 'Simpan antrean dan periksa statusnya. Status Simulasi berarti pesan belum benar-benar dikirim ke email atau WhatsApp.'], preview: [['Penerima', 'Muzakki terdaftar'], ['Saluran', 'Email / WhatsApp simulasi'], ['Persetujuan', 'Harus disetujui'], ['Status', 'Simulasi'], ['Catatan', 'Belum ada pengiriman eksternal']], result: 'Riwayat antrean pesan terlihat untuk kebutuhan evaluasi.', caution: 'Jangan menjanjikan pesan sudah diterima oleh Muzakki. Pengiriman email dan WhatsApp memerlukan API dan konfigurasi produksi yang belum tersedia.' },
           { menu: 'Audit & Arsip', goal: 'Memeriksa aktivitas pengguna dan konsistensi rantai audit pada data lokal.', steps: ['Buka Audit & Arsip setelah melakukan aktivitas yang ingin diperiksa.', 'Baca waktu, pengguna, jenis aktivitas, detail, dan nilai hash pada tabel log.', 'Periksa kartu Status pemeriksaan. Status Konsisten menunjukkan hash chain demo cocok dengan data log yang sedang dibaca.', 'Jika status menunjukkan Perlu audit, catat jumlah entri bermasalah dan jangan menghapus atau mengedit data secara manual.', 'Gunakan hasil pemeriksaan sebagai bahan evaluasi. Simpan arsip data melalui prosedur backup project bila diperlukan.'], preview: [['Status pemeriksaan', 'Konsisten / Perlu audit'], ['Log aktivitas', 'Waktu · Pengguna · Jenis · Detail'], ['Hash', 'SHA-256 berantai'], ['Antrean sinkronisasi', 'Jumlah event lokal'], ['Aksi', 'Periksa log dan eskalasi anomali']], result: 'Admin dapat menelusuri aktivitas yang dicatat dan mengenali perubahan data lokal yang tidak konsisten.', caution: 'Hash chain di browser bukan audit immutable dan tidak membuktikan identitas penanda tangan. Jangan menganggapnya sebagai pengganti audit server.' },
           { menu: 'Evaluasi Prototype', goal: 'Membaca keputusan yang masih menunggu validasi sebelum sistem dipakai secara resmi.', steps: ['Buka Evaluasi Prototype.', 'Baca setiap topik, status keputusan, dan alasan mengapa topik tersebut belum final.', 'Catat hal yang perlu dibawa ke rapat stakeholder, pembimbing agama, Bendahara, atau BAZNAS.', 'Jangan mengubah alur operasional berdasarkan asumsi pribadi sebelum keputusan dicatat.'], preview: [['Topik', 'Aturan bisnis yang belum final'], ['Status', 'Perlu keputusan stakeholder'], ['Tindak lanjut', 'Diskusi dan validasi'], ['Hasil', 'Keputusan terdokumentasi']], result: 'Tim memahami fitur yang sudah dapat diuji dan keputusan yang masih harus disepakati.' }
@@ -3385,36 +3433,81 @@
       p: db.persons.find((person) => person.id === mustahik.personId && person.tenantId === tenantId) || null,
     }))
   }
+  function mustahikMatchesDirectoryFilters(mustahik, person, filters, tenantId = currentTenantId()) {
+    const domicile = mustahikDomicileParts(mustahik, person, tenantId)
+    if (filters.domicile === 'warga_daerah' && domicile.status !== 'warga_daerah') return false
+    if (filters.domicile === 'non_daerah' && domicile.status !== 'non_daerah') return false
+    if (filters.rwId && domicile.rw?.id !== filters.rwId) return false
+    if (filters.rtId && domicile.rt?.id !== filters.rtId) return false
+    return true
+  }
   function filteredMustahikDirectoryItems(tenantId = currentTenantId()) {
     const filters = directoryFilterState('mustahikList', tenantId)
     const term = normalize(filters.search)
     return mustahikDirectoryItems(tenantId).filter(({ m, p }) => {
-      if (!personMatchesDirectoryFilters(p, filters, tenantId)) return false
+      if (!mustahikMatchesDirectoryFilters(m, p, filters, tenantId)) return false
       if (filters.asnaf !== 'all' && mustahikDirectoryAsnafValue(m) !== filters.asnaf) return false
       if (filters.verification !== 'all' && String(m.status || '') !== filters.verification) return false
       if (!term) return true
       const haystack = [
         p?.name, p?.address, p?.phone, p?.email, p?.id,
-        m.id, m.registrationNo, m.finalStatus, m.asnaf, m.asnafRoute,
+        m.id, m.finalStatus, m.asnaf, m.asnafRoute,
         m.region, m.rt, m.status,
       ].filter(Boolean).join(' ').toLowerCase()
       return haystack.includes(term)
     })
   }
+  function mustahikDetailField(label, value, full = false) {
+    return `<div class="field${full ? ' full' : ''}"><label>${esc(label)}</label><div class="readonly-value">${esc(value || '—')}</div></div>`
+  }
+  function showMustahikDetail(m) {
+    const p = m && db.persons.find((item) => item.id === m.personId && item.tenantId === currentTenantId())
+    if (!m || !p) throw new Error('Data survei atau identitas Mustahik tidak ditemukan pada lembaga aktif.')
+    const domicile = mustahikDomicileParts(m, p, currentTenantId())
+    const route = m.asnafRoute || (m.mualafRoute ? 'MUALAF' : '')
+    const fields = [
+      mustahikDetailField('Nama lengkap', p.name),
+      mustahikDetailField('Nomor HP', p.phone),
+      mustahikDetailField('NIK', p.nik),
+      mustahikDetailField('Tempat lahir', p.birthPlace),
+      mustahikDetailField('Tanggal lahir', p.birthDate),
+      mustahikDetailField('Alamat lengkap', p.address, true),
+      mustahikDetailField('Status domisili (dari kolom H)', domicile.statusLabel),
+      mustahikDetailField('RW (dari kolom H)', domicile.rw?.name || '—'),
+      mustahikDetailField('RT (dari kolom H)', domicile.rt?.name || '—'),
+      mustahikDetailField('Wilayah penilaian (kolom H)', mustahikRegionLabel(m.region, currentTenantId())),
+      mustahikDetailField('Pekerjaan (kolom K)', m.job),
+      mustahikDetailField('Penghasilan rata-rata / bulan (kolom L)', m.incomeBand),
+      mustahikDetailField('Nominal penghasilan', m.income === null || m.income === undefined ? '—' : money(m.income)),
+      mustahikDetailField('Jumlah tanggungan (kolom M)', m.dependents),
+      mustahikDetailField('Tempat tinggal (kolom I)', m.housing),
+      mustahikDetailField('Status pernikahan (kolom J)', m.marital),
+      mustahikDetailField('Jalur Asnaf lain (kolom Q)', route || 'Tidak dipilih'),
+      mustahikDetailField('Awal Mualaf', m.awalMualaf),
+      mustahikDetailField('Status verifikasi', MUSTAHIK_VERIFICATION_LABELS[m.status] || m.status),
+      mustahikDetailField('Skor sementara / total', `${Number(m.score || 0)} / 500`),
+      mustahikDetailField('Jalur F/M (P)', m.jalurFM || 'Kosong'),
+      mustahikDetailField('Final status (R)', m.finalStatus || m.asnaf || 'Belum diklasifikasi'),
+      mustahikDetailField('Catatan survei / justifikasi (kolom S)', m.surveyNote, true),
+    ].join('')
+    const reviewWarning = domicile.status === 'perlu_dipetakan'
+      ? alert('Data wilayah lama perlu dipetakan ulang sebelum perubahan survei disimpan.', 'warn')
+      : ''
+    A.modal('Detail survei calon mustahik', `<div class="grid-form cols3">${fields}</div>${reviewWarning}<div class="form-actions">${actionFor('Edit survei', 'mustahik-edit-confirm-v5', m.id, 'primary')}<button type="button" class="btn" data-modal-close>Tutup</button></div>`, true)
+  }
   function mustahikDirectoryTableMarkup(tenantId = currentTenantId()) {
     const items = filteredMustahikDirectoryItems(tenantId)
     const total = mustahikDirectoryItems(tenantId).length
     const rows = items.map(({ m, p }) => {
-      const label = domicileLabel(p, tenantId)
-      const domicileStatus = domicileParts(p, tenantId).status
+      const domicile = mustahikDomicileParts(m, p, tenantId)
       return [
         `<b>${esc(p?.name || '—')}</b><div class="tiny">${esc(p?.address || '')}</div>`,
-        `${esc(domicileStatus === 'warga_daerah' ? 'Warga daerah' : 'Non-daerah')}<div class="tiny">${esc(label)}</div>`,
+        `${esc(domicile.statusLabel || 'Belum ditentukan')}<div class="tiny">${esc([domicile.rw?.name, domicile.rt?.name].filter(Boolean).join(' · ') || '—')}</div>`,
         esc(mustahikRegionLabel(m.region, tenantId)),
         `<span class="tiny">${esc(m.incomeBand || 'Belum diisi')} · ${esc(m.housing || '—')} · ${esc(m.marital || '—')}</span><div class="tiny">${esc(m.dependents || 'Belum diisi')} tanggungan</div>`,
         `<b>${Number(m.score || 0)}</b> / 500<div class="tiny">R: ${esc(m.finalStatus || m.asnaf || 'Belum diklasifikasi')} · Q: ${esc(m.asnafRoute || (m.mualafRoute ? 'MUALAF' : '—'))}</div>`,
         statusPill(m.status),
-        `${actionFor('Edit survei', 'mustahik-edit-v5', m.id, 'sm')}${m.status !== 'terverifikasi' ? actionFor('Verifikasi', 'mustahik-verify-v5', m.id, 'sm primary') : ''}`,
+        `${actionFor('Detail', 'mustahik-detail-v5', m.id, 'sm')}${m.status !== 'terverifikasi' ? actionFor('Verifikasi', 'mustahik-verify-v5', m.id, 'sm primary') : ''}`,
       ]
     })
     return `<p class="caption">Menampilkan ${items.length.toLocaleString('id-ID')} dari ${total.toLocaleString('id-ID')} data pada Lembaga aktif.</p>${A.table(
@@ -3651,9 +3744,23 @@
       addGroup('RW', d.area.name, d.rw.name, '', kind)
       addGroup('RT', d.area.name, d.rw.name, d.rt.name, kind)
     }
+    const addMustahik = (mustahik) => {
+      const person = A.person(mustahik.personId)
+      const d = mustahikDomicileParts(mustahik, person, currentTenantId())
+      if (d.status === 'warga_daerah') {
+        addGroup('Daerah', d.area.name, '', '', 'mustahik')
+        addGroup('RW', d.area.name, d.rw.name, '', 'mustahik')
+        addGroup('RT', d.area.name, d.rw.name, d.rt.name, 'mustahik')
+      } else if (d.status === 'non_daerah') {
+        addGroup('Non-daerah', `Non-${d.area?.name || 'daerah'}`, '', '', 'mustahik')
+      } else {
+        const label = d.status === 'perlu_dipetakan' ? 'Perlu dipetakan' : 'Belum ditentukan'
+        addGroup(d.status === 'perlu_dipetakan' ? 'Perlu dipetakan' : 'Belum diisi', label, '', '', 'mustahik')
+      }
+    }
     A.scoped('muzakki').forEach((x) => addPerson(A.person(x.personId), 'muzakki'))
-    A.scoped('mustahiks').forEach((x) => addPerson(A.person(x.personId), 'mustahik'))
-    const order = { 'Daerah': 0, 'RW': 1, 'RT': 2, 'Non-daerah': 3 }
+    A.scoped('mustahiks').forEach(addMustahik)
+    const order = { 'Daerah': 0, 'RW': 1, 'RT': 2, 'Non-daerah': 3, 'Belum diisi': 4, 'Perlu dipetakan': 5 }
     return [...groups.values()].sort((a, b) => a.areaName.localeCompare(b.areaName) || order[a.level] - order[b.level] || a.rwName.localeCompare(b.rwName) || a.rtName.localeCompare(b.rtName))
   }
   function reportsPageV5() {
@@ -3667,7 +3774,7 @@
     const receiptTable = `<section class="card"><h3>Rincian penghimpunan</h3>${A.table(['Nomor', 'Tanggal', 'Pihak pembayar', 'Sumber Input', 'Status', 'Uang', 'Beras'], m.txs.map((tx) => [esc(tx.serial), esc(new Date(tx.createdAt).toLocaleDateString('id-ID')), esc(`${transactionPayerLabel(tx)} · ${A.person(tx.personId)?.name || '—'}`), esc(transactionSourceLabel(tx)), statusPill(tx.status, 'transaction'), money(effectiveTotals(tx).money), kilos(effectiveTotals(tx).rice)]))}</section>`
     const cashTable = `<section class="card"><h3>Rincian serah terima dan rekening</h3>${A.table(['Kode setoran', 'Amil', 'Jumlah transaksi', 'Kas aktual', 'Rekening', 'Status'], m.deposits.map((x) => [esc(x.id), esc(A.who(x.amilId)), x.transactionIds.length, `${money(x.actualMoney ?? x.declaredMoney)} · ${kilos(x.actualRice ?? x.declaredRice)}`, `${money(x.bankMoney || 0)} · ${kilos(x.bankRice || 0)}`, statusPill(x.status, 'deposit')]))}</section>`
     const distributionTable = `<section class="card"><h3>Rincian distribusi</h3>${A.table(['Tanggal', 'Batch', 'Mustahik ID', 'Uang', 'Beras', 'Pelaksana'], m.distributions.map((x) => [esc(new Date(x.deliveredAt).toLocaleDateString('id-ID')), esc(db.batches.find((b) => b.id === x.batchId)?.name || '—'), esc(x.mustahikId), money(x.money), kilos(x.rice), esc(A.who(x.deliveredBy))]))}</section>`
-    const mustahikTable = `<section class="card"><h3>Daftar mustahik terverifikasi</h3>${A.table(['Nomor', 'Nama', 'Status domisili / Daerah / RW / RT', 'Wilayah penilaian (kolom H)', 'Asnaf', 'Status'], m.mustahiks.map((x) => { const p = A.person(x.personId); return [esc(x.registrationNo || x.id), esc(p?.name || '—'), `${esc(p?.domicileStatus === 'warga_daerah' ? 'Warga daerah' : 'Non-daerah')} · ${esc(domicileLabel(p, currentTenantId()))}`, esc(mustahikRegionLabel(x.region, currentTenantId())), esc(x.finalStatus || x.asnaf || '—'), statusPill(x.status)] }))}</section>`
+    const mustahikTable = `<section class="card"><h3>Daftar mustahik terverifikasi</h3>${A.table(['ID Mustahik', 'Nama', 'Status domisili / Daerah / RW / RT', 'Wilayah penilaian (kolom H)', 'Asnaf', 'Status'], m.mustahiks.map((x) => { const p = A.person(x.personId); const d = mustahikDomicileParts(x, p, currentTenantId()); return [esc(x.id), esc(p?.name || '—'), `${esc(d.statusLabel || 'Belum ditentukan')} · ${esc([d.rw?.name, d.rt?.name].filter(Boolean).join(' / ') || '—')}`, esc(mustahikRegionLabel(x.region, currentTenantId())), esc(x.finalStatus || x.asnaf || '—'), statusPill(x.status)] }))}</section>`
     const detail = type === 'receipt' ? receiptTable : type === 'cash' ? cashTable : type === 'distribution' ? distributionTable : type === 'mustahik' ? mustahikTable : `<div class="two-col"><section class="card"><h3>Rekap per jenis ZIS</h3>${A.table(['Jenis', 'Uang', 'Beras'], rows.map(([x, u, r]) => [esc(x), money(u), kilos(r)]))}</section><section class="card"><h3>Rekap identitas per Daerah / RW / RT</h3>${A.table(['Tingkat', 'Daerah', 'RW', 'RT', 'Muzakki', 'Mustahik', 'Total'], territoryRows.map((x) => [esc(x.level), esc(x.areaName), esc(x.rwName || '—'), esc(x.rtName || '—'), x.muzakki, x.mustahik, x.muzakki + x.mustahik]))}</section></div>${receiptTable}${cashTable}${distributionTable}${mustahikTable}`
     return `${A.boxhead('Pelaporan Periode dan UPZ', 'Rekap penghimpunan, rekonsiliasi, batch distribusi, penyaluran dan jejak audit untuk pemeriksaan dan laporan berkala.', `<div class="actions">${action('Unduh CSV', 'export-report-csv', 'sm')}${action('Unduh XLSX', 'export-report-xlsx', 'sm primary')}${action('Cetak / PDF', 'export-report-pdf', 'sm')}</div>`)}<div class="cards">${A.stat('Penerimaan uang', money(m.received), 'Nilai transaksi non-batal')}${A.stat('Penerimaan beras', kilos(m.rice), 'Dicatat sebagai kilogram')}${A.stat('Disahkan Amil (Paid)', money(m.verified), 'Tahap penghimpunan; belum lulus rekonsiliasi Bendahara')}${A.stat('Sudah disalurkan', money(m.sent), 'Realisasi batch Relawan')}</div><section class="card"><h3>Filter laporan</h3><div class="grid-form">${A.sel('Periode', 'report-period', A.scoped('periods').map((p) => [p.id, p.name]), m.period?.id || '')}${A.sel('Jenis laporan', 'report-type', [['all', 'Semua ZIS'], ['receipt', 'Penerimaan'], ['cash', 'Rekonsiliasi kas'], ['distribution', 'Distribusi'], ['mustahik', 'Mustahik dan wilayah']], type)}</div><p class="caption">Filter periode dan jenis laporan diterapkan pada tampilan serta berkas ekspor.</p></section><section class="card"><h3>Ringkasan BAZNAS / UPZ</h3><p class="caption">Format ringkas ini menjadi bahan penyelarasan dengan BAZNAS. Pengiriman pusat belum aktif karena endpoint dan format integrasi resmi belum disediakan.</p>${A.table(['Indikator', 'Nilai'], baznas.map(([k, v]) => [esc(k), esc(v)]))}<div class="form-actions">${action('Unduh paket laporan UPZ XLSX', 'export-baznas-xlsx', 'sm primary')}${action('Unduh paket laporan UPZ CSV', 'export-baznas-csv', 'sm')}</div></section>${detail}`
   }
@@ -3689,7 +3796,7 @@
     const asnafOptions = [['all', 'Semua asnaf'], ...MUSTAHIK_ASNAF_FILTER_OPTIONS]
     if (!verificationStatuses.includes(filters.verification)) filters.verification = 'all'
     if (!['all', ...MUSTAHIK_ASNAF_FILTER_OPTIONS.map(([value]) => value)].includes(filters.asnaf)) filters.asnaf = 'all'
-    return `${A.boxhead('Mustahik, Survei & Kelayakan', 'Kolom H memakai master Daerah/RW/RT tenant aktif: kosong = 0, Non-[Daerah] = 50, dan Daerah dengan RT = 100. Domisili administratif tetap tersimpan terpisah.', action('Tambah survei mustahik', 'mustahik-new', 'primary'))}<div class="cards">${A.stat('Data mustahik', list.length, 'Identitas tersimpan per lembaga')}${A.stat('Fakir', count('FAKIR'), 'Sesuai formula skor')}${A.stat('Miskin', count('MISKIN'), 'Sesuai formula skor')}${A.stat('Jalur asnaf lain', list.filter((x) => x.asnafRoute || x.mualafRoute).length, 'Mualaf, Ibnu Sabil, Fisabilillah, Gharimin, Riqab, Amil')}</div><section class="card"><h3>Rekap Mustahik per Daerah / RW / RT</h3>${A.table(['Tingkat', 'Daerah', 'RW', 'RT', 'Jumlah Mustahik'], territoryRows.map((x) => [esc(x.level), esc(x.areaName), esc(x.rwName || '—'), esc(x.rtName || '—'), x.mustahik]))}</section><section class="card directory-list-card"><div class="card-top"><div><h3>Daftar calon / penerima Mustahik</h3><p class="caption">Pilah domisili, wilayah administratif, asnaf hasil klasifikasi, dan status verifikasi.</p></div><input class="search" id="mustahik-list-search" aria-label="Cari calon atau penerima Mustahik" placeholder="Cari nama, nomor pendaftaran, ID…" value="${esc(filters.search)}"></div>${directoryDomicileFilterMarkup('mustahik-list', filters, tenantId)}<div class="grid-form cols2 directory-filter-grid">${A.sel('Asnaf (hasil klasifikasi)', 'mustahik-list-asnaf-filter', asnafOptions, filters.asnaf)}${A.sel('Status verifikasi', 'mustahik-list-verification-filter', verificationOptions, filters.verification)}</div><div class="form-actions">${action('Reset filter', 'mustahik-list-filter-reset', 'sm')}</div><div id="mustahik-directory-table">${mustahikDirectoryTableMarkup(tenantId)}</div></section><div class="alert light">Pilihan H disimpan sebagai ID Daerah/RW/RT tenant aktif; RT dari tenant lain tidak dapat dipakai. Bila data lama tidak cocok dengan master wilayah, periksa dan pilih ulang sebelum menyimpan.</div>`
+    return `${A.boxhead('Mustahik, Survei & Kelayakan', 'Kolom H adalah sumber tunggal wilayah dan domisili: kosong = belum ditentukan (skor 0), Non-[Daerah] = 50, dan Daerah/RW/RT = 100. Status domisili, RW, serta RT mengikuti pilihan H secara otomatis.', action('Tambah survei mustahik', 'mustahik-new', 'primary'))}<div class="cards">${A.stat('Data mustahik', list.length, 'Identitas tersimpan per lembaga')}${A.stat('Fakir', count('FAKIR'), 'Sesuai prioritas skor')}${A.stat('Miskin', count('MISKIN'), 'Sesuai prioritas skor')}${A.stat('Jalur asnaf lain', list.filter((x) => x.asnafRoute || x.mualafRoute).length, 'Berlaku ketika jalur F/M Cukup Layak')}</div><section class="card"><h3>Rekap Mustahik per Daerah / RW / RT</h3>${A.table(['Tingkat', 'Daerah', 'RW', 'RT', 'Jumlah Mustahik'], territoryRows.map((x) => [esc(x.level), esc(x.areaName), esc(x.rwName || '—'), esc(x.rtName || '—'), x.mustahik]))}</section><section class="card directory-list-card"><div class="card-top"><div><h3>Daftar calon / penerima Mustahik</h3><p class="caption">Pilah wilayah dari kolom H, asnaf hasil klasifikasi, dan status verifikasi.</p></div><input class="search" id="mustahik-list-search" aria-label="Cari calon atau penerima Mustahik" placeholder="Cari nama, No. HP, ID…" value="${esc(filters.search)}"></div>${directoryDomicileFilterMarkup('mustahik-list', filters, tenantId)}<div class="grid-form cols2 directory-filter-grid">${A.sel('Asnaf (hasil klasifikasi)', 'mustahik-list-asnaf-filter', asnafOptions, filters.asnaf)}${A.sel('Status verifikasi', 'mustahik-list-verification-filter', verificationOptions, filters.verification)}</div><div class="form-actions">${action('Reset filter', 'mustahik-list-filter-reset', 'sm')}</div><div id="mustahik-directory-table">${mustahikDirectoryTableMarkup(tenantId)}</div></section><div class="alert light">Pilihan wilayah disimpan sebagai ID Daerah/RW/RT milik lembaga aktif. Data lama yang belum cocok dengan Master Wilayah harus dipilih ulang melalui kolom H.</div>`
   }
   A.set('mustahikPage', mustahikPageV5)
 
@@ -4057,7 +4164,7 @@
     const heading = [['Lembaga', A.tenant().name], ['Periode', m.period?.name || '—'], ['Jenis laporan', type]]
     if (type === 'cash') return [...heading, ['Kode setoran', 'Amil', 'Tanggal', 'Kas uang IDR', 'Kas beras kg', 'Bank uang IDR', 'Bank beras kg', 'Status'], ...m.deposits.map((x) => [x.id, A.who(x.amilId), x.createdAt, x.actualMoney ?? x.declaredMoney, x.actualRice ?? x.declaredRice, x.bankMoney ?? '', x.bankRice ?? '', x.status])]
     if (type === 'distribution') return [...heading, ['Tanggal', 'Batch', 'Mustahik', 'Uang IDR', 'Beras kg', 'Relawan'], ...m.distributions.map((x) => [x.deliveredAt, db.batches.find((b) => b.id === x.batchId)?.name || '', x.mustahikId, x.money, x.rice, A.who(x.deliveredBy)])]
-    if (type === 'mustahik') return [...heading, ['Nomor', 'Nama', 'Status domisili', 'Daerah administratif', 'RW', 'RT', 'Wilayah penilaian (kolom H)', 'Asnaf'], ...A.scoped('mustahiks').map((x) => { const p = A.person(x.personId); const d = domicileParts(p, currentTenantId()); return [x.registrationNo || x.id, p?.name || '', d.status === 'warga_daerah' ? 'Warga daerah' : 'Non-daerah', d.status === 'warga_daerah' ? d.area.name : '', d.rw?.name || '', d.rt?.name || '', x.region || '', x.finalStatus || x.asnaf || ''] })]
+    if (type === 'mustahik') return [...heading, ['ID Mustahik', 'Nama', 'Status domisili', 'Daerah administratif', 'RW', 'RT', 'Wilayah penilaian (kolom H)', 'Asnaf'], ...A.scoped('mustahiks').map((x) => { const p = A.person(x.personId); const d = mustahikDomicileParts(x, p, currentTenantId()); return [x.id, p?.name || '', d.statusLabel || 'Belum ditentukan', d.area?.name || '', d.rw?.name || '', d.rt?.name || '', x.region || '', x.finalStatus || x.asnaf || ''] })]
     if (type === 'receipt') return [...heading, ['Nomor', 'Waktu', 'Pihak pembayar', 'Sumber Input', 'Jenis', 'Status', 'Uang IDR', 'Beras kg'], ...m.txs.map((tx) => [tx.serial, tx.createdAt, `${transactionPayerLabel(tx)} · ${A.person(tx.personId)?.name || '—'}`, transactionSourceLabel(tx), tx.lines.map((x) => x.category).join(', '), tx.status, effectiveTotals(tx).money, effectiveTotals(tx).rice])]
     return [...heading, ['Indikator', 'Nilai'], ['Jumlah transaksi', m.txs.length], ['Jumlah jiwa zakat fitrah', sum(m.txs, transactionFitrahQuantity)], ['Penerimaan uang IDR', m.received], ['Penerimaan beras kg', m.rice], ['Disahkan Amil (Paid) uang IDR', m.verified], ['Disahkan Amil (Paid) beras kg', m.verifiedRice], ['Terverifikasi Bendahara uang IDR', m.reconciled], ['Terverifikasi Bendahara beras kg', m.reconciledRice], ['Distribusi uang IDR', m.sent], ['Distribusi beras kg', m.sentRice], ['Rekonsiliasi selesai', m.deposits.filter((x) => x.status === 'terverifikasi').length], [], ['Tingkat', 'Daerah', 'RW', 'RT', 'Muzakki', 'Mustahik', 'Total'], ...territoryReportRows().map((x) => [x.level, x.areaName, x.rwName, x.rtName, x.muzakki, x.mustahik, x.muzakki + x.mustahik])]
   }
@@ -4305,6 +4412,8 @@
         }
         case 'muzakki-register': muzakkiRegisterModal(); break
         case 'mustahik-new': if (activeUser()?.role !== 'Admin') throw new Error('Hanya Admin yang dapat membuat survei Mustahik'); A.mustahikModal?.(null); break
+        case 'mustahik-detail-v5': { if (activeUser()?.role !== 'Admin') throw new Error('Hanya Admin yang dapat melihat detail survei Mustahik'); const m = A.scoped('mustahiks').find((x) => x.id === id); if (!m) throw new Error('Mustahik tidak ditemukan'); showMustahikDetail(m); break }
+        case 'mustahik-edit-confirm-v5': { if (activeUser()?.role !== 'Admin') throw new Error('Hanya Admin yang dapat mengubah survei Mustahik'); const m = A.scoped('mustahiks').find((x) => x.id === id); if (!m) throw new Error('Mustahik tidak ditemukan'); const p = A.person(m.personId); A.modal('Konfirmasi edit survei', `${alert(`Anda akan membuka mode edit untuk survei ${esc(p?.name || m.id)}. Data belum berubah. Perubahan hanya diterapkan setelah Anda meninjau lalu mengonfirmasi penyimpanan.`, 'warn')}<div class="form-actions">${actionFor('Kembali ke detail', 'mustahik-detail-v5', m.id)}${actionFor('Lanjut edit survei', 'mustahik-edit-v5', m.id, 'primary')}</div>`); break }
         case 'mustahik-edit-v5': { if (activeUser()?.role !== 'Admin') throw new Error('Hanya Admin yang dapat mengubah survei Mustahik'); const m = A.scoped('mustahiks').find((x) => x.id === id); if (!m) throw new Error('Mustahik tidak ditemukan'); A.mustahikModal?.(m); break }
         case 'mustahik-verify-v5': { if (activeUser()?.role !== 'Admin') throw new Error('Hanya Admin yang dapat memverifikasi Mustahik'); const m = A.scoped('mustahiks').find((x) => x.id === id); if (!m) throw new Error('Mustahik tidak ditemukan'); m.status = 'terverifikasi'; m.verifiedBy = activeUser().id; m.verifiedAt = timestamp(); A.aud('MUSTAHIK_VERIFIKASI', `Verifikasi ${m.id}`); A.persist(); A.render(); break }
         case 'muzakki-list-filter-reset':
