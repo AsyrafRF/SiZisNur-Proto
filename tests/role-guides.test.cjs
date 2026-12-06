@@ -33,7 +33,7 @@ const createPage = new Function(
 
 const expectedMenus = {
   Admin: [
-    'Profil Lembaga & UPZ', 'Akun & Peran', 'Periode Zakat', 'Pelacakan Shift Amil', 'Tarif & Rumus',
+    'Profil Lembaga', 'Akun & Peran', 'Periode Zakat', 'Pelacakan Shift Amil', 'Tarif & Rumus',
     'Data Muzakki · Kartu Digital', 'Mustahik & Kelayakan', 'Acuan Workbook 1447H', 'Evaluasi Prototype'
   ],
   Muzakki: [

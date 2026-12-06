@@ -214,7 +214,7 @@ async function completeOtpFlow() {
   bridge.state.page = 'prototype'
   bridge.render()
   html = elements.app.innerHTML
-  assert.equal((html.match(/class="decision-card"/g) || []).length, 11, 'Evaluation Prototype has 11 distinct decision cards')
+  assert.equal((html.match(/class="decision-card"/g) || []).length, 10, 'Evaluation Prototype has 10 distinct decision cards after removing the unconfirmed external-integration item')
   bridge.state.page = 'dashboard'
   bridge.render()
   const userForm = {

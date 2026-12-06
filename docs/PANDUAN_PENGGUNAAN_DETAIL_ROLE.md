@@ -20,7 +20,7 @@ Contoh tampilan pada panduan merupakan ilustrasi pengenal elemen menu, bukan tan
 
 ## Cakupan role
 
-- **Admin** — ringkasan, profil lembaga dan UPZ, akun dan peran, periode zakat, tarif dan rumus, Mustahik dan kelayakan, notifikasi, audit dan arsip, serta acuan workbook.
+- **Admin** — ringkasan, profil lembaga, akun dan peran, periode zakat, tarif dan rumus, Mustahik dan kelayakan, notifikasi, audit dan arsip, serta acuan workbook.
 - **Muzakki** — tiga halaman terpisah: Dashboard Zakat Saya untuk ringkasan dan riwayat pribadi, Layanan Mandiri untuk daftar lembaga/profil/wilayah/Data keluarga tanggungan/kalkulator, serta Rencana Bayar Zakat untuk menyiapkan pembayaran dan memperoleh QR transaksi. Registrasi akun global tidak meminta tanggungan; menu Data keluarga tanggungan tetap menjadi sumber untuk transaksi mandiri.
 - **Operator** — ringkasan, Data Muzakki Walk-in dengan input tanggungan opsional (nama+hubungan atau jumlah saja), input transaksi konter dengan sinkronisasi jiwa Fitrah, penolakan transaksi Pending milik sendiri untuk salah input sebelum verifikasi, struk digital dan cetak, serta pengajuan koreksi.
 - **Amil** — ringkasan, Mulai Shift, pelacakan shift dan transaksi milik sendiri, input konter saat tidak ada Operator termasuk pendataan tanggungan opsional, pemindaian QR, penolakan transaksi Pending yang belum disahkan bila ada ketidaksesuaian, verifikasi, bukti setor zakat, ketentuan dan akad, serta notifikasi.
@@ -48,7 +48,7 @@ Setiap versi berlaku untuk perhitungan baru pada Lembaga terkait. Perubahan tari
 
 ## Batasan prototype
 
-Panduan menjelaskan kemampuan prototype, bukan menjanjikan layanan produksi. Akun dan data masih berjalan pada lingkungan prototype berbasis browser. Pengiriman email dan WhatsApp, autentikasi produksi, isolasi lembaga server-side, sinkronisasi cloud, serta integrasi resmi BAZNAS tetap memerlukan backend dan konfigurasi tahap rilis. Kamera pemindai memerlukan konteks HTTPS dan izin perangkat. Seluruh titik scan QR yang mendukung kamera juga menyediakan unggah gambar PNG/JPG/WebP/AVIF; file diproses lokal di browser dan hasil decode tetap masuk ke validasi bisnis yang sama. Pembacaan gambar memerlukan dukungan `BarcodeDetector`; input manual tetap tersedia.
+Panduan menjelaskan kemampuan prototype, bukan menjanjikan layanan produksi. Akun dan data masih berjalan pada lingkungan prototype berbasis browser. Pengiriman email dan WhatsApp, autentikasi produksi, isolasi lembaga server-side, sinkronisasi cloud, serta integrasi dengan layanan eksternal tetap memerlukan backend dan konfigurasi tahap rilis. Kamera pemindai memerlukan konteks HTTPS dan izin perangkat. Seluruh titik scan QR yang mendukung kamera juga menyediakan unggah gambar PNG/JPG/WebP/AVIF; file diproses lokal di browser dan hasil decode tetap masuk ke validasi bisnis yang sama. Pembacaan gambar memerlukan dukungan `BarcodeDetector`; input manual tetap tersedia.
 
 ## Pengujian
 

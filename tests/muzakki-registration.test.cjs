@@ -190,13 +190,16 @@ assert.ok(tenantProfileMarkup.includes('Foto lembaga'));
 submitForm('tenant-profile', {
   name: 'Masjid An-Nur Utama', daerah: 'Perumahan Contoh', kelurahan: 'Kelurahan Contoh',
   kecamatan: 'Kecamatan Contoh', city: 'Kota Contoh', province: 'Provinsi Contoh', postalCode: '12345',
-  phone: '081234567890', email: 'annur@example.invalid', upzType: 'UPZ Masjid', baznasArea: 'BAZNAS Kota Contoh',
+  phone: '081234567890', email: 'annur@example.invalid', logoUrl: 'https://images.example.invalid/logo-annur.png',
   address: 'Jalan Utama Nomor 10, dekat taman warga', latitude: '-1.12345', longitude: '104.12345',
   galleryUrls: 'https://images.example.invalid/annur-depan.jpg | Tampak depan\nhttps://images.example.invalid/annur-dalam.jpg | Ruang utama',
 });
 assert.equal(annur.name, 'Masjid An-Nur Utama');
 assert.equal(annur.publicCode, originalPublicCode, 'public institution ID remains stable after a name change');
 assert.equal(annur.city, 'Kota Contoh');
+assert.equal(annur.logoUrl, 'https://images.example.invalid/logo-annur.png', 'tenant logo URL is persisted by the profile form');
+assert.equal(Object.hasOwn(annur, 'upzType'), false, 'obsolete UPZ type metadata is not recreated');
+assert.equal(Object.hasOwn(annur, 'baznasArea'), false, 'obsolete target-area metadata is not recreated');
 assert.equal(annur.latitude, '-1.12345');
 assert.deepEqual(JSON.parse(JSON.stringify(annur.gallery)), [
   { url: 'https://images.example.invalid/annur-depan.jpg', caption: 'Tampak depan' },

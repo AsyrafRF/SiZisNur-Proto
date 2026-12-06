@@ -24,6 +24,7 @@ const localStorage = new MemoryStorage()
 const sessionStorage = new MemoryStorage()
 const elements = { app: { innerHTML: '' }, 'modal-root': { innerHTML: '' }, 'toast-host': { innerHTML: '' } }
 const listeners = {}
+const printedDocuments = []
 const document = {
   body: { classList: { toggle() {} } },
   getElementById(id) { return elements[id] || (elements[id] = { innerHTML: '', textContent: '', hidden: false, dataset: {} }) },
@@ -37,7 +38,7 @@ class MockFormData {
   entries() { return Object.entries(this.data) }
 }
 const location = { href: 'https://demo.sizisnur.invalid/index.html?welcome=1', search: '?welcome=1', protocol: 'https:' }
-const window = { localStorage, sessionStorage, crypto: crypto.webcrypto, location, URL, addEventListener() {}, scrollTo() {}, open() { return null }, confirm() { return true } }
+const window = { localStorage, sessionStorage, crypto: crypto.webcrypto, location, URL, addEventListener() {}, scrollTo() {}, open() { return { document: { write(html) { printedDocuments.push(html) }, close() {} }, focus() {} } }, confirm() { return true } }
 const context = {
   window, document, elements, localStorage, sessionStorage, location, navigator: { clipboard: null },
   console: { ...console, error() {} }, Date, Math, JSON, Map, Set, URL, Blob, FormData: MockFormData,
@@ -80,6 +81,13 @@ A.render()
 assert.ok(elements.app.innerHTML.includes('Formulir Publik & QR Warga'))
 assert.ok(elements.app.innerHTML.includes('TAHAP EVALUASI SIMULASI'))
 assert.ok(elements.app.innerHTML.includes('Cetak banner'))
+A.db.tenants.find((item) => item.id === 'TN-ANNUR').logoUrl = 'https://images.example.invalid/banner-tenant-logo.png'
+const bannerButton = { dataset: { publicIntakeAction: 'print-banner', id: link.id } }
+const bannerClick = { target: { closest(selector) { return selector === '[data-public-intake-action]' ? bannerButton : null } }, preventDefault() {} }
+for (const listener of listeners.click || []) listener(bannerClick)
+assert.equal(printedDocuments.length, 1, 'printing the QR banner opens a print document')
+assert.ok(printedDocuments[0].includes('banner-tenant-logo.png'), 'QR banner includes the matching institution logo')
+assert.ok(printedDocuments[0].includes('assets/sizisnur-logo-mark.png'), 'QR banner keeps SiZisNur beside the institution logo')
 setUser('US-OPR')
 assert.equal(A.can('public-intake-manager'), true, 'Operator may manage tenant links')
 setUser('US-AML')
@@ -91,9 +99,12 @@ assert.throws(() => portal.createLink(), /Hanya Admin, Amil, atau Operator/i)
 // A public link can be opened without an authenticated tenant user.
 A.session = null
 A.state.publicIntakeToken = link.token
+A.db.tenants.find((item) => item.id === 'TN-ANNUR').logoUrl = 'https://images.example.invalid/public-form-logo.png'
 A.state.page = 'public-intake'
 A.render()
 assert.ok(elements.app.innerHTML.includes('Isi data diri Anda'))
+assert.ok(elements.app.innerHTML.includes('public-form-logo.png'), 'public form header shows the tenant logo URL')
+assert.ok(elements.app.innerHTML.includes('assets/sizisnur-logo-mark.png'), 'public form identity keeps the SiZisNur logo')
 assert.ok(elements.app.innerHTML.includes('Tanggungan keluarga (opsional)'), 'public identity form should expose optional family dependent fields')
 assert.ok(elements.app.innerHTML.includes('jumlah saja (privasi nama keluarga)'), 'public form should offer count-only input for privacy')
 assert.ok(elements.app.innerHTML.includes('data-require-contact="email-or-phone"'), 'public form enforces one contact as a minimum')
@@ -142,7 +153,10 @@ const publicCard = A.db.muzakki.find((item) => item.personId === publicPerson.id
 assert.ok(publicCard, 'first public registration automatically issues an institution card after OTP')
 assert.equal(publicCard.registrationSource, 'public-intake')
 assert.ok(session.cardDelivery?.cardId === publicCard.id, 'new public card opens a delivery simulation state')
-assert.ok(A.db.notifications.some((item) => item.personId === publicPerson.id && item.status === 'simulasi-terkirim' && item.cardImageMarkup?.includes('muzakki-id-card-qr')), 'public registration creates a simulated message containing the QR card image')
+const cardNotice = A.db.notifications.find((item) => item.personId === publicPerson.id && item.status === 'simulasi-terkirim' && item.cardImageMarkup?.includes('muzakki-id-card-qr'))
+assert.ok(cardNotice, 'public registration creates a simulated message containing the QR card image')
+assert.ok(cardNotice.cardImageMarkup.includes('public-form-logo.png'), 'notification card image includes the matching institution logo')
+assert.ok(cardNotice.cardImageMarkup.includes('assets/sizisnur-logo-mark.png'), 'notification card image retains SiZisNur beside the institution logo')
 assert.ok(elements.app.innerHTML.includes('pi-card-delivery-overlay'), 'public card delivery simulation appears as an in-browser popup')
 
 // Public identity accepts either contact independently, but verifies every contact that is supplied.

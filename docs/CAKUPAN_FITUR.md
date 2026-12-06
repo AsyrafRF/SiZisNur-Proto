@@ -21,12 +21,12 @@ Dokumen ini memisahkan apa yang dapat dicoba di prototype dari komponen yang mas
 | Rekonsiliasi multi-tahap | INTERAKTIF + SIMULASI | Tahap 1 uang/beras fisik, tahap 2 rekening/logistik, selisih beralasan, koreksi dan hash audit | Bank API, kontrol approval di server, immutable log, backup dan rekonsiliasi eksternal |
 | Alokasi dan batch | INTERAKTIF + SIMULASI | Workbook Tahap 1/2, draf fleksibel, approval Pengurus, batch bertahap dan distribusi | Kebijakan prioritas dan formula bantuan yang disahkan stakeholder |
 | Jurnal dan laporan keuangan | INTERAKTIF + SIMULASI | Jurnal otomatis uang IDR dan persediaan kg, neraca ringkas, perubahan dana, ekspor XLSX | Bagan akun final, standar akuntansi, audit independen dan laporan resmi |
-| Laporan dan UPZ | INTERAKTIF + SIMULASI | Filter periode/jenis, CSV, XLSX, cetak ke PDF, ringkasan UPZ | Pengiriman bulanan ke pusat, validasi skema dan integrasi resmi BAZNAS |
+| Laporan operasional | INTERAKTIF + SIMULASI | Filter periode/jenis, CSV, XLSX, cetak ke PDF, rekap penghimpunan, rekonsiliasi, distribusi dan Mustahik | Laporan lintas lembaga, endpoint backend, dan integrasi eksternal |
 | Notifikasi | SIMULASI | Pesan lokal, status, ucapan transaksi dan kanal pilihan | Provider email/WA/SMS, template resmi, opt-out dan delivery receipts |
 | Support dan feedback | INTERAKTIF + SIMULASI | Tiket bantuan/bug/feedback/security masuk ke inbox Admin SiZisNur; root melihat asal Lembaga, pelapor, prioritas, percakapan, dan dapat membalas; pengguna Lembaga melihat riwayat serta membalas tiketnya; Admin Lembaga dapat memantau tiket satu Lembaga | Backend/API lintas perangkat, notifikasi, lampiran, SLA, penugasan, eskalasi insiden, otorisasi server-side dan retensi |
 | Offline-first | INTERAKTIF + SIMULASI | Cache shell PWA dan antrean perubahan pada browser | Backend sync, resolusi konflik, enkripsi lokal, autentikasi ulang dan jaminan transaksi offline |
 | Audit | INTERAKTIF + SIMULASI | Rantai SHA-256, pemeriksaan konsistensi, log per lembaga | Append-only server, digital signature, WORM, backup terpisah dan audit independen |
-| Privasi dan legal | DOKUMENTASI | Checklist kesiapan rilis dan catatan risiko di halaman Evaluasi Prototype | Penilaian dampak privasi, perjanjian pemrosesan data, tinjauan hukum dan persetujuan BAZNAS |
+| Privasi dan legal | DOKUMENTASI | Checklist kesiapan rilis dan catatan risiko di halaman Evaluasi Prototype | Penilaian dampak privasi, perjanjian pemrosesan data, tinjauan hukum dan tinjauan hukum dan persetujuan pihak berwenang |
 
 ## Keputusan stakeholder — tanggungan keluarga Muzakki — 3 Desember 2026
 
@@ -78,7 +78,6 @@ Perhatian: pemisahan di atas hanya pemisahan logis pada prototype browser. `loca
 - Perlakuan saldo agregat Tahap 2 workbook senilai Rp37.500 dan 13,04 paket.
 - Validasi formula mustahik dan perbedaan nilai cache/formula row 16 pada workbook sumber.
 - Struktur bagan akun untuk zakat, infak, sedekah, fidyah, kafarat, beras, dana terikat dan biaya.
-- Format data serta otorisasi integrasi laporan bulanan BAZNAS/UPZ.
 - Provider notifikasi, persetujuan kontak, dan ketentuan berhenti berlangganan.
 - API, autentikasi, sinkronisasi offline, resolusi konflik, keamanan perangkat, retensi dan pemulihan data.
 - Validasi lafaz akad, niat, doa, nisab dan tarif oleh pihak yang berwenang.
@@ -91,7 +90,7 @@ Tahap 1 dan Tahap 2 tetap disediakan sesuai workbook. Total yang diuji untuk alo
 
 ## Standar kesiapan rilis
 
-Sebelum go-live, tim perlu melakukan threat modeling, secure SDLC, kontrol akses server-side, MFA untuk role kritis, validasi input, enkripsi saat transit dan tersimpan, audit append-only, backup terpisah, uji pemulihan, logging terpantau, privacy impact assessment, pengujian aksesibilitas, uji beban dan UAT. Tinjau ketentuan pengelolaan zakat dan pelindungan data pribadi bersama penasihat hukum dan BAZNAS.
+Sebelum go-live, tim perlu melakukan threat modeling, secure SDLC, kontrol akses server-side, MFA untuk role kritis, validasi input, enkripsi saat transit dan tersimpan, audit append-only, backup terpisah, uji pemulihan, logging terpantau, privacy impact assessment, pengujian aksesibilitas, uji beban dan UAT. Tinjau ketentuan pengelolaan zakat dan pelindungan data pribadi bersama penasihat hukum dan pihak berwenang.
 
 
 ## Catatan pengelolaan periode — 26 November 2026

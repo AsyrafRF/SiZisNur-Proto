@@ -147,7 +147,7 @@
           ${A.fld('Nomor telepon','phone',tenant.phone || '','tel')}${A.fld('Wilayah / daerah','daerah',tenant.daerah || '','text')}
           ${A.fld('Kelurahan / Desa','kelurahan',tenant.kelurahan || '','text')}${A.fld('Kecamatan','kecamatan',tenant.kecamatan || '','text')}
           ${A.fld('Kota / Kabupaten','city',tenant.city || '','text')}${A.fld('Provinsi','province',tenant.province || '','text')}
-          ${A.fld('Jenis UPZ','upzType',tenant.upzType || '','text')}${A.fld('Wilayah BAZNAS tujuan','baznasArea',tenant.baznasArea || '','text')}
+          ${A.fld('URL logo lembaga','logoUrl',tenant.logoUrl || '','url','placeholder="https://contoh.id/logo-lembaga.png"')}
           ${A.textarea('Alamat','address',tenant.address || '')}
           <label class="check full"><input type="checkbox" name="publicPortalEnabled" value="yes" ${tenant.publicPortalEnabled !== false ? 'checked' : ''}> Tampilkan lembaga pada Portal Publik dan izinkan ringkasan transparansi agregat</label>
         </div><div class="form-actions"><button class="btn primary" type="submit">Simpan profil lembaga</button></div></form>
@@ -426,14 +426,14 @@
       ${A.fld('Nomor HP Admin lembaga','adminPhone','','tel','required autocomplete="tel"')}
       ${A.fld('Email Admin lembaga','adminEmail','','email','required')}${A.fld('Password awal Admin','adminPassword','','password','minlength="8" autocomplete="new-password" required')}
       ${A.fld('Ulangi password Admin','adminPasswordConfirm','','password','minlength="8" autocomplete="new-password" required')}${A.fld('Email lembaga','email','','email')}
-      ${A.fld('Nomor telepon','phone','','tel')}${A.fld('Wilayah / daerah','daerah','','text')}
+      ${A.fld('Nomor telepon','phone','','tel')}${A.fld('URL logo lembaga (opsional)','logoUrl','','url','placeholder="https://contoh.id/logo-lembaga.png"')}${A.fld('Wilayah / daerah','daerah','','text')}
       ${A.fld('Kelurahan / Desa','kelurahan','','text')}${A.fld('Kecamatan','kecamatan','','text')}
       ${A.fld('Kota / Kabupaten','city','','text')}${A.fld('Provinsi','province','','text')}
       ${A.textarea('Alamat lembaga','address','')}
     </div><div class="alert light">Sistem akan membuat akun Admin lembaga terpisah, aturan zakat awal yang dapat disesuaikan, dan satu periode berstatus draf.</div><div class="form-actions"><button type="submit" class="btn primary">Buat lembaga</button></div></form>`, true)
   }
 
-  function makeTenant({ name, email, phone, address, daerah, kelurahan = '', kecamatan = '', city = '', province = '', adminName, adminEmail, adminPhone, status = 'aktif', upzType = '', baznasArea = '' }) {
+  function makeTenant({ name, email, phone, address, daerah, kelurahan = '', kecamatan = '', city = '', province = '', logoUrl = '', adminName, adminEmail, adminPhone, status = 'aktif' }) {
     const cleanName = String(name || '').trim()
     const cleanAdminEmail = String(adminEmail || '').trim().toLowerCase()
     const cleanAdminPhone = String(adminPhone || '').trim()
@@ -444,7 +444,8 @@
     if (!/^\+?[0-9][0-9\s().-]*$/.test(cleanAdminPhone) || cleanAdminPhone.replace(/\D/g, '').length < 9 || cleanAdminPhone.replace(/\D/g, '').length > 15 || !/^\d{9,15}$/.test(normalizedAdminPhone)) throw new Error('Nomor HP Admin lembaga hanya boleh berisi angka dan tanda pemisah yang wajar (9–15 digit).')
     if (db.platformAdmins.some((user) => String(user.email || '').toLowerCase() === cleanAdminEmail)) throw new Error('Email Admin sudah dipakai akun Admin SiZisNur.')
     const id = A.id('TN')
-    const tenant = { id, publicCode: window.__SIZISNUR_GENERATE_TENANT_CODE ? window.__SIZISNUR_GENERATE_TENANT_CODE(cleanName) : id, name: cleanName, address: String(address || '').trim(), phone: String(phone || '').trim(), email: String(email || '').trim(), daerah: String(daerah || '').trim(), kelurahan: String(kelurahan || '').trim(), kecamatan: String(kecamatan || '').trim(), city: String(city || '').trim(), province: String(province || '').trim(), postalCode: '', latitude: '', longitude: '', gallery: [], upzType: String(upzType || 'UPZ Masjid / Lembaga'), baznasArea: String(baznasArea || ''), status, publicPortalEnabled: status === 'aktif', createdAt: A.now() }
+    const cleanLogoUrl = window.__SIZISNUR_NORMALIZE_TENANT_LOGO_URL ? window.__SIZISNUR_NORMALIZE_TENANT_LOGO_URL(logoUrl) : String(logoUrl || '').trim()
+    const tenant = { id, publicCode: window.__SIZISNUR_GENERATE_TENANT_CODE ? window.__SIZISNUR_GENERATE_TENANT_CODE(cleanName) : id, name: cleanName, address: String(address || '').trim(), phone: String(phone || '').trim(), email: String(email || '').trim(), logoUrl: cleanLogoUrl, daerah: String(daerah || '').trim(), kelurahan: String(kelurahan || '').trim(), kecamatan: String(kecamatan || '').trim(), city: String(city || '').trim(), province: String(province || '').trim(), postalCode: '', latitude: '', longitude: '', gallery: [], status, publicPortalEnabled: status === 'aktif', createdAt: A.now() }
     db.tenants.push(tenant)
     // Every newly approved/created institution receives its own administrative
     // territory root immediately. RW/RT can then be configured by its Admin.
@@ -542,7 +543,8 @@
           const tenant = db.tenants.find((item) => item.id === id)
           if (!tenant) throw new Error('Lembaga tidak ditemukan.')
           if (!String(data.name || '').trim()) throw new Error('Nama lembaga wajib diisi.')
-          Object.assign(tenant, { name: data.name.trim(), email: data.email.trim(), phone: data.phone.trim(), daerah: data.daerah.trim(), kelurahan: (data.kelurahan || '').trim(), kecamatan: (data.kecamatan || '').trim(), city: (data.city || '').trim(), province: (data.province || '').trim(), upzType: data.upzType.trim(), baznasArea: data.baznasArea.trim(), address: data.address.trim(), publicPortalEnabled: data.publicPortalEnabled === 'yes' })
+          const logoUrl = window.__SIZISNUR_NORMALIZE_TENANT_LOGO_URL ? window.__SIZISNUR_NORMALIZE_TENANT_LOGO_URL(data.logoUrl) : String(data.logoUrl || '').trim()
+          Object.assign(tenant, { name: data.name.trim(), email: data.email.trim(), phone: data.phone.trim(), logoUrl, daerah: data.daerah.trim(), kelurahan: (data.kelurahan || '').trim(), kecamatan: (data.kecamatan || '').trim(), city: (data.city || '').trim(), province: (data.province || '').trim(), address: data.address.trim(), publicPortalEnabled: data.publicPortalEnabled === 'yes' })
           writeRootAudit('TENANT_PROFILE', `Metadata lembaga ${tenant.id} diperbarui. Portal publik: ${tenant.publicPortalEnabled ? 'tampil' : 'disembunyikan'}.`)
           state.modal = null; A.toast('Profil lembaga diperbarui.'); break
         }

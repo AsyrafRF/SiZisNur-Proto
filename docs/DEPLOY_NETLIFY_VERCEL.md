@@ -41,9 +41,9 @@ Variabel ini hanya mengaktifkan percobaan pengiriman antrean. Ia bukan konfigura
 - Hash audit SHA-256 hanya membantu mendeteksi perubahan lokal. Pengguna yang menguasai browser dapat memodifikasi data dan hash.
 - Kamera memerlukan izin browser. Input token manual tetap tersedia sebagai fallback.
 - PDF dibuat lewat dialog cetak browser. Dukungan printer thermal perlu diuji pada perangkat dan driver yang akan digunakan.
-- Email dan WhatsApp belum terkirim sungguhan. Paket UPZ hanya diekspor sebagai berkas, belum dikirim ke BAZNAS.
+- Email dan WhatsApp belum terkirim sungguhan. Laporan operasional hanya tersedia sebagai ekspor berkas lokal.
 - Service worker meng-cache application shell. Sinkronisasi antrean tetap memerlukan API backend dan aturan konflik produksi.
 
 ## Batas hukum dan tata kelola
 
-Sebelum penggunaan nyata, minta telaah pengurus, BAZNAS setempat, penasihat hukum, dan pihak yang berwenang atas syariah. Periksa dasar pengelolaan zakat, tata kelola UPZ, dasar pemrosesan data pribadi, retensi, hak subjek data, keamanan, dan perjanjian antar pihak. Lihat `LEGAL_READINESS.md`.
+Sebelum penggunaan nyata, minta telaah pengurus, penasihat hukum, dan pihak yang berwenang atas pengelolaan zakat serta syariah. Periksa dasar pengelolaan zakat, tata kelola lembaga, dasar pemrosesan data pribadi, retensi, hak subjek data, keamanan, dan perjanjian antar pihak. Lihat `LEGAL_READINESS.md`.

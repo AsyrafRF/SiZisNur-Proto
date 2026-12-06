@@ -56,6 +56,8 @@ vm.runInContext(source, context, { timeout: 10000 })
 
 const bridge = window.__SiZisNurBridge
 window.__SiZisNurTest.loginRef('US-OPR')
+const receiptTenant = bridge.db.tenants.find((item) => item.id === 'TN-ANNUR')
+receiptTenant.logoUrl = 'https://images.example.invalid/receipt-tenant-logo.png'
 const person = bridge.db.persons.find((item) => item.tenantId === 'TN-ANNUR')
 assert.ok(person, 'the demo dataset should provide a person for receipt rendering')
 const tx = {
@@ -89,6 +91,8 @@ async function clickAction(action, id) {
   assert.match(thermalHtml, /Pratinjau 80 mm · Pilih roll 80 mm di dialog cetak/, 'thermal popup should clearly identify its roll-paper preview')
   assert.match(thermalHtml, /@media print[\s\S]*thermal-screen-actions \{ display: none/, 'screen toolbar must be hidden from print output')
   assert.match(thermalHtml, /thermal-receipt/, 'thermal output must use the compact POS-style receipt renderer')
+  assert.match(thermalHtml, /receipt-tenant-logo.png/, 'thermal receipt includes the current tenant logo')
+  assert.match(thermalHtml, /assets\/sizisnur-logo-mark.png/, 'thermal receipt keeps the SiZisNur brand beside the tenant logo')
   assert.match(thermalHtml, /DejaVu Sans Mono/, 'thermal output must use a monospace receipt font')
   assert.match(thermalHtml, /thermal-kv/, 'thermal output must align transaction metadata in compact rows')
   assert.match(thermalHtml, /SUMBER INPUT[\s\S]*Konter \(OP\)/, 'thermal output must show the standardized source label with Operator initials')
@@ -109,6 +113,7 @@ async function clickAction(action, id) {
   assert.equal(printDocuments.length, 2, 'PDF action should still open a second print document')
   const pdfHtml = printDocuments[1]
   assert.match(pdfHtml, /receipt-preview/, 'PDF output must use the same receipt renderer')
+  assert.match(pdfHtml, /receipt-tenant-logo.png/, 'PDF receipt includes the current tenant logo')
   assert.match(pdfHtml, /Zakat Fitrah · Beras/, 'PDF output must preserve mixed payment details')
   assert.match(pdfHtml, /Sumber Input<\/span><b>Konter \(OP\)<\/b>/, 'PDF output must show the same source label as thermal output')
   assert.doesNotMatch(pdfHtml, /thermal-screen-actions|Pratinjau 80 mm/, 'PDF action should retain the normal page layout')

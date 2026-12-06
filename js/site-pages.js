@@ -10,7 +10,7 @@
 
   const footer = () => `<footer class="lp-footer"><div class="lp-container lp-footer-layout">
     <div class="lp-footer-brand"><div class="lp-brand lp-brand-footer"><img src="assets/sizisnur-logo-mark.png" alt="Logo SiZisNur"><span>SiZis<span class="lp-brand-accent">Nur</span><small>Sistem Informasi Zakat, Infak & Sedekah</small></span></div>
-      <p>SiZisNur merupakan platform pengelolaan zakat, infak, dan sedekah yang dirancang untuk mendukung masjid, UPZ, dan komunitas dalam menjalankan amanah secara tertata.</p></div>
+      <p>SiZisNur merupakan platform pengelolaan zakat, infak, dan sedekah yang dirancang untuk mendukung masjid dan komunitas dalam menjalankan amanah secara tertata.</p></div>
     <div class="lp-footer-links"><strong>Jelajahi</strong><button type="button" data-site-page="landing">Beranda</button><button type="button" data-action="public">Portal publik</button></div>
     <div class="lp-footer-links"><strong>Informasi</strong><button type="button" data-site-page="site-contact">Tentang &amp; Hubungi Kami</button><button type="button" data-site-page="privacy-policy">Kebijakan Privasi</button></div>
     <div class="lp-footer-links"><strong>Prototype</strong><button type="button" data-action="go-login">Masuk / Coba Demo</button></div>

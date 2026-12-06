@@ -2,7 +2,7 @@
 
 | Istilah antarmuka | Makna dalam sistem |
 |---|---|
-| **Lembaga** | Organisasi pengelola zakat, infak, dan sedekah yang terdaftar pada platform, misalnya masjid, mushala, UPZ, atau komunitas. |
+| **Lembaga** | Organisasi pengelola zakat, infak, dan sedekah yang terdaftar pada platform, misalnya masjid, mushala, atau komunitas. |
 | **Admin Lembaga** | Pengguna yang mengelola profil, pengguna, tarif, periode, dan operasional dalam satu lembaga. |
 | **Admin SiZisNur** | Pengelola platform tingkat global yang mengelola pendaftaran, status, visibilitas, dan pengaturan sistem seluruh lembaga. |
 | **Portal Publik** | Halaman baca-saja untuk melihat ringkasan transparansi agregat dari lembaga yang mengizinkan publikasi. |

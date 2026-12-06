@@ -39,6 +39,8 @@ vm.runInContext(source, context, { timeout: 10000 })
 const A = window.__SiZisNurBridge
 const db = A.db
 const publicPortal = window.__SIZISNUR_PUBLIC_PORTAL
+db.tenants.find((item) => item.id === 'TN-ANNUR').logoUrl = 'https://images.example.invalid/annur-public-logo.png'
+db.tenants.find((item) => item.id === 'TN-ALHIKMAH').logoUrl = 'https://images.example.invalid/alhikmah-public-logo.png'
 assert.ok(publicPortal, 'public portal module should register')
 
 // The unauthenticated public route is accessible without a lembaga login.
@@ -47,6 +49,8 @@ A.render()
 assert.ok(elements.app.innerHTML.includes('Portal Publik SiZisNur'))
 assert.ok(elements.app.innerHTML.includes('Masjid An-Nur Villa Pesona Asri &amp; Marbella 2'))
 assert.ok(elements.app.innerHTML.includes('Masjid Al-Hikmah'))
+assert.ok(elements.app.innerHTML.includes('annur-public-logo.png'))
+assert.ok(elements.app.innerHTML.includes('alhikmah-public-logo.png'))
 assert.ok(elements.app.innerHTML.includes('Verifikasi struk publik'))
 assert.ok(elements.app.innerHTML.includes('public-camera'), 'public camera scanner should be available')
 assert.ok(elements.app.innerHTML.includes('public-scan-token'), 'manual token entry should remain available')
@@ -118,7 +122,7 @@ assert.match(publicPortal.verifyPublicToken('SIZISNUR|TN-ANNUR|TR-PUBLIC-001|WRO
 
 // Platform Admin can control visibility per lembaga; new active tenants are listed by default.
 const created = window.__SIZISNUR_PLATFORM_ADMIN.makeTenant({
-  name: 'UPZ Uji Transparansi', adminName: 'Admin Uji', adminEmail: 'admin.transparansi@example.invalid',
+  name: 'Lembaga Uji Transparansi', adminName: 'Admin Uji', adminEmail: 'admin.transparansi@example.invalid',
   adminPhone: '081211111005', email: 'kontak@example.invalid', status: 'aktif', daerah: 'Kota Uji',
 })
 assert.equal(created.publicPortalEnabled, true)

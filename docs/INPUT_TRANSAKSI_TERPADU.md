@@ -63,7 +63,7 @@ Parameter tarif diambil dari konfigurasi Lembaga tempat form dibuka. Tarif satu 
 
 Setiap baris memperlihatkan estimasi kewajiban, nilai dibayarkan, dan selisih kurang/lebih bila ada. Ringkasan formulir menjumlahkan total kewajiban dan pembayaran dalam dua ukuran terpisah: Rupiah dan kilogram beras. Sistem tidak menjumlahkan Rupiah dan kilogram menjadi satu nominal.
 
-Nilai perhitungan tetap merupakan estimasi prototype dan harus disahkan otoritas syariah/BAZNAS serta pengelola Lembaga sebelum digunakan di luar evaluasi.
+Nilai perhitungan tetap merupakan estimasi prototype dan harus disahkan otoritas syariah serta pengelola Lembaga sebelum digunakan di luar evaluasi.
 
 ## 4. Domisili dan Master Wilayah
 

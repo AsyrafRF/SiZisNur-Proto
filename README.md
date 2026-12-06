@@ -26,13 +26,13 @@
 **Teknologi:** HTML, CSS, JavaScript murni, penyimpanan browser `localStorage`, service worker untuk cache shell, dan generator QR lokal.  
 **Status:** bahan evaluasi stakeholder. Bukan aplikasi transaksi zakat produksi dan belum boleh dipakai untuk mengelola uang, beras, atau data warga yang sebenarnya.
 
-**Istilah antarmuka:** kata **Lembaga** digunakan untuk organisasi pengelola ZIS yang terdaftar, misalnya masjid, UPZ, atau komunitas. Nama teknis internal seperti `tenantId` dan `db.tenants` tetap dipakai demi kompatibilitas data. Lihat `docs/GLOSARIUM_TERMINOLOGI.md`.
+**Istilah antarmuka:** kata **Lembaga** digunakan untuk organisasi pengelola ZIS yang terdaftar, misalnya masjid atau komunitas. Nama teknis internal seperti `tenantId` dan `db.tenants` tetap dipakai demi kompatibilitas data. Lihat `docs/GLOSARIUM_TERMINOLOGI.md`.
 
 ## 1. Konteks dan tujuan pembaruan
 
 Project awal merupakan prototype web statis SiZisNur dengan contoh lembaga, dashboard, penerimaan zakat, data Muzakki dan Mustahik, setoran Bendahara, penyaluran, laporan, serta acuan angka workbook 1447H/2026M. Revisi 12–13 November 2026 mengubah pembagian actor menjadi tujuh peran dan menyelaraskan alur dari persiapan data sampai laporan akhir.
 
-Pembaruan ini mempertahankan modul dan angka workbook yang sudah ada, lalu menambahkan alur mandiri Muzakki, transaksi Pending yang diverifikasi Amil, serah terima kas multi-tahap, koreksi terkendali, batch distribusi, panduan tiap role, dukungan, laporan UPZ, dan evaluasi keputusan yang masih memerlukan persetujuan stakeholder. Revisi 13 November mengembalikan kalkulasi otomatis ke form transaksi Muzakki, Operator, dan Amil serta menambahkan pemisahan kelebihan pembayaran dan konfirmasi sebelum simpan. Revisi 14 November menambahkan aktor **Admin SiZisNur** sebagai pengelola root platform yang terpisah dari tujuh role lembaga, memperluas Portal Publik untuk seluruh lembaga aktif, menambahkan verifikasi QR publik dengan kamera, serta menyediakan **Pengaturan Prototype** untuk ekspor/impor, reset, penghapusan data simulasi, dan pemeriksaan integritas.
+Pembaruan ini mempertahankan modul dan angka workbook yang sudah ada, lalu menambahkan alur mandiri Muzakki, transaksi Pending yang diverifikasi Amil, serah terima kas multi-tahap, koreksi terkendali, batch distribusi, panduan tiap role, dukungan, laporan operasional umum, dan evaluasi keputusan yang masih memerlukan persetujuan stakeholder. Revisi 13 November mengembalikan kalkulasi otomatis ke form transaksi Muzakki, Operator, dan Amil serta menambahkan pemisahan kelebihan pembayaran dan konfirmasi sebelum simpan. Revisi 14 November menambahkan aktor **Admin SiZisNur** sebagai pengelola root platform yang terpisah dari tujuh role lembaga, memperluas Portal Publik untuk seluruh lembaga aktif, menambahkan verifikasi QR publik dengan kamera, serta menyediakan **Pengaturan Prototype** untuk ekspor/impor, reset, penghapusan data simulasi, dan pemeriksaan integritas.
 
 ## 2. Catatan pembaruan landing page
 
@@ -69,7 +69,7 @@ Seluruh tabel data yang menggunakan komponen tabel bersama menampilkan maksimal 
 
 Catatan: klaim histori transaksi Walk-in ke akun baru belum diaktifkan. Penautan harus menunggu verifikasi nomor HP/email agar data tidak dapat diambil hanya dengan memasukkan kontak milik orang lain.
 
-Profil lembaga untuk pemilihan Muzakki menampilkan ID publik unik, alamat dan wilayah, peta simulasi, serta carousel foto yang dikelola Admin melalui **Kelola Lembaga & UPZ**. Petunjuk pengaturan, format URL foto, pola ID, dan batasan peta ada di `docs/PROFIL_LEMBAGA_PETA_GALERI_ID.md`.
+Profil lembaga untuk pemilihan Muzakki menampilkan ID publik unik, nama dan logo lembaga, alamat dan wilayah, peta simulasi, serta carousel foto yang dikelola Admin melalui **Profil Lembaga**. Logo lembaga memakai URL gambar karena prototype belum memiliki backend untuk upload file. Petunjuk pengaturan, format URL foto, pola ID, dan batasan peta ada di `docs/PROFIL_LEMBAGA_PETA_GALERI_ID.md`.
 
 Navigasi akun Muzakki dipisahkan menjadi tiga halaman: **Dashboard Zakat Saya** untuk ringkasan dan riwayat pribadi, **Layanan Mandiri** untuk profil/keluarga/kalkulator zakat, serta **Rencana Bayar Zakat** untuk memulai perencanaan pembayaran dan memperoleh QR transaksi Pending. Dashboard tidak lagi menampung panel layanan mandiri berbentuk dropdown.
 
@@ -202,7 +202,7 @@ Bendahara menyiapkan alokasi dari saldo yang sudah direkonsiliasi, atau dari per
 
 ### E. Pelaporan dan audit
 
-Dashboard menyediakan grafik penerimaan per kategori dengan filter media Uang/Beras dan status Diterima (disahkan Amil), Terverifikasi (rekonsiliasi Bendahara), serta Tersalurkan, disertai ringkasan uang/beras. Laporan dapat difilter menurut periode dan jenis laporan serta diekspor ke CSV, XLSX, atau PDF melalui fungsi cetak browser. Paket CSV/XLSX UPZ disediakan sebagai bahan pelaporan bulanan, tetapi belum dikirim langsung ke BAZNAS. Log audit demo memakai rantai hash SHA-256 untuk membantu mendeteksi perubahan yang tidak konsisten.
+Dashboard menyediakan grafik penerimaan per kategori dengan filter media Uang/Beras dan status Diterima (disahkan Amil), Terverifikasi (rekonsiliasi Bendahara), serta Tersalurkan, disertai ringkasan uang/beras. Laporan dapat difilter menurut periode dan jenis laporan serta diekspor ke CSV, XLSX, atau PDF melalui fungsi cetak browser. Laporan operasional umum dapat diekspor ke CSV, XLSX, atau PDF untuk pemeriksaan internal lembaga. Log audit demo memakai rantai hash SHA-256 untuk membantu mendeteksi perubahan yang tidak konsisten.
 
 ## 12. Modul tambahan
 
@@ -225,16 +225,16 @@ Dashboard menyediakan grafik penerimaan per kategori dengan filter media Uang/Be
 3. Master wilayah administratif menggunakan relasi `areas` → `rws` → `rts`; identitas menyimpan `domicileStatus`, `areaId`, `rwId`, dan `rtId`, sedangkan snapshot keanggotaan lembaga menyimpan atribut domisili lembaga yang sama. Validasi relasi dijalankan di sisi aplikasi prototype, tetapi API produksi tetap wajib memverifikasi kepemilikan lembaga dan parent-child di server. Antrean sinkronisasi hanya menyiapkan event dan record untuk endpoint yang belum disediakan. API produksi harus mengautentikasi pengguna, memeriksa lembaga di server, menggunakan HTTPS, menerapkan idempotensi, validasi skema, penanganan konflik, dan mengembalikan `acknowledgedEventIds` sebelum event terkait dihapus dari antrean.
 4. Cache service worker hanya mencakup application shell. Offline belum menjamin semua proses kamera, data lintas perangkat, autentikasi, atau penyelesaian konflik. Operasi keuangan offline untuk rilis memerlukan desain transaksi lokal, enkripsi, idempotency key, kontrol perangkat, dan uji pemulihan.
 5. Kamera QR memerlukan HTTPS dan izin perangkat yang kompatibel. Input token manual tetap tersedia sebagai fallback. Cetak PDF memakai dialog print browser dan bukan berkas PDF yang dihasilkan oleh server.
-6. Notifikasi email/WhatsApp tidak benar-benar terkirim. BAZNAS/UPZ belum terkoneksi karena endpoint dan skema pelaporan resmi belum disediakan.
-7. Jurnal, neraca dan laporan perubahan dana merupakan model simulasi. Bagan akun, pemisahan dana zakat/infak/sedekah/fidyah/kafarat, pengakuan persediaan beras, pajak/biaya, dan standar pelaporan harus ditetapkan bersama Bendahara, Pengurus, BAZNAS, serta auditor.
+6. Notifikasi email/WhatsApp tidak benar-benar terkirim. Integrasi eksternal belum tersedia karena backend dan endpoint layanan belum disediakan.
+7. Jurnal, neraca dan laporan perubahan dana merupakan model simulasi. Bagan akun, pemisahan dana zakat/infak/sedekah/fidyah/kafarat, pengakuan persediaan beras, pajak/biaya, dan standar pelaporan harus ditetapkan bersama Bendahara, Pengurus, penasihat akuntansi, pihak berwenang, serta auditor.
 8. Tarif zakat, nisab, lafaz akad, doa, formula distribusi, dan kebijakan mustahik perlu disahkan oleh pihak berwenang dan pembimbing agama. Teks akad hanya pengingat UI dan tidak mengesahkan ibadah. Atribut Daerah/RW/RT administratif pada identitas Mustahik tetap terpisah dari `mustahik.region` (kolom H wilayah penilaian survei). Namun, opsi H kini bersumber dari Master Daerah/RW/RT tenant aktif dan disimpan sebagai ID wilayah: kosong = 0, Non-[Daerah] tenant = 50, dan [Daerah] + RT tenant = 100. Perubahan ini tidak otomatis mengubah domisili administratif warga.
-9. Revisi ini bukan audit hukum. Sebelum rilis, lakukan kajian atas UU 23/2011 tentang Pengelolaan Zakat, PP 14/2014, UU 27/2022 tentang Pelindungan Data Pribadi, peraturan turunannya, kebijakan BAZNAS terkait UPZ, dan ketentuan daerah yang relevan. Konsultasikan dengan penasihat hukum dan BAZNAS.
+9. Revisi ini bukan audit hukum. Sebelum rilis, lakukan kajian atas UU 23/2011 tentang Pengelolaan Zakat, PP 14/2014, UU 27/2022 tentang Pelindungan Data Pribadi, peraturan turunannya, kebijakan pengelolaan zakat yang berlaku, dan ketentuan daerah yang relevan. Konsultasikan dengan penasihat hukum dan pihak berwenang.
 
 ## 14. Rujukan kebutuhan dan keputusan yang belum selesai
 
 Lihat `docs/VALIDASI_IDENTITAS_DAN_AKUN_KEAMANAN.md` untuk aturan pencocokan identitas, pengelolaan akun, dan batas OAuth; `docs/CAKUPAN_FITUR.md` untuk pemetaan fitur, `docs/KEPUTUSAN_STAKEHOLDER_TANGGUNGAN_KELUARGA.md` untuk keputusan dan implementasi tanggungan keluarga, `docs/INPUT_TRANSAKSI_TERPADU.md` untuk detail identitas dan kalkulator, `docs/SKENARIO_UAT.md` untuk langkah verifikasi, `docs/QA_HASIL_PENGUJIAN.md` untuk hasil tes, `docs/PORTAL_ZAKAT_PUBLIK_EVALUASI.md` untuk Portal Zakat Publik dan standar keamanan produksi, `docs/IMPLEMENTASI_WORKBOOK_1447H.md` untuk rumus dan angka workbook, dan menu **Evaluasi Prototype** untuk daftar pertanyaan yang masih memerlukan keputusan stakeholder.
 
-Kebijakan prototype saat ini menetapkan batas verifikasi transaksi Pending maksimal 2 jam sejak transaksi dibuat atau sampai periode ditutup, mana yang lebih dahulu. Keputusan stakeholder tentang satu transaksi berisi maksimal tujuh kombinasi rincian unik dan perlakuan pembayaran kurang/lebih telah diterapkan serta dicatat pada `docs/KEPUTUSAN_STAKEHOLDER_RINCIAN_TRANSAKSI.md`. Keputusan lain yang masih perlu ditetapkan antara lain dasar prioritas Mustahik, formula alokasi fleksibel, saldo agregat workbook Tahap 2, struktur laporan UPZ, dan format integrasi email/WhatsApp.
+Kebijakan prototype saat ini menetapkan batas verifikasi transaksi Pending maksimal 2 jam sejak transaksi dibuat atau sampai periode ditutup, mana yang lebih dahulu. Keputusan stakeholder tentang satu transaksi berisi maksimal tujuh kombinasi rincian unik dan perlakuan pembayaran kurang/lebih telah diterapkan serta dicatat pada `docs/KEPUTUSAN_STAKEHOLDER_RINCIAN_TRANSAKSI.md`. Keputusan lain yang masih perlu ditetapkan antara lain dasar prioritas Mustahik, formula alokasi fleksibel, saldo agregat workbook Tahap 2, format notifikasi email/WhatsApp dan kebutuhan integrasi eksternal.
 
 ## 15. Build dan pengujian
 
