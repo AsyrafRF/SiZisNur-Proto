@@ -1,5 +1,15 @@
 # Changelog SiZisNur Prototype
 
+## Identitas logo lembaga dan penghapusan konfigurasi UPZ/BAZNAS — 6 Desember 2026
+
+- Menambahkan pengaturan URL logo lembaga pada halaman kelola lembaga agar setiap tenant dapat menampilkan identitas visualnya masing-masing.
+- Menampilkan logo lembaga secara berdampingan dengan identitas platform SiZisNur pada header antarmuka utama.
+- Menerapkan identitas logo lembaga pada berbagai keluaran dan layanan publik, meliputi struk transaksi, kartu Muzakki, banner QR, Portal Publik, serta notifikasi.
+- Menghapus pengaturan **Jenis UPZ** dan **Wilayah BAZNAS tujuan** dari formulir konfigurasi lembaga.
+- Menghapus bagian ringkasan serta opsi ekspor laporan yang berkaitan dengan UPZ/BAZNAS dari modul pelaporan.
+- Menjalankan proses migrasi otomatis untuk membersihkan properti data konfigurasi UPZ/BAZNAS lama yang tersimpan pada penyimpanan lokal.
+- Memperbarui dokumentasi terkait dan menambahkan pengujian regresi untuk memastikan tampilan logo serta penghapusan konfigurasi berjalan sesuai spesifikasi.
+
 ## Tampilan nama panggilan dan paginasi pencocokan identitas — 5 Desember 2026
 
 - Menampilkan nama person dan akun petugas lembaga sebagai `Nama Lengkap (Nama Panggilan)` pada bagian antarmuka yang menampilkan identitas. Form edit tetap menyimpan nama lengkap resmi secara terpisah; identifier, membership, serta relasi transaksi tidak diubah.

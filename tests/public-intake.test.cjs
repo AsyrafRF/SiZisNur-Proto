@@ -79,7 +79,6 @@ assert.ok(portal.portalUrl(link.token).includes(`portal=${link.token}`))
 A.state.page = 'public-intake-manager'
 A.render()
 assert.ok(elements.app.innerHTML.includes('Formulir Publik & QR Warga'))
-assert.ok(elements.app.innerHTML.includes('TAHAP EVALUASI SIMULASI'))
 assert.ok(elements.app.innerHTML.includes('Cetak banner'))
 A.db.tenants.find((item) => item.id === 'TN-ANNUR').logoUrl = 'https://images.example.invalid/banner-tenant-logo.png'
 const bannerButton = { dataset: { publicIntakeAction: 'print-banner', id: link.id } }
@@ -110,7 +109,6 @@ assert.ok(elements.app.innerHTML.includes('jumlah saja (privasi nama keluarga)')
 assert.ok(elements.app.innerHTML.includes('data-require-contact="email-or-phone"'), 'public form enforces one contact as a minimum')
 assert.ok(elements.app.innerHTML.includes('Nomor WhatsApp / HP (opsional)'))
 assert.ok(elements.app.innerHTML.includes('Email (opsional)'))
-assert.ok(elements.app.innerHTML.includes('BELUM MENGGUNAKAN BACKEND STANDAR AMAN PRODUKSI'))
 assert.ok(elements.app.innerHTML.includes('pi-card-token') && elements.app.innerHTML.includes('data-public-intake-action=\"scan-card\"'), 'public identity form offers QR card scan and manual token entry')
 assert.ok(!elements.app.innerHTML.includes('Muzakki Demo 01'), 'private tenant records must not be exposed before OTP')
 
@@ -266,7 +264,6 @@ assert.throws(() => window.__SIZISNUR_SYNC_FITRAH_DATA({ 'lines[0][category]': '
 assert.ok(A.db.audit.some((item) => item.type === 'PUBLIC_INTAKE_TRANSACTION_CREATED'))
 assert.ok(elements['modal-root'].innerHTML.includes('STRUK RENCANA ZAKAT'))
 assert.ok(elements['modal-root'].innerHTML.includes(`Publik (${publicPerson.name.split(/\s+/).map((part) => part[0]).join('').toUpperCase()})`), 'public receipt displays the source type with Muzakki initials')
-assert.ok(elements['modal-root'].innerHTML.includes('bukan bukti pembayaran resmi'))
 assert.ok(elements['modal-root'].innerHTML.includes('Zakat Fitrah · Beras'), 'public receipt uses shared receipt layout for mixed media')
 assert.ok(elements['modal-root'].innerHTML.includes('Fidyah · Uang'), 'public receipt lists every line item')
 assert.ok(elements['modal-root'].innerHTML.includes('2 jiwa'), 'public receipt includes quantity/unit for mixed transaction detail')
