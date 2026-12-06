@@ -11,3 +11,17 @@
 .pi-card-delivery-head small{font-size:.68rem;font-weight:800;letter-spacing:.12em;color:#287451}
 .pi-card-delivery-head h2{margin:5px 0 12px}
 @media(max-width:620px){.pi-card-scan .scan-inline{flex-wrap:wrap}.pi-card-scan .scan-inline input{flex-basis:100%}.pi-card-delivery-dialog{padding:14px}.pi-card-delivery-head{align-items:flex-start}}
+
+/* QR delivery and scan panels are interactive UI, not fixed document previews. */
+body.dark .pi-card-scan {
+  background: var(--panel);
+  border-color: var(--line);
+  color: var(--text);
+}
+body.dark .pi-card-scan p { color: var(--muted); }
+body.dark .pi-card-delivery-dialog {
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--line);
+}
+body.dark .pi-card-delivery-head small { color: var(--ui-accent-ink); }

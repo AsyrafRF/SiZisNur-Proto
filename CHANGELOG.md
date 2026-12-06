@@ -1,5 +1,15 @@
 # Changelog SiZisNur Prototype
 
+## Penyelarasan Dark Mode Profil Lembaga dan Master Wilayah — 6 Desember 2026
+
+- Mengganti ketergantungan permukaan card RW/RT pada fallback warna terang dengan alias token tema, sehingga card RW, chip RT, dan badge jumlah RT mengikuti Light/Dark Mode.
+- Mengelompokkan tombol Ubah RW, Hapus RW, dan Tambah RT agar berdekatan serta dapat membungkus dengan rapi pada lebar layar kecil; handler aksi dan validasi tetap sama.
+- Menyediakan alias token tema untuk komponen baru yang memakai `--surface`, `--surface-2`, `--surface-soft`, `--primary`, dan `--ink`. Perbaikan turut mencakup kartu pencocokan identitas, pencarian konter, serta aksen identitas lembaga.
+- Menyesuaikan badge status tautan akun dan panel interaktif Formulir Publik/QR agar memiliki latar, teks, serta border yang sesuai pada Dark Mode. Preview dokumen/QR cetak tetap putih.
+- Tidak mengubah struktur data, relasi tenant, validasi, hak akses, maupun alur transaksi.
+- Menambahkan `tests/dark-territory-theme.test.cjs` dan menaikkan versi cache service worker agar stylesheet dan markup terbaru dimuat pada kunjungan berikutnya.
+
+
 ## Identitas logo lembaga dan penghapusan konfigurasi UPZ/BAZNAS — 6 Desember 2026
 
 - Menambahkan pengaturan URL logo lembaga pada halaman kelola lembaga agar setiap tenant dapat menampilkan identitas visualnya masing-masing.

@@ -40,7 +40,7 @@ Landing page V5 mempertahankan komposisi utama dari landing page V3: ilustrasi d
 
 ## 3. Tema dan keterbacaan alert
 
-Alert kontekstual dan toast menggunakan token warna terpusat untuk tema terang dan gelap. Warna teks tidak lagi bergantung pada warna teks global halaman, sehingga peringatan berwarna kuning dan pesan kesalahan tetap terbaca saat dark mode aktif. Perbaikan berlaku lintas halaman, termasuk dashboard, formulir, modal, panduan, laporan, dan halaman evaluasi. Preferensi tema tetap dapat diubah melalui tombol **Tema**.
+Alert kontekstual dan toast menggunakan token warna terpusat untuk tema terang dan gelap. Warna teks tidak lagi bergantung pada warna teks global halaman, sehingga peringatan berwarna kuning dan pesan kesalahan tetap terbaca saat dark mode aktif. Perbaikan berlaku lintas halaman, termasuk dashboard, formulir, modal, panduan, laporan, dan halaman evaluasi. Preferensi tema tetap dapat diubah melalui tombol **Tema**. Pembaruan 6 Desember 2026 juga menyelaraskan card RW/RT, badge jumlah RT, tombol pengelolaan wilayah pada layar sempit, status tautan akun, serta panel interaktif Formulir Publik dengan token tema yang sama; preview dokumen/QR cetak tetap menggunakan bidang putih.
 
 ## 4. Halaman error dan penanganan koneksi
 

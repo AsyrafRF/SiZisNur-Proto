@@ -105,3 +105,78 @@ body.dark .shared-transaction-form input[data-line-field="jiwa"][readonly]{backg
 .identity-match-pagination{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:12px 0}.identity-match-pagination>span{color:var(--muted,#65766d);font-size:11px}.identity-match-pagination-actions{display:flex;align-items:center;gap:8px;color:var(--muted,#65766d);font-size:12px}.identity-match-pagination-actions>span{white-space:nowrap}.identity-match-pagination .btn:disabled{opacity:.45;cursor:not-allowed}
 @media(max-width:620px){.identity-match-pagination{align-items:stretch}.identity-match-pagination-actions{width:100%;justify-content:space-between}.identity-match-pagination-actions .btn{min-width:100px}}
 .tenant-brand-lockup{display:flex;align-items:center;gap:10px;min-width:0;max-width:100%}.tenant-brand-tenant-slot{position:relative;display:grid;place-items:center;flex:0 0 44px;width:44px;height:44px;overflow:hidden;border:1px solid var(--line,#dce7e0);border-radius:11px;background:var(--surface-soft,#edf6f0)}.tenant-brand-tenant-logo{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#fff}.tenant-brand-monogram{font-size:14px;font-weight:900;letter-spacing:-.04em;color:var(--primary,#145b43)}.tenant-brand-copy,.topbar-heading{display:grid;gap:3px;min-width:0}.tenant-brand-name{display:block;overflow-wrap:anywhere;font-size:14px;font-weight:850;line-height:1.25;color:var(--text,#1b3328)}.tenant-brand-platform{display:flex;align-items:center;gap:5px;font-size:10px;font-weight:800;line-height:1.2;color:var(--muted,#61736a)}.tenant-brand-platform img{width:17px;height:17px;object-fit:contain}.tenant-brand-profile .tenant-brand-tenant-slot{width:54px;height:54px;flex-basis:54px}.tenant-brand-profile .tenant-brand-name{font-size:17px}.tenant-brand-topbar .tenant-brand-tenant-slot{width:34px;height:34px;flex-basis:34px;border-radius:9px}.tenant-brand-topbar .tenant-brand-name{font-size:12px}.tenant-brand-topbar .tenant-brand-platform{font-size:9px}.tenant-brand-topbar .tenant-brand-platform img{width:14px;height:14px}.tenant-brand-public .tenant-brand-tenant-slot{width:48px;height:48px;flex-basis:48px}.receipt-brand .tenant-brand-name,.tenant-brand-public .tenant-brand-name{font-size:16px}.tenant-brand-card .tenant-brand-tenant-slot{width:56px;height:56px;flex-basis:56px}.tenant-brand-card .tenant-brand-name{font-size:18px}.tenant-brand-banner .tenant-brand-tenant-slot{width:64px;height:64px;flex-basis:64px}.tenant-brand-banner .tenant-brand-name{font-size:23px}.tenant-brand-notification .tenant-brand-tenant-slot{width:30px;height:30px;flex-basis:30px;border-radius:7px}.tenant-brand-notification .tenant-brand-name,.topbar .crumb{font-size:11px}.tenant-brand-notification .tenant-brand-platform{font-size:8px}.tenant-brand-notification .tenant-brand-platform img{width:12px;height:12px}.topbar-tenant-identity{min-width:0}.tenant-profile-brand-preview{padding:12px 0 16px;margin-bottom:12px;border-bottom:1px solid var(--line,#dce7e0)}.tenant-public-profile-heading{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap}.tenant-public-profile-heading .tenant-brand-lockup{flex:1 1 240px}.muzakki-id-card-head .tenant-brand-lockup{flex:1;justify-content:flex-start}.muzakki-id-card-head .tenant-brand-tenant-slot{width:58px;height:58px;flex-basis:58px}.muzakki-id-card-head .tenant-brand-name{font-size:20px}.receipt-brand .tenant-brand-lockup{justify-content:center}.receipt-brand .tenant-brand-tenant-slot{width:42px;height:42px;flex-basis:42px}.thermal-header .tenant-brand-lockup{justify-content:center;gap:5px;margin-bottom:1.2mm}.thermal-header .tenant-brand-tenant-slot{width:11mm;height:11mm;flex-basis:11mm;border-radius:1mm}.thermal-header .tenant-brand-monogram{font-size:9pt}.thermal-header .tenant-brand-name{font-size:9pt;line-height:1.15}.thermal-header .tenant-brand-platform{font-size:6.5pt;gap:.6mm}.thermal-header .tenant-brand-platform img{width:4mm;height:4mm}.public-detail-heading .tenant-brand-lockup,.public-tenant-card-head .tenant-brand-lockup{margin:8px 0}.pi-public-brand .tenant-brand-lockup{justify-content:flex-start}.pi-public-brand .tenant-brand-name{font-size:15px}@media(max-width:700px){.topbar .tenant-brand-topbar .tenant-brand-tenant-slot{width:30px;height:30px;flex-basis:30px}.tenant-brand-topbar .tenant-brand-name{font-size:11px}.tenant-public-profile-heading{align-items:flex-start}}
+
+/* Semantic aliases keep newer components aligned with the central theme tokens. */
+:root {
+  --surface: var(--panel);
+  --surface-2: var(--soft);
+  --surface-soft: var(--soft);
+  --primary: var(--main);
+  --ink: var(--text);
+}
+body.dark {
+  --surface: var(--panel);
+  --surface-2: var(--soft);
+  --surface-soft: var(--soft);
+  --primary: var(--ui-accent-ink);
+  --ink: var(--text);
+}
+
+/* Tenant-scoped administrative territory cards and their compact controls. */
+.rw-header { flex-wrap: wrap; min-width: 0; }
+.territory-rw .card-top .actions { justify-content: flex-end; }
+.territory-rw { color: var(--text); }
+.territory-rt-chip { color: var(--text); }
+.territory-rt-chip button {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  min-height: 22px;
+  border-radius: 6px;
+}
+.territory-rt-chip button:hover {
+  background: var(--panel);
+  color: var(--text);
+}
+.badge-rt {
+  color: var(--muted);
+  background-color: var(--soft);
+  border-color: var(--line);
+}
+
+/* Status pills and tenant identity accents need theme-aware foregrounds. */
+body.dark .status-badge.is-linked {
+  background: var(--ui-tag-ok-bg);
+  color: var(--ui-tag-ok-ink);
+  border-color: var(--ui-success-border);
+}
+body.dark .status-badge.is-unlinked {
+  background: var(--ui-tag-neutral-bg);
+  color: var(--ui-tag-neutral-ink);
+  border-color: var(--line);
+}
+body.dark .tenant-profile-code b { color: var(--ui-accent-ink); }
+
+/* Public intake surfaces share the application theme; document/QR previews remain white. */
+body.dark .pi-public-shell { background: var(--bg); }
+body.dark .pi-step-label { color: var(--ui-accent-ink); }
+body.dark .pi-demo-otp {
+  background: var(--alert-warn-bg);
+  border-color: var(--alert-warn-border);
+  color: var(--alert-warn-text);
+}
+body.dark .pi-verified-banner {
+  background: var(--alert-ok-bg);
+  border-color: var(--alert-ok-border);
+  color: var(--alert-ok-text);
+}
+body.dark .pi-verified-banner>span {
+  background: var(--ui-step-bg);
+  color: var(--ui-step-ink);
+}
+body.dark .pi-verified-banner small { color: var(--alert-ok-text); }
+
+@media (max-width: 620px) {
+  .territory-rw .card-top { align-items: flex-start; }
+  .territory-rw .card-top .actions { justify-content: flex-start; width: 100%; }
+}
