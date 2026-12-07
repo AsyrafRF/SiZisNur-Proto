@@ -34,7 +34,7 @@ Semua data pada prototype adalah data demo lokal. Jangan memakai identitas warga
 
 ## A1. Survei Mustahik, prioritas skor, sinkronisasi wilayah, dan Detail
 
-1. Login sebagai Admin Lembaga, buka **Mustahik & Kelayakan → Tambah survei mustahik**. Pastikan form tidak lagi meminta **Nomor pendaftaran** dan tidak menyediakan input terpisah untuk Status domisili, RW, atau RT.
+1. Login sebagai Admin Lembaga, buka **Mustahik & Kelayakan → Tambah survei mustahik**. Pastikan **ID Pendaftaran** muncul sebagai field read-only, dibuat otomatis ketika survei disimpan, dan tidak dapat diubah manual. Enam digit awal memakai format tanggal lokal **DDMMYY**, diikuti nomor urut empat digit yang bertambah per lembaga dan tanggal (contoh `0712260001`). Form tidak menyediakan input terpisah untuk Status domisili, RW, atau RT.
 2. Pilih wilayah pada **Wilayah penilaian (kolom H)**. Pastikan Status domisili, RW, dan RT langsung mengikuti pilihan H dan tampil sebagai nilai baca-saja. Uji pilihan Non-[Daerah], Daerah/RW/RT, dan Kosong; nilai skornya masing-masing harus 50, 100, dan 0.
 3. Pilih kategori penghasilan **2-3 JUTA**, isi nominal **Rp4.000.000**, lalu simpan. Sistem harus menolak dan menjelaskan rentang yang benar. Ubah nominal menjadi Rp2.500.000 dan pastikan dapat disimpan. Uji juga kategori 4–5 JUTA dengan nominal Rp4.000.000 serta >5 JUTA dengan nominal Rp5.000.001.
 4. Buat kombinasi faktor dengan skor di atas 360 dan pilih salah satu Jalur Asnaf lain (Q). Pastikan Jalur F/M dan Final status tetap **FAKIR**. Ulangi dengan skor 241–360; Final status harus **MISKIN** walaupun Q terisi.
@@ -339,3 +339,16 @@ UAT ini perlu dijalankan bersama perwakilan Admin, Operator, Amil, Bendahara, Re
 15. Jalankan `node tests/identity-validation.test.cjs`, `node tests/authentication.test.cjs`, `node tests/public-intake.test.cjs`, lalu `node --test tests/*.test.cjs`.
 
 **Kriteria penerimaan:** deteksi nama hanya pada tenant aktif; konfirmasi selalu meminta keputusan manusia; nama panggilan unik untuk nama lengkap yang sama saja; akun Muzakki global tidak dicari sebelum join; Formulir Publik memeriksa setelah OTP walaupun kontak/alamat berbeda; perubahan person tidak menggabungkan record berelasi; akun profil/password melewati OTP pada kontak yang telah terdaftar; dan penautan sosial tetap dinyatakan simulasi sampai OAuth/OIDC backend tersedia.
+
+
+## R. ID Pendaftaran dan Kartu Mustahik untuk penerimaan zakat — 7 Desember 2026
+
+1. Login sebagai Admin Lembaga, buat survei Mustahik baru, dan pastikan field **ID Pendaftaran** tampil read-only. Simpan survei; periksa enam digit awal sesuai tanggal lokal input (`DDMMYY`) dan empat digit berikutnya merupakan nomor urut otomatis. Buat record berikutnya pada hari dan lembaga yang sama untuk memastikan nomor urut bertambah; edit record lama dan pastikan ID tidak berubah.
+2. Ubah status survei menjadi **Terverifikasi** melalui alur verifikasi yang ada. Pada direktori/Detail Mustahik, pastikan ID Pendaftaran terlihat dan aksi **Kartu** tersedia hanya setelah verifikasi.
+3. Buka Kartu Mustahik. Periksa nama, ID Pendaftaran, asnaf, lembaga penerbit, dan QR. Unduh PNG serta buka Cetak / Simpan PDF; pastikan isi kartu dan QR merujuk record yang sama. Data kartu yang diterbitkan mencatat waktu dan Admin penerbit pada audit.
+4. Siapkan alokasi yang disetujui dan batch yang memuat Mustahik tersebut, lalu tugaskan batch kepada akun Relawan. Login sebagai Relawan dan pilih batch tugas yang benar.
+5. Scan QR pada Kartu Mustahik (kamera atau unggah gambar) atau masukkan ID Pendaftaran. Pastikan sistem menampilkan penerima, asnaf, dan nilai bantuan dari alokasi untuk konfirmasi. Kartu/ID dari lembaga lain, token dengan ID Pendaftaran yang tidak cocok, atau Mustahik di luar batch harus ditolak.
+6. Konfirmasi penyerahan satu kali. Scan kembali penerima yang sama pada batch tersebut; pastikan sistem menolak pencatatan ganda. Pastikan pemindaian tidak dapat mengonfirmasi penyaluran tanpa aksi **Konfirmasi bantuan diterima**.
+7. Ulangi pada record lama/backup V5. Pastikan ID yang belum ada dimigrasikan otomatis menggunakan tanggal pembuatan bila tersedia, ID yang sudah valid tidak berubah, dan impor database kembali memastikan ID terisi.
+
+**Kriteria penerimaan:** ID dibuat sistem dan read-only, unik pada lembaga untuk tanggal yang sama, stabil saat edit, kartu hanya tersedia untuk Mustahik terverifikasi, serta QR/ID tetap melewati pemeriksaan tenant, batch tugas, dan duplikasi penyaluran Relawan.

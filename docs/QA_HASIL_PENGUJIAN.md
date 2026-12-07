@@ -585,3 +585,15 @@ Batas: tes menggunakan mock browser. Kamera QR, hasil gambar PNG, dialog Save as
 - Cakupan tes diperluas pada `tests/authentication.test.cjs`, `tests/muzakki-registration.test.cjs`, dan `tests/public-intake.test.cjs`; suite penuh dijalankan kembali setelah perubahan.
 
 Catatan: validasi OTP yang berjalan tetap simulasi browser-lokal; kode OTP tidak dikirim ke provider email/WhatsApp/SMS dan bukan bukti keamanan produksi.
+
+
+## ID Pendaftaran dan Kartu Mustahik — 7 Desember 2026
+
+- ID Pendaftaran otomatis mengikuti pola `DDMMYYNNNN`, dengan tanggal input lokal dan nomor urut empat digit per lembaga/per tanggal. Form menampilkan nilai read-only dan jalur penyimpanan membentuk ID di sistem, bukan mengambil nilai dari field form.
+- Database V5 yang sudah ada dimigrasikan agar setiap record Mustahik memiliki ID; ID valid yang sudah ada dipertahankan. Penggantian/import database V5 menjalankan migrasi yang sama.
+- Kartu hanya dapat dibuka untuk Mustahik terverifikasi. Kartu membawa QR tenant-scoped yang memuat ID internal dan ID Pendaftaran; unduhan PNG dan cetak/PDF menggunakan token yang sama.
+- Pemindaian Relawan mendukung token QR lama (kompatibilitas), QR baru, dan ID Pendaftaran manual. Pemeriksaan tenant, batch tugas, kecocokan ID pendaftaran pada token baru, serta duplikasi penerimaan tetap dijalankan sebelum tombol konfirmasi tersedia.
+- `tests/mustahik-registration-card.test.cjs` — menguji format/tanggal/urut, migrasi dan keunikan per tenant, field read-only, prasyarat kartu, isi token, penolakan tenant/ID/batch yang tidak cocok, konfirmasi dan pencegahan duplikasi.
+- `tests/workbook-rules.test.cjs` — regresi formula kelayakan dan struktur form Mustahik; formula skor dan prioritas asnaf tidak diubah.
+
+Batas: PNG/PDF, kamera, unggah gambar QR, dan cetak fisik masih membutuhkan UAT pada browser/perangkat nyata. `localStorage` bukan layanan otorisasi atau penomoran terpusat; penguncian nomor urut, validasi penerimaan, tanda tangan QR, serta audit lintas perangkat harus berada di backend sebelum operasional produksi.

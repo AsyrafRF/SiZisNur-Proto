@@ -164,6 +164,9 @@
       })
     }
     assignSafe(replacement)
+    // Presets and imports replace the database in-place, so run the same additive
+    // Mustahik ID migration used during the normal V5 bootstrap before persisting.
+    window.__SIZISNUR_MUSTAHIK_IDS?.migrate?.()
     try { A.persist() } catch (error) {
       assignSafe(previous)
       throw new Error(`Penyimpanan browser menolak perubahan (kemungkinan kuota penuh). Data sebelumnya dipulihkan. ${error?.message || ''}`.trim())
@@ -317,7 +320,7 @@
       ${renderConfirmPanel()}
       <div class="two-col proto-settings-bottom"><section class="card"><h3>Ringkasan isi database</h3>${A.table(['Koleksi', 'Jumlah'], collections.map(([label, key]) => [esc(label), (db[key] || []).length]))}</section><section class="card"><div class="card-top"><h3>Pemeriksaan integritas sederhana</h3><button type="button" class="btn sm" data-proto-action="integrity">Periksa ulang</button></div><div class="mini-list"><div class="mini-item"><span>Pengguna tanpa Lembaga</span><b>${report.counts.usersWithoutTenant}</b></div><div class="mini-item"><span>Periode tanpa Lembaga</span><b>${report.counts.periodsWithoutTenant}</b></div><div class="mini-item"><span>Transaksi tanpa Muzakki terkait</span><b>${report.counts.transactionsWithoutPerson}</b></div><div class="mini-item"><span>Mustahik tanpa identitas orang</span><b>${report.counts.mustahiksWithoutPerson}</b></div></div><div class="alert ${report.issues ? 'warn' : 'light'}">${report.issues ? `${report.issues} relasi perlu diperiksa.` : 'Tidak ditemukan relasi orphan pada pemeriksaan dasar.'} Pemeriksaan ini bukan validasi akuntansi atau audit keamanan.</div></section></div>
       <section class="card proto-session-card"><div><h3>Preferensi & sesi demo</h3><p>Atur tampilan browser kembali ke tema terang atau akhiri sesi root saat selesai menggunakan konsol.</p></div><div class="actions"><button type="button" class="btn" data-proto-action="reset-theme">Kembalikan tema terang</button><button type="button" class="btn danger" data-proto-action="logout">Keluar dari sesi root</button></div></section>
-      <div class="alert warn"><b>Catatan tentang dataset Mustahik.</b> Reset default memulihkan 129 record Mustahik dari seed bawaan tanpa normalisasi, penggantian nama, penghitungan ulang, atau pengacakan. Dokumentasi project menjelaskan bahwa record individu ini sintetis non-identifying untuk mereproduksi agregat workbook terverifikasi; file workbook Excel sumber tidak disertakan. Sebaliknya, tindakan Hapus Semua dan impor file akan mengosongkan/mengganti data tersebut sesuai pilihan Anda.</div>`
+      <div class="alert warn"><b>Catatan tentang dataset Mustahik.</b> Reset default memulihkan 129 record Mustahik dari seed bawaan tanpa mengubah identitas, penilaian, klasifikasi, atau pengacakan. ID Pendaftaran sistem akan dibentuk/dipulihkan otomatis saat dataset dipasang. Dokumentasi project menjelaskan bahwa record individu ini sintetis non-identifying untuk mereproduksi agregat workbook terverifikasi; file workbook Excel sumber tidak disertakan. Sebaliknya, tindakan Hapus Semua dan impor file akan mengosongkan/mengganti data tersebut sesuai pilihan Anda.</div>`
   }
   // The platform console renders this page as a native root tab. Avoid DOM
   // decoration or subtree observers here: replacing the root DOM from a

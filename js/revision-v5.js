@@ -5,7 +5,12 @@
   const A = window.__SiZisNurBridge
   if (!A) throw new Error('SiZisNur core bridge is missing')
   let db = A.db
-  A.onDatabaseReplace((nextDatabase) => { if (nextDatabase?.version === 5) db = nextDatabase })
+  A.onDatabaseReplace((nextDatabase) => {
+    if (nextDatabase?.version === 5) {
+      db = nextDatabase
+      if (window.__SIZISNUR_MUSTAHIK_IDS?.migrate?.()) A.persist()
+    }
+  })
   const state = A.state
   const nav = typeof navigator !== 'undefined' ? navigator : { onLine: true, userAgent: 'prototype-test' }
   const $ = (id) => document.getElementById(id)
@@ -33,7 +38,7 @@
   const alert = (text, kind = 'light') => `<div class="alert ${kind}">${text}</div>`
   const cardTitle = (title, note = '') => `<div class="card-top"><h3>${title}</h3><span class="caption">${note}</span></div>`
   const transactionToken = (tx) => `SIZISNUR|${tx.tenantId}|${tx.id}|${tx.serial}`
-  const mustahikToken = (m) => `SIZISNUR|MUSTAHIK|${m.tenantId}|${m.id}`
+  const mustahikToken = (m) => `SIZISNUR|MUSTAHIK|${m.tenantId}|${m.id}|${m.registrationId || ''}`
   const TRANSACTION_TTL_MS = 2 * 60 * 60 * 1000
   const LEGACY_TRANSACTION_TTL_MS = 24 * 60 * 60 * 1000
   const statusActive = (s) => !['batal', 'expired', 'kedaluwarsa', 'ditolak'].includes(s)
@@ -1515,7 +1520,7 @@
       </section>
       <div class="thermal-rule">==========================================</div>
       ${qr}
-      <footer class="thermal-footer"><b>${instruction}</b><p>STRUK INI MERUPAKAN DOKUMEN SIMULASI PROTOTYPE. ${paid ? 'Status pembayaran pada aplikasi tetap mengikuti verifikasi.' : 'STRUK RENCANA BERSTATUS PENDING BUKAN BUKTI PEMBAYARAN RESMI.'}</p><span>TERIMA KASIH</span></footer>
+      <footer class="thermal-footer"><b>${instruction}</b><p>STRUK INI MERUPAKAN DOKUMEN SEMENTARA. ${paid ? 'Status pembayaran pada aplikasi tetap mengikuti verifikasi.' : 'STRUK RENCANA BERSTATUS PENDING BUKAN BUKTI PEMBAYARAN RESMI.'}</p><span>TERIMA KASIH</span></footer>
     </main>`
   }
   function receiptThermalStyleV5() {
@@ -1667,7 +1672,7 @@
     }
     y += 52
     ctx.fillStyle = '#59665f'; ctx.font = '16px Arial'; ctx.textAlign = 'center'
-    ctx.fillText('Dokumen simulasi prototype. Struk berstatus Pending bukan bukti pembayaran resmi.', 450, y, 800)
+    ctx.fillText('Dokumen sementara. Struk yang berstatus Pending bukan bukti pembayaran resmi.', 450, y, 800)
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'))
     if (!blob) throw new Error('Browser tidak dapat membuat gambar struk')
     const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = `SiZisNur-${tx.serial}.png`; link.click(); URL.revokeObjectURL(link.href)
@@ -1750,7 +1755,7 @@
   function muzakkiCardMarkup(person, card, compact = false) {
     const tenant = db.tenants.find((item) => item.id === card.tenantId)
     const token = muzakkiCardToken(card)
-    return `<article class="muzakki-id-card sizisnur-watermarked ${compact ? 'compact' : ''}"><div class="muzakki-id-card-head">${tenantBrandMarkup(tenant, 'card')}<span class="eyebrow">KARTU MUZAKKI DIGITAL · ${esc(tenant?.publicCode || tenant?.id || card.tenantId)}</span></div><div class="muzakki-id-card-body"><div class="muzakki-id-card-info"><span>Nama Muzakki</span><b>${esc(A.displayName(person))}</b><span>ID / Kode Muzakki</span><b class="mono">${esc(card.cardCode)}</b><span>Status kartu</span><b>${card.active === false ? 'Tidak aktif' : 'Aktif'}</b></div><div class="muzakki-id-card-qr">${A.qr(token)}<small>PINDAI QR KARTU</small></div></div><div class="muzakki-id-card-foot"><span>Berlaku hanya di ${esc(tenant?.name || card.tenantId)}</span><span>SIMULASI PROTOTYPE</span></div></article>`
+    return `<article class="muzakki-id-card sizisnur-watermarked ${compact ? 'compact' : ''}"><div class="muzakki-id-card-head">${tenantBrandMarkup(tenant, 'card')}<span class="eyebrow">KARTU MUZAKKI DIGITAL · ${esc(tenant?.publicCode || tenant?.id || card.tenantId)}</span></div><div class="muzakki-id-card-body"><div class="muzakki-id-card-info"><span>Nama Muzakki</span><b>${esc(A.displayName(person))}</b><span>ID / Kode Muzakki</span><b class="mono">${esc(card.cardCode)}</b><span>Status kartu</span><b>${card.active === false ? 'Tidak aktif' : 'Aktif'}</b></div><div class="muzakki-id-card-qr">${A.qr(token)}<small>PINDAI QR KARTU</small></div></div><div class="muzakki-id-card-foot"><span>Berlaku hanya di ${esc(tenant?.name || card.tenantId)}</span><span>IDENTITAS MUZAKKI</span></div></article>`
   }
   function cardDeliveryMarkup(person, card, newlyIssued = false) {
     const channels = card.deliverySimulationChannels || []
@@ -1768,7 +1773,7 @@
     A.modal(`Kartu Muzakki · ${A.displayName(person)}`, cardDeliveryMarkup(person, result.card, newlyIssued || result.created), true)
   }
   function cardPrintHtml(person, card) {
-    return `<main class="muzakki-card-print">${muzakkiCardMarkup(person, card)}<p class="muzakki-card-print-note">Kartu identitas Muzakki untuk ${esc(db.tenants.find((item) => item.id === card.tenantId)?.name || card.tenantId)} saja. QR tidak berlaku pada lembaga lain. Dokumen ini merupakan simulasi prototype.</p></main><style>body{font-family:Arial,sans-serif;background:#f5f7f5;margin:0;padding:24px}.muzakki-card-print{max-width:820px;margin:0 auto}.muzakki-id-card{position:relative;isolation:isolate;overflow:hidden;background:#fff;border:2px solid #145b43;border-radius:22px;padding:30px;color:#173b30;box-shadow:0 12px 32px #1232}.muzakki-id-card::before{content:"";position:absolute;z-index:0;inset:0;background:url("assets/sizisnur-logo-mark.png") center 58%/300px 300px no-repeat;opacity:.045;pointer-events:none}.muzakki-id-card>*{position:relative;z-index:1}.muzakki-id-card-head{display:flex;justify-content:space-between;align-items:center;gap:18px;border-bottom:1px solid #d5e2db;padding-bottom:18px}.muzakki-id-card-head .tenant-brand-lockup{justify-content:flex-start;flex:1}.muzakki-id-card-head .tenant-brand-tenant-slot{width:58px;height:58px;flex-basis:58px}.muzakki-id-card-head .tenant-brand-name{font-size:22px}.muzakki-id-card-head>.eyebrow{flex:0 0 auto}.tenant-brand-lockup{display:flex;align-items:center;gap:10px;min-width:0}.tenant-brand-tenant-slot{position:relative;display:grid;place-items:center;flex:0 0 48px;width:48px;height:48px;overflow:hidden;border-radius:10px;background:#e8f3ec}.tenant-brand-tenant-logo{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#fff}.tenant-brand-monogram{font-weight:900;color:#145b43}.tenant-brand-copy{display:grid;gap:4px;min-width:0}.tenant-brand-name{font-size:18px;overflow-wrap:anywhere}.muzakki-id-card-body{display:flex;justify-content:space-between;align-items:center;gap:24px;padding:24px 0}.muzakki-id-card-info{display:grid;gap:6px}.muzakki-id-card-info span,.muzakki-id-card-qr small{font-size:11px;color:#557}.muzakki-id-card-info b{font-size:19px;margin-bottom:10px}.muzakki-id-card-qr{width:230px;text-align:center}.muzakki-id-card-qr svg{width:210px;height:210px;display:block;margin:auto}.muzakki-id-card-foot{display:flex;justify-content:space-between;gap:12px;border-top:1px solid #d5e2db;padding-top:14px;font-size:11px;font-weight:bold}.muzakki-card-print-note{text-align:center;color:#667;font-size:12px}@media print{body{background:#fff;padding:0}.muzakki-id-card{box-shadow:none;break-inside:avoid}}</style>`
+    return `<main class="muzakki-card-print">${muzakkiCardMarkup(person, card)}<p class="muzakki-card-print-note">Kartu identitas Muzakki untuk ${esc(db.tenants.find((item) => item.id === card.tenantId)?.name || card.tenantId)} saja. QR tidak berlaku pada lembaga lain. Dokumen ini merupakan versi sementara.</p></main><style>body{font-family:Arial,sans-serif;background:#f5f7f5;margin:0;padding:24px}.muzakki-card-print{max-width:820px;margin:0 auto}.muzakki-id-card{position:relative;isolation:isolate;overflow:hidden;background:#fff;border:2px solid #145b43;border-radius:22px;padding:30px;color:#173b30;box-shadow:0 12px 32px #1232}.muzakki-id-card::before{content:"";position:absolute;z-index:0;inset:0;background:url("assets/sizisnur-logo-mark.png") center 58%/300px 300px no-repeat;opacity:.045;pointer-events:none}.muzakki-id-card>*{position:relative;z-index:1}.muzakki-id-card-head{display:flex;justify-content:space-between;align-items:center;gap:18px;border-bottom:1px solid #d5e2db;padding-bottom:18px}.muzakki-id-card-head .tenant-brand-lockup{justify-content:flex-start;flex:1}.muzakki-id-card-head .tenant-brand-tenant-slot{width:58px;height:58px;flex-basis:58px}.muzakki-id-card-head .tenant-brand-name{font-size:22px}.muzakki-id-card-head>.eyebrow{flex:0 0 auto}.tenant-brand-lockup{display:flex;align-items:center;gap:10px;min-width:0}.tenant-brand-tenant-slot{position:relative;display:grid;place-items:center;flex:0 0 48px;width:48px;height:48px;overflow:hidden;border-radius:10px;background:#e8f3ec}.tenant-brand-tenant-logo{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#fff}.tenant-brand-monogram{font-weight:900;color:#145b43}.tenant-brand-copy{display:grid;gap:4px;min-width:0}.tenant-brand-name{font-size:18px;overflow-wrap:anywhere}.muzakki-id-card-body{display:flex;justify-content:space-between;align-items:center;gap:24px;padding:24px 0}.muzakki-id-card-info{display:grid;gap:6px}.muzakki-id-card-info span,.muzakki-id-card-qr small{font-size:11px;color:#557}.muzakki-id-card-info b{font-size:19px;margin-bottom:10px}.muzakki-id-card-qr{width:230px;text-align:center}.muzakki-id-card-qr svg{width:210px;height:210px;display:block;margin:auto}.muzakki-id-card-foot{display:flex;justify-content:space-between;gap:12px;border-top:1px solid #d5e2db;padding-top:14px;font-size:11px;font-weight:bold}.muzakki-card-print-note{text-align:center;color:#667;font-size:12px}@media print{body{background:#fff;padding:0}.muzakki-id-card{box-shadow:none;break-inside:avoid}}</style>`
   }
   async function downloadMuzakkiCardPng(personId, tenantId = currentTenantId()) {
     const person = db.persons.find((item) => item.id === personId && item.tenantId === tenantId)
@@ -1784,12 +1789,12 @@
     await drawPlatformWatermarkCanvas(ctx, { x: 410, y: 220, size: 380, opacity: 0.045 })
     await drawTenantBrandCanvas(ctx, tenant, { x: 70, y: 32, logoSize: 68, titleSize: 42, canvasWidth: canvas.width, rightPadding: 70 })
     ctx.fillStyle = '#61736b'; ctx.font = '22px Arial'; ctx.textAlign = 'left'; ctx.fillText('KARTU MUZAKKI DIGITAL · IDENTITAS LEMBAGA', 70, 145)
-    ctx.fillStyle = '#233'; ctx.font = 'bold 32px Arial'; ctx.fillText('Nama Muzakki', 70, 245)
-    ctx.font = 'bold 40px Arial'; ctx.fillText(String(A.displayName(person) || '').slice(0, 35), 70, 300)
+    ctx.fillStyle = '#61736b'; ctx.font = '32px Arial'; ctx.fillText('Nama Muzakki', 70, 245)
+    ctx.fillStyle = '#233'; ctx.font = 'bold 40px Arial'; ctx.fillText(String(A.displayName(person) || '').slice(0, 35), 70, 300)
     ctx.fillStyle = '#61736b'; ctx.font = '23px Arial'; ctx.fillText('Kode Muzakki', 70, 390)
     ctx.fillStyle = '#233'; ctx.font = 'bold 32px Arial'; ctx.fillText(card.cardCode, 70, 435)
     ctx.fillStyle = '#61736b'; ctx.font = '20px Arial'; ctx.fillText(`Berlaku hanya di ${tenant?.name || card.tenantId}`, 70, 525)
-    ctx.fillText('SIMULASI PROTOTYPE · QR KARTU', 70, 650)
+    ctx.fillText('ID CARD MUZAKKI · QR KARTU', 70, 650)
     const svg = A.qr(muzakkiCardToken(card)).match(/<svg[\s\S]*?<\/svg>/i)?.[0]
     if (!svg) throw new Error('QR kartu tidak dapat dibuat')
     ctx.fillStyle = '#ffffff'; ctx.fillRect(790, 190, 340, 340)
@@ -1808,6 +1813,69 @@
     if (card.active === false) throw new Error('Kartu tidak aktif dan tidak dapat diterbitkan ulang')
     A.printWindow(`Kartu Muzakki ${card.cardCode}`, cardPrintHtml(person, card), false)
   }
+  function mustahikCardMarkup(mustahik, person, compact = false) {
+    const tenant = db.tenants.find((item) => item.id === mustahik.tenantId)
+    return `<article class="muzakki-id-card sizisnur-watermarked mustahik-id-card ${compact ? 'compact' : ''}"><div class="muzakki-id-card-head">${tenantBrandMarkup(tenant, 'card')}<span class="eyebrow">KARTU MUSTAHIK DIGITAL · ${esc(tenant?.publicCode || tenant?.id || mustahik.tenantId)}</span></div><div class="muzakki-id-card-body"><div class="muzakki-id-card-info"><span>Nama Mustahik</span><b>${esc(A.displayName(person))}</b><span>ID Pendaftaran</span><b class="mono">${esc(mustahik.registrationId || '—')}</b><span>Asnaf</span><b>${esc(mustahik.finalStatus || mustahik.asnaf || 'Belum diklasifikasi')}</b><span>Status</span><b>${mustahik.status === 'terverifikasi' ? 'Terverifikasi' : 'Belum terverifikasi'}</b></div><div class="muzakki-id-card-qr">${A.qr(mustahikToken(mustahik))}<small>PINDAI SAAT PENERIMAAN</small></div></div><div class="muzakki-id-card-foot"><span>Berlaku hanya di ${esc(tenant?.name || mustahik.tenantId)}</span><span>KUPON PENERIMAAN ZAKAT</span></div></article>`
+  }
+  function mustahikCardPrintHtml(mustahik, person) {
+    const tenant = db.tenants.find((item) => item.id === mustahik.tenantId)
+    return `<main class="muzakki-card-print">${mustahikCardMarkup(mustahik, person)}<p class="muzakki-card-print-note">Kartu Mustahik untuk ${esc(tenant?.name || mustahik.tenantId)}. QR digunakan Relawan untuk mencocokkan penerima dengan batch penyaluran; kartu saja tidak mengesahkan penyaluran.</p></main><style>body{font-family:Arial,sans-serif;background:#f5f7f5;margin:0;padding:24px}.muzakki-card-print{max-width:820px;margin:0 auto}.muzakki-id-card{position:relative;isolation:isolate;overflow:hidden;background:#fff;border:2px solid #145b43;border-radius:22px;padding:30px;color:#173b30;box-shadow:0 12px 32px #1232}.muzakki-id-card::before{content:"";position:absolute;z-index:0;inset:0;background:url("assets/sizisnur-logo-mark.png") center 58%/300px 300px no-repeat;opacity:.045;pointer-events:none}.muzakki-id-card>*{position:relative;z-index:1}.muzakki-id-card-head{display:flex;justify-content:space-between;align-items:center;gap:18px;border-bottom:1px solid #d5e2db;padding-bottom:18px}.muzakki-id-card-head .tenant-brand-lockup{justify-content:flex-start;flex:1}.muzakki-id-card-head .tenant-brand-tenant-slot{width:58px;height:58px;flex-basis:58px}.muzakki-id-card-head .tenant-brand-name{font-size:22px}.muzakki-id-card-head>.eyebrow{flex:0 0 auto}.tenant-brand-lockup{display:flex;align-items:center;gap:10px;min-width:0}.tenant-brand-tenant-slot{position:relative;display:grid;place-items:center;flex:0 0 48px;width:48px;height:48px;overflow:hidden;border-radius:10px;background:#e8f3ec}.tenant-brand-tenant-logo{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#fff}.tenant-brand-monogram{font-weight:900;color:#145b43}.tenant-brand-copy{display:grid;gap:4px;min-width:0}.tenant-brand-name{font-size:18px;overflow-wrap:anywhere}.muzakki-id-card-body{display:flex;justify-content:space-between;align-items:center;gap:24px;padding:24px 0}.muzakki-id-card-info{display:grid;gap:6px}.muzakki-id-card-info span,.muzakki-id-card-qr small{font-size:11px;color:#557}.muzakki-id-card-info b{font-size:19px;margin-bottom:10px}.muzakki-id-card-qr{width:230px;text-align:center}.muzakki-id-card-qr svg{width:210px;height:210px;display:block;margin:auto}.muzakki-id-card-foot{display:flex;justify-content:space-between;gap:12px;border-top:1px solid #d5e2db;padding-top:14px;font-size:11px;font-weight:bold}@media print{body{background:#fff;padding:0}.muzakki-id-card{box-shadow:none;break-inside:avoid}}</style>`
+  }
+  function getMustahikCardData(mustahikId, tenantId = currentTenantId()) {
+    const mustahik = db.mustahiks.find((item) => item.id === mustahikId && item.tenantId === tenantId)
+    const person = mustahik && db.persons.find((item) => item.id === mustahik.personId && item.tenantId === tenantId)
+    if (!mustahik || !person) throw new Error('Data Mustahik tidak ditemukan pada lembaga aktif')
+    if (mustahik.status !== 'terverifikasi') throw new Error('Kartu Mustahik hanya dapat diterbitkan setelah survei terverifikasi')
+    window.__SIZISNUR_MUSTAHIK_IDS?.ensure?.(mustahik)
+    return { mustahik, person }
+  }
+  function mustahikCardModalMarkup(mustahik, person) {
+    return `${alert('Tunjukkan kartu ini kepada Relawan saat menerima zakat. QR hanya cocok untuk Mustahik yang tercantum pada batch tugas Relawan; kartu tidak menggantikan pemeriksaan kehadiran dan konfirmasi penyerahan.', 'light')}${mustahikCardMarkup(mustahik, person)}<div class="form-actions"><button type="button" class="btn primary" data-v5-action="mustahik-card-png-v5" data-id="${esc(mustahik.id)}">Unduh kartu PNG</button><button type="button" class="btn" data-v5-action="mustahik-card-pdf-v5" data-id="${esc(mustahik.id)}">Cetak / Simpan PDF</button></div>`
+  }
+  function showMustahikCardModal(mustahikId) {
+    if (activeUser()?.role !== 'Admin') throw new Error('Hanya Admin lembaga yang dapat menerbitkan Kartu Mustahik')
+    const { mustahik, person } = getMustahikCardData(mustahikId)
+    if (!mustahik.cardIssuedAt) {
+      mustahik.cardIssuedAt = timestamp()
+      mustahik.cardIssuedBy = activeUser().id
+      A.aud('MUSTAHIK_KARTU', `Kartu Mustahik ${mustahik.registrationId} diterbitkan untuk ${A.displayName(person)}`)
+    } else A.persist()
+    A.modal(`Kartu Mustahik · ${A.displayName(person)}`, mustahikCardModalMarkup(mustahik, person), true)
+  }
+  async function downloadMustahikCardPng(mustahikId, tenantId = currentTenantId()) {
+    const { mustahik, person } = getMustahikCardData(mustahikId, tenantId)
+    const canvas = document.createElement('canvas'); canvas.width = 1200; canvas.height = 760
+    const ctx = canvas.getContext('2d')
+    if (!ctx) throw new Error('Browser tidak menyediakan Canvas untuk membuat Kartu Mustahik PNG')
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, canvas.width, canvas.height)
+    ctx.fillStyle = '#145b43'; ctx.fillRect(0, 0, canvas.width, 18)
+    const tenant = db.tenants.find((item) => item.id === mustahik.tenantId)
+    await drawPlatformWatermarkCanvas(ctx, { x: 410, y: 220, size: 380, opacity: 0.045 })
+    await drawTenantBrandCanvas(ctx, tenant, { x: 70, y: 32, logoSize: 68, titleSize: 42, canvasWidth: canvas.width, rightPadding: 70 })
+    ctx.fillStyle = '#61736b'; ctx.font = '22px Arial'; ctx.textAlign = 'left'; ctx.fillText('KARTU MUSTAHIK DIGITAL · KUPON PENERIMAAN', 70, 145)
+    ctx.fillStyle = '#61736b'; ctx.font = '32px Arial'; ctx.fillText('Nama Mustahik', 70, 245)
+    ctx.fillStyle = '#233'; ctx.font = 'bold 40px Arial'; ctx.fillText(String(A.displayName(person) || '').slice(0, 35), 70, 300)
+    ctx.fillStyle = '#61736b'; ctx.font = '23px Arial'; ctx.fillText('ID Pendaftaran', 70, 390)
+    ctx.fillStyle = '#233'; ctx.font = 'bold 34px Arial'; ctx.fillText(String(mustahik.registrationId || '').slice(0, 24), 70, 435)
+    ctx.fillStyle = '#61736b'; ctx.font = '22px Arial'; ctx.fillText(`Asnaf: ${mustahik.finalStatus || mustahik.asnaf || '—'}`, 70, 510)
+    ctx.fillText(`Berlaku hanya di ${tenant?.name || mustahik.tenantId}`, 70, 560)
+    ctx.fillText('Tunjukkan kepada Relawan saat menerima bantuan', 70, 650)
+    const svg = A.qr(mustahikToken(mustahik)).match(/<svg[\s\S]*?<\/svg>/i)?.[0]
+    if (!svg) throw new Error('QR Kartu Mustahik tidak dapat dibuat')
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(790, 190, 340, 340)
+    await drawQrCanvas(ctx, svg, 810, 210, 300)
+    ctx.strokeStyle = '#d5e2db'; ctx.lineWidth = 3; ctx.strokeRect(790, 190, 340, 340)
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'))
+    if (!blob) throw new Error('Browser tidak dapat membuat gambar Kartu Mustahik')
+    const url = URL.createObjectURL(blob); const anchor = document.createElement('a')
+    anchor.href = url; anchor.download = `Kartu-Mustahik-${mustahik.registrationId}.png`; document.body.appendChild(anchor); anchor.click(); anchor.remove()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+  function printMustahikCardPdf(mustahikId, tenantId = currentTenantId()) {
+    const { mustahik, person } = getMustahikCardData(mustahikId, tenantId)
+    A.printWindow(`Kartu Mustahik ${mustahik.registrationId}`, mustahikCardPrintHtml(mustahik, person), false)
+  }
+  window.__SIZISNUR_MUSTAHIK_CARDS = { token: mustahikToken, markup: mustahikCardMarkup, lookup: getMustahikCardData, show: showMustahikCardModal, download: downloadMustahikCardPng, print: printMustahikCardPdf }
   window.__SIZISNUR_MUZAKKI_CARDS = {
     ensure: ensureMuzakkiCard, token: muzakkiCardToken, lookup: lookupMuzakkiCard,
     validateContacts: validateTenantMuzakkiContacts, delivery: simulateMuzakkiCardDelivery,
@@ -3149,7 +3217,7 @@
   function volunteerPage() {
     const batches = A.scoped('batches').filter((x) => x.volunteerId === activeUser()?.id && x.status !== 'selesai')
     const allBatches = A.scoped('batches').filter((x) => x.volunteerId === activeUser()?.id)
-    return `<main class="volunteer-screen"><header class="volunteer-head"><div><span class="eyebrow">SiZisNur · Relawan lapangan</span><h2>Penyaluran bantuan</h2><p>Scan QR penerima atau cari nama untuk mempercepat serah terima.</p></div><span class="tag ok">${batches.length} batch aktif</span></header><section class="card volunteer-scan"><label for="volunteer-batch">Batch tugas</label><select id="volunteer-batch">${allBatches.map((x) => `<option value="${x.id}">${esc(x.name)} · ${x.completed || 0}/${x.itemIds.length}</option>`).join('')}</select><label for="volunteer-scan-token">QR Mustahik atau kode penerima</label><div class="scan-inline"><input id="volunteer-scan-token" type="text" placeholder="Scan atau masukkan kode penerima"><button class="btn primary" data-v5-action="volunteer-lookup">Cari</button><button class="btn" data-v5-action="camera-start" data-camera="volunteer">Kamera</button><button class="btn" type="button" data-qr-image-trigger="volunteer-qr-image">Unggah gambar QR</button><input id="volunteer-qr-image" class="qr-image-input" type="file" accept="image/png,image/jpeg,image/webp,image/avif" data-qr-image-scan="volunteer" hidden></div><video id="volunteer-camera" class="camera-preview" playsinline muted hidden></video><div id="volunteer-result" class="section-gap"></div><p class="caption">Tampilan mobile-first. Jika kamera tidak tersedia, unggah gambar QR atau gunakan input kode secara manual.</p></section><section class="card"><h3>Daftar tugas saya</h3>${allBatches.map((batch) => `<article class="batch-card"><div class="card-top"><b>${esc(batch.name)}</b>${statusPill(batch.status)}</div><p class="caption">${esc(batch.allocationName)} · ${batch.completed || 0} dari ${batch.itemIds.length} penerima</p>${batch.itemIds.map((mid) => { const m = db.mustahiks.find((x) => x.id === mid && x.tenantId === currentTenantId()); const p = m && db.persons.find((x) => x.id === m.personId && x.tenantId === currentTenantId()); const done = A.scoped('distributions').some((x) => x.batchId === batch.id && x.mustahikId === mid); return `<div class="volunteer-recipient"><div><b>${esc(A.displayName(p, mid))}</b><small>${esc(m?.region || m?.rt || '')} · ${esc(m?.finalStatus || m?.asnaf || '')}</small></div>${done ? '<span class="tag ok">Sudah diterima</span>' : actionFor('Pilih', 'volunteer-select', `${batch.id}|${mid}`, 'sm primary')}</div>` }).join('')}</article>`).join('') || alert('Belum ada batch yang ditugaskan kepada akun Relawan ini.', 'warn')}</section><div class="volunteer-footer">SiZisNur · Penerima dan jumlah bantuan ditampilkan sesuai batch yang ditugaskan</div></main>`
+    return `<main class="volunteer-screen"><header class="volunteer-head"><div><span class="eyebrow">SiZisNur · Relawan lapangan</span><h2>Penyaluran bantuan</h2><p>Scan Kartu Mustahik sebagai kupon penerimaan atau cari nama untuk mempercepat serah terima.</p></div><span class="tag ok">${batches.length} batch aktif</span></header><section class="card volunteer-scan"><label for="volunteer-batch">Batch tugas</label><select id="volunteer-batch">${allBatches.map((x) => `<option value="${x.id}">${esc(x.name)} · ${x.completed || 0}/${x.itemIds.length}</option>`).join('')}</select><label for="volunteer-scan-token">Scan Kartu Mustahik / ID Pendaftaran</label><div class="scan-inline"><input id="volunteer-scan-token" type="text" placeholder="Pindai QR kartu atau masukkan ID Pendaftaran"><button class="btn primary" data-v5-action="volunteer-lookup">Cari</button><button class="btn" data-v5-action="camera-start" data-camera="volunteer">Kamera</button><button class="btn" type="button" data-qr-image-trigger="volunteer-qr-image">Unggah gambar QR</button><input id="volunteer-qr-image" class="qr-image-input" type="file" accept="image/png,image/jpeg,image/webp,image/avif" data-qr-image-scan="volunteer" hidden></div><video id="volunteer-camera" class="camera-preview" playsinline muted hidden></video><div id="volunteer-result" class="section-gap"></div><p class="caption">Tampilan mobile-first. Jika kamera tidak tersedia, unggah gambar QR atau gunakan input kode secara manual.</p></section><section class="card"><h3>Daftar tugas saya</h3>${allBatches.map((batch) => `<article class="batch-card"><div class="card-top"><b>${esc(batch.name)}</b>${statusPill(batch.status)}</div><p class="caption">${esc(batch.allocationName)} · ${batch.completed || 0} dari ${batch.itemIds.length} penerima</p>${batch.itemIds.map((mid) => { const m = db.mustahiks.find((x) => x.id === mid && x.tenantId === currentTenantId()); const p = m && db.persons.find((x) => x.id === m.personId && x.tenantId === currentTenantId()); const done = A.scoped('distributions').some((x) => x.batchId === batch.id && x.mustahikId === mid); return `<div class="volunteer-recipient"><div><b>${esc(A.displayName(p, mid))}</b><small>${esc(m?.region || m?.rt || '')} · ${esc(m?.finalStatus || m?.asnaf || '')}</small></div>${done ? '<span class="tag ok">Sudah diterima</span>' : actionFor('Pilih', 'volunteer-select', `${batch.id}|${mid}`, 'sm primary')}</div>` }).join('')}</article>`).join('') || alert('Belum ada batch yang ditugaskan kepada akun Relawan ini.', 'warn')}</section><div class="volunteer-footer">SiZisNur · Penerima dan jumlah bantuan ditampilkan sesuai batch yang ditugaskan</div></main>`
   }
 
   function ledgerRecordForDeposit(deposit) {
@@ -3570,7 +3638,7 @@
       if (!term) return true
       const haystack = [
         p?.name, p?.address, p?.phone, p?.email, p?.id,
-        m.id, m.finalStatus, m.asnaf, m.asnafRoute,
+        m.id, m.registrationId, m.finalStatus, m.asnaf, m.asnafRoute,
         m.region, m.rt, m.status,
       ].filter(Boolean).join(' ').toLowerCase()
       return haystack.includes(term)
@@ -3585,6 +3653,7 @@
     const domicile = mustahikDomicileParts(m, p, currentTenantId())
     const route = m.asnafRoute || (m.mualafRoute ? 'MUALAF' : '')
     const fields = [
+      mustahikDetailField('ID Pendaftaran', m.registrationId),
       mustahikDetailField('Nama lengkap', A.displayName(p)),
       mustahikDetailField('Nomor HP', p.phone),
       mustahikDetailField('NIK', p.nik),
@@ -3612,7 +3681,8 @@
     const reviewWarning = domicile.status === 'perlu_dipetakan'
       ? alert('Data wilayah lama perlu dipetakan ulang sebelum perubahan survei disimpan.', 'warn')
       : ''
-    A.modal('Detail survei calon mustahik', `<div class="grid-form cols3">${fields}</div>${reviewWarning}<div class="form-actions">${actionFor('Edit survei', 'mustahik-edit-confirm-v5', m.id, 'primary')}<button type="button" class="btn" data-modal-close>Tutup</button></div>`, true)
+    const cardAction = m.status === 'terverifikasi' ? actionFor('Kartu Mustahik', 'mustahik-card-view-v5', m.id, 'primary') : '<span class="caption">Kartu tersedia setelah status terverifikasi.</span>'
+    A.modal('Detail survei calon mustahik', `<div class="grid-form cols3">${fields}</div>${reviewWarning}<div class="form-actions">${cardAction}${actionFor('Edit survei', 'mustahik-edit-confirm-v5', m.id)}<button type="button" class="btn" data-modal-close>Tutup</button></div>`, true)
   }
   function mustahikDirectoryTableMarkup(tenantId = currentTenantId()) {
     const items = filteredMustahikDirectoryItems(tenantId)
@@ -3621,16 +3691,17 @@
       const domicile = mustahikDomicileParts(m, p, tenantId)
       return [
         `<b>${esc(A.displayName(p))}</b><div class="tiny">${esc(p?.address || '')}</div>`,
+        `<span class="mono">${esc(m.registrationId || 'Belum diterbitkan')}</span>`,
         `${esc(domicile.statusLabel || 'Belum ditentukan')}<div class="tiny">${esc([domicile.rw?.name, domicile.rt?.name].filter(Boolean).join(' · ') || '—')}</div>`,
         esc(mustahikRegionLabel(m.region, tenantId)),
         `<span class="tiny">${esc(m.incomeBand || 'Belum diisi')} · ${esc(m.housing || '—')} · ${esc(m.marital || '—')}</span><div class="tiny">${esc(m.dependents || 'Belum diisi')} tanggungan</div>`,
         `<b>${Number(m.score || 0)}</b> / 500<div class="tiny">R: ${esc(m.finalStatus || m.asnaf || 'Belum diklasifikasi')} · Q: ${esc(m.asnafRoute || (m.mualafRoute ? 'MUALAF' : '—'))}</div>`,
         statusPill(m.status),
-        `${actionFor('Detail', 'mustahik-detail-v5', m.id, 'sm')}${m.status !== 'terverifikasi' ? actionFor('Verifikasi', 'mustahik-verify-v5', m.id, 'sm primary') : ''}`,
+        `${actionFor('Detail', 'mustahik-detail-v5', m.id, 'sm')}${m.status === 'terverifikasi' ? actionFor('Kartu', 'mustahik-card-view-v5', m.id, 'sm primary') : actionFor('Verifikasi', 'mustahik-verify-v5', m.id, 'sm primary')}`,
       ]
     })
     return `<p class="caption">Menampilkan ${items.length.toLocaleString('id-ID')} dari ${total.toLocaleString('id-ID')} data pada Lembaga aktif.</p>${A.table(
-      ['Nama', 'Domisili administratif', 'Wilayah penilaian (kolom H)', 'Input penilaian', 'Skor / asnaf · Q', 'Status verifikasi', 'Aksi'],
+      ['Nama', 'ID Pendaftaran', 'Domisili administratif', 'Wilayah penilaian (kolom H)', 'Input penilaian', 'Skor / asnaf · Q', 'Status verifikasi', 'Aksi'],
       rows,
       'Tidak ada calon / penerima Mustahik yang sesuai dengan filter.',
     )}`
@@ -4421,11 +4492,19 @@
     const result = $('volunteer-result')
     try {
       const raw = String($('volunteer-scan-token')?.value || '').trim()
+      if (!raw) throw new Error('Scan Kartu Mustahik atau masukkan ID Pendaftaran terlebih dahulu')
       const parts = raw.split('|')
-      if (parts[0] === 'SIZISNUR' && parts[1] === 'MUSTAHIK') {
-        if (parts[2] !== currentTenantId()) throw new Error('QR Mustahik bukan dari lembaga yang sedang aktif')
+      let mustahikId = raw
+      let scannedRegistrationId = ''
+      if (parts[0] === 'SIZISNUR') {
+        if (parts[1] !== 'MUSTAHIK' || ![4, 5].includes(parts.length)) throw new Error('QR bukan Kartu Mustahik SiZisNur yang valid')
+        if (parts[2] !== currentTenantId()) throw new Error('Kartu Mustahik bukan dari lembaga yang sedang aktif')
+        mustahikId = parts[3]
+        scannedRegistrationId = parts[4] || ''
+      } else {
+        const byRegistrationId = db.mustahiks.find((item) => item.tenantId === currentTenantId() && item.registrationId === raw)
+        if (byRegistrationId) mustahikId = byRegistrationId.id
       }
-      const mustahikId = parts[0] === 'SIZISNUR' ? parts[3] : raw
       const batchId = $('volunteer-batch')?.value
       const batch = A.scoped('batches').find((x) => x.id === batchId && x.volunteerId === activeUser()?.id)
       if (!batch) throw new Error('Pilih batch tugas yang diberikan kepada akun ini')
@@ -4433,10 +4512,11 @@
       const mustahik = db.mustahiks.find((x) => x.id === mustahikId && x.tenantId === currentTenantId())
       const person = mustahik && db.persons.find((x) => x.id === mustahik.personId && x.tenantId === currentTenantId())
       if (!mustahik || !person) throw new Error('Data penerima tidak ditemukan')
+      if (scannedRegistrationId && scannedRegistrationId !== mustahik.registrationId) throw new Error('ID Pendaftaran pada QR tidak cocok dengan kartu yang diterbitkan sistem')
       if (db.distributions.some((x) => x.tenantId === currentTenantId() && x.batchId === batch.id && x.mustahikId === mustahikId)) throw new Error('Bantuan untuk penerima ini sudah tercatat')
       const alloc = db.allocations.find((x) => x.id === batch.allocationId)
       const item = alloc.items.find((x) => x.mustahikId === mustahikId)
-      result.innerHTML = `<div class="alert ok">Penerima cocok dengan batch.</div><div class="card scan-result-card"><b>${esc(A.displayName(person))}</b><p>${esc(mustahik.finalStatus || mustahik.asnaf)} · ${money(item.money)} · ${kilos(item.rice)}</p>${actionFor('Konfirmasi bantuan diterima', 'volunteer-confirm', `${batch.id}|${mustahikId}`, 'primary')}</div>`
+      result.innerHTML = `<div class="alert ok">Kartu Mustahik cocok dengan penerima pada batch tugas.</div><div class="card scan-result-card"><b>${esc(A.displayName(person))}</b><p>ID ${esc(mustahik.registrationId || '—')} · ${esc(mustahik.finalStatus || mustahik.asnaf)} · ${money(item.money)} · ${kilos(item.rice)}</p>${actionFor('Konfirmasi bantuan diterima', 'volunteer-confirm', `${batch.id}|${mustahikId}`, 'primary')}</div>`
     } catch (error) { if (result) result.innerHTML = `<div class="alert danger">${esc(error.message)}</div>` }
   }
 
@@ -4534,6 +4614,9 @@
         case 'mustahik-edit-confirm-v5': { if (activeUser()?.role !== 'Admin') throw new Error('Hanya Admin yang dapat mengubah survei Mustahik'); const m = A.scoped('mustahiks').find((x) => x.id === id); if (!m) throw new Error('Mustahik tidak ditemukan'); const p = A.person(m.personId); A.modal('Konfirmasi edit survei', `${alert(`Anda akan membuka mode edit untuk survei ${esc(A.displayName(p, m.id))}. Data belum berubah. Perubahan hanya diterapkan setelah Anda meninjau lalu mengonfirmasi penyimpanan.`, 'warn')}<div class="form-actions">${actionFor('Kembali ke detail', 'mustahik-detail-v5', m.id)}${actionFor('Lanjut edit survei', 'mustahik-edit-v5', m.id, 'primary')}</div>`); break }
         case 'mustahik-edit-v5': { if (activeUser()?.role !== 'Admin') throw new Error('Hanya Admin yang dapat mengubah survei Mustahik'); const m = A.scoped('mustahiks').find((x) => x.id === id); if (!m) throw new Error('Mustahik tidak ditemukan'); A.mustahikModal?.(m); break }
         case 'mustahik-verify-v5': { if (activeUser()?.role !== 'Admin') throw new Error('Hanya Admin yang dapat memverifikasi Mustahik'); const m = A.scoped('mustahiks').find((x) => x.id === id); if (!m) throw new Error('Mustahik tidak ditemukan'); m.status = 'terverifikasi'; m.verifiedBy = activeUser().id; m.verifiedAt = timestamp(); A.aud('MUSTAHIK_VERIFIKASI', `Verifikasi ${m.id}`); A.persist(); A.render(); break }
+        case 'mustahik-card-view-v5': showMustahikCardModal(id); break
+        case 'mustahik-card-png-v5': if (activeUser()?.role !== 'Admin') throw new Error('Akses kartu Mustahik ditolak'); downloadMustahikCardPng(id).catch((error) => A.toast(error.message || String(error), 'error')); break
+        case 'mustahik-card-pdf-v5': if (activeUser()?.role !== 'Admin') throw new Error('Akses kartu Mustahik ditolak'); printMustahikCardPdf(id); break
         case 'muzakki-list-filter-reset':
           resetDirectoryFilterState('muzakkiList'); A.render(); break
         case 'mustahik-list-filter-reset':

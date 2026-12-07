@@ -42,7 +42,7 @@ test('Landing page has AOS reveals, floating hero preview, and an interactive lo
 })
 
 test('New UI assets are included in the versioned offline application shell', () => {
-  assert.match(serviceWorker, /sizisnur-shell-v20-20261207-tenant-qr-branding/)
+  assert.match(serviceWorker, /sizisnur-shell-v21-20261207-mustahik-registration-card/)
   assert.match(serviceWorker, /\.\/css\/ui-enhancements\.css/)
   assert.match(serviceWorker, /\.\/js\/ui-enhancements\.js/)
 })

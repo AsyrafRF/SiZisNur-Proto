@@ -20,12 +20,12 @@ Contoh tampilan pada panduan merupakan ilustrasi pengenal elemen menu, bukan tan
 
 ## Cakupan role
 
-- **Admin** — ringkasan, profil lembaga, akun dan peran, periode zakat, tarif dan rumus, Mustahik dan kelayakan, notifikasi, audit dan arsip, serta acuan workbook.
+- **Admin** — ringkasan, profil lembaga, akun dan peran, periode zakat, tarif dan rumus, Mustahik dan kelayakan, penerbitan Kartu Mustahik, notifikasi, audit dan arsip, serta acuan workbook.
 - **Muzakki** — tiga halaman terpisah: Dashboard Zakat Saya untuk ringkasan dan riwayat pribadi, Layanan Mandiri untuk daftar lembaga/profil/wilayah/Data keluarga tanggungan/kalkulator, serta Rencana Bayar Zakat untuk menyiapkan pembayaran dan memperoleh QR transaksi. Registrasi akun global tidak meminta tanggungan; menu Data keluarga tanggungan tetap menjadi sumber untuk transaksi mandiri.
 - **Operator** — ringkasan, Data Muzakki Walk-in dengan input tanggungan opsional (nama+hubungan atau jumlah saja), input transaksi konter dengan sinkronisasi jiwa Fitrah, penolakan transaksi Pending milik sendiri untuk salah input sebelum verifikasi, struk digital dan cetak, serta pengajuan koreksi.
 - **Amil** — ringkasan, Mulai Shift, pelacakan shift dan transaksi milik sendiri, input konter saat tidak ada Operator termasuk pendataan tanggungan opsional, pemindaian QR, penolakan transaksi Pending yang belum disahkan bila ada ketidaksesuaian, verifikasi, bukti setor zakat, ketentuan dan akad, serta notifikasi.
 - **Bendahara** — ringkasan, serah terima dan rekonsiliasi, jurnal dan laporan keuangan, koreksi, alokasi, batch penyaluran, laporan, audit, dan acuan workbook.
-- **Relawan** — ringkasan, daftar batch penyaluran, pemindaian QR Mustahik, konfirmasi penerimaan, serta panduan kendala kamera atau jaringan.
+- **Relawan** — ringkasan, daftar batch penyaluran, pemindaian Kartu Mustahik atau ID Pendaftaran, konfirmasi penerimaan, serta panduan kendala kamera atau jaringan.
 - **Pengurus** — ringkasan, peninjauan lembaga, pelacakan seluruh shift Amil secara baca-saja, penerimaan, rekonsiliasi, koreksi, persetujuan alokasi, jurnal, laporan, audit, dan acuan workbook dengan akses baca saja kecuali tindakan persetujuan program yang memang disediakan.
 
 ## Pelacakan shift
@@ -79,3 +79,11 @@ Tes `node tests/role-guides.test.cjs` memeriksa seluruh panduan tujuh role, lang
 Pada pendataan Muzakki per Lembaga, panduan petugas harus menjelaskan bahwa kolom tanggungan **opsional** dan dapat diisi sebagai daftar nama lengkap + hubungan atau jumlah saja bila keluarga menginginkan privasi nama. Jumlah yang tersimpan disinkronkan ke total jiwa seluruh baris Zakat Fitrah uang/beras. Jangan memasukkan jumlah tanggungan ke baris Maal, Profesi, Fidyah, Kafarat, atau Infak/Sedekah.
 
 Untuk Muzakki mandiri, jangan menambahkan panel kedua pada registrasi akun atau form transaksi. Arahkan pengguna ke **Layanan Mandiri → Data keluarga tanggungan**; jumlah dari menu ini menjadi nilai awal transaksi mandiri dan dicerminkan ke data person pada membership terkait. Lihat `KEPUTUSAN_STAKEHOLDER_TANGGUNGAN_KELUARGA.md`.
+
+
+## ID Pendaftaran dan Kartu Mustahik — 7 Desember 2026
+
+- **Admin:** pada menu Mustahik, ID Pendaftaran dibuat otomatis saat survei disimpan. Formatnya `DDMMYYNNNN` (tanggal input lokal + nomor urut empat digit), ditampilkan read-only, dan tidak diubah ketika survei diedit. Setelah status Mustahik menjadi **Terverifikasi**, Admin dapat membuka **Kartu Mustahik**, mengunduh PNG, atau mencetak/menyimpan PDF.
+- **Kartu Mustahik:** menampilkan nama, ID Pendaftaran, asnaf, lembaga, dan QR. Kartu ini menjadi kupon digital penerimaan zakat; QR terikat pada satu Mustahik di satu lembaga. Kartu tidak mengesahkan penerimaan secara otomatis.
+- **Relawan:** pilih batch tugas terlebih dahulu, lalu pindai QR Kartu Mustahik menggunakan kamera/unggah gambar atau masukkan ID Pendaftaran secara manual. Sistem memeriksa tenant, keberadaan Mustahik pada batch akun Relawan, kecocokan ID pada QR, dan apakah bantuan untuk penerima tersebut sudah tercatat pada batch. Setelah identitas cocok, Relawan tetap harus menekan **Konfirmasi bantuan diterima**.
+- **Batas prototype:** ID dan penerbitan kartu masih berada pada data browser (`localStorage`). Penomoran lintas perangkat, tanda tangan token, pencabutan kartu, dan catatan penerimaan server harus dibangun sebelum digunakan untuk operasional produksi.

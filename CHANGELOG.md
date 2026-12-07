@@ -1,3 +1,13 @@
+## ID Pendaftaran otomatis dan Kartu Mustahik — 7 Desember 2026
+
+- Menambahkan **ID Pendaftaran** otomatis pada data survei Mustahik dengan format `DDMMYY` + nomor urut minimal empat digit. Nilai ditampilkan pada form sebagai read-only; penyimpanan tidak mempercayai nilai ID dari input pengguna.
+- Menetapkan urutan ID dalam lingkup masing-masing lembaga dan tanggal pendaftaran. Sistem melanjutkan nomor urut tertinggi yang sudah ada, mempertahankan ID lama yang valid dan unik, serta menerbitkan ulang ID yang kosong atau duplikat.
+- Menjalankan migrasi ID pada data Mustahik yang sudah tersimpan maupun hasil pemulihan/impor database, tanpa mengubah identitas internal record Mustahik.
+- Menambahkan **Kartu Mustahik Digital** untuk data yang sudah berstatus `terverifikasi`. Kartu menampilkan identitas lembaga, nama, ID Pendaftaran, asnaf, status verifikasi, dan QR yang memuat identitas tenant serta record Mustahik.
+- Menyediakan pratinjau kartu, unduh PNG, dan cetak/simpan PDF. Penerbitan pertama dicatat pada audit log dan hanya dapat dilakukan Admin lembaga.
+- Mengintegrasikan QR Kartu Mustahik ke pemeriksaan penerima pada layar Relawan. Pemindaian memvalidasi lembaga aktif, ID Pendaftaran, batch yang ditugaskan, dan status agar bantuan yang sudah tercatat tidak diproses ulang. QR hanya mencocokkan penerima; Relawan tetap harus mengonfirmasi penyerahan secara eksplisit.
+- Menambahkan `tests/mustahik-registration-card.test.cjs` untuk penomoran, migrasi, read-only, otorisasi kartu, validasi QR lintas lembaga/batch, serta pencegahan penyaluran ganda. Tidak mengubah formula skor/kelayakan, aturan alokasi, ataupun hak konfirmasi penyaluran yang sudah ada.
+
 ## Perapian identitas lembaga, watermark, dan QR berlogo — 7 Desember 2026
 
 - Menyatukan hierarki branding pada Formulir Publik, kartu Muzakki, struk, dan banner: logo lembaga menjadi satu-satunya logo foreground; logo SiZisNur dipindahkan ke watermark latar beropacity rendah.
