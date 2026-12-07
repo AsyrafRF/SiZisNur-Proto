@@ -173,6 +173,7 @@
       const isOpen = headerEl?.classList.toggle('is-menu-open') || false
       toggle.setAttribute('aria-expanded', String(isOpen))
       toggle.setAttribute('aria-label', isOpen ? 'Tutup menu navigasi' : 'Buka menu navigasi')
+      toggle.querySelector('[data-menu-icon]')?.setAttribute('icon', isOpen ? 'mdi:close' : 'mdi:menu')
       return
     }
 
@@ -183,6 +184,7 @@
       const toggleButton = headerEl?.querySelector('[data-mobile-nav-toggle]')
       toggleButton?.setAttribute('aria-expanded', 'false')
       toggleButton?.setAttribute('aria-label', 'Buka menu navigasi')
+      toggleButton?.querySelector('[data-menu-icon]')?.setAttribute('icon', 'mdi:menu')
       updateActiveLandingNav()
     }
   })
@@ -195,6 +197,7 @@
     const toggleButton = headerEl.querySelector('[data-mobile-nav-toggle]')
     toggleButton?.setAttribute('aria-expanded', 'false')
     toggleButton?.setAttribute('aria-label', 'Buka menu navigasi')
+    toggleButton?.querySelector('[data-menu-icon]')?.setAttribute('icon', 'mdi:menu')
   })
 
   window.addEventListener('scroll', updateActiveLandingNav, { passive: true })

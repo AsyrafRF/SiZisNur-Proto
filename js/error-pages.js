@@ -70,17 +70,18 @@
   })
 
   const iconMarkup = (name) => {
-    const paths = {
-      request: '<path d="M7 3.8h7l4.2 4.2v12.2H7z"/><path d="M14 3.8V8h4.2M9.5 12h6M9.5 15.5h6"/>',
-      lock: '<rect x="5.5" y="10" width="13" height="10" rx="2"/><path d="M8.5 10V7a3.5 3.5 0 0 1 7 0v3M12 13.5v3"/>',
-      shield: '<path d="M12 3 19 6v5.2c0 4.7-2.8 7.8-7 9.8-4.2-2-7-5.1-7-9.8V6z"/><path d="m9 12 2 2 4-4"/>',
-      search: '<circle cx="10.8" cy="10.8" r="6.2"/><path d="m15.4 15.4 4.2 4.2M8.2 10.8h5.2M10.8 8.2v5.2"/>',
-      clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.4 2"/>',
-      server: '<rect x="4" y="4.5" width="16" height="6" rx="1.5"/><rect x="4" y="13.5" width="16" height="6" rx="1.5"/><path d="M7.5 7.5h.01M7.5 16.5h.01M11 7.5h5M11 16.5h5"/>',
-      maintenance: '<path d="M14.5 6.5a4 4 0 0 0-5.2 5.2L4 17l3 3 5.3-5.3a4 4 0 0 0 5.2-5.2l-2.4 2.4-3.1-3.1z"/><path d="m17.5 4.5 2 2"/>',
-      wifi: '<path d="M3.5 8.8a13 13 0 0 1 17 0M6.8 12.2a8 8 0 0 1 10.4 0M10 15.6a3 3 0 0 1 4 0M12 19h.01"/>',
+    const icons = {
+      request: 'mdi:file-alert-outline',
+      lock: 'mdi:lock-outline',
+      shield: 'mdi:shield-check-outline',
+      search: 'mdi:magnify',
+      clock: 'mdi:clock-alert-outline',
+      server: 'mdi:server-outline',
+      maintenance: 'mdi:wrench-outline',
+      wifi: 'mdi:wifi-off',
     }
-    return `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g>${paths[name] || paths.server}</g></svg>`
+    const icon = icons[name] || icons.server
+    return `<iconify-icon icon="${icon}" data-fallback="●" aria-hidden="true" focusable="false"></iconify-icon>`
   }
 
   let activeError = null

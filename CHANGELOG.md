@@ -1,5 +1,13 @@
 # Changelog SiZisNur Prototype
 
+## Penyelarasan ikon Iconify dan animasi landing page — 7 Desember 2026
+
+- Ikon antarmuka yang sebelumnya berupa glyph/emoji pada navigasi role, statistik, konsol Admin SiZisNur, autentikasi, Portal Publik, pengaturan, serta halaman error dipetakan ke koleksi ikon Iconify Material Design Icons. SVG yang berfungsi sebagai QR, peta, atau visual data tetap dipertahankan karena bukan ikon kontrol antarmuka.
+- Halaman error memakai komponen Iconify alih-alih path SVG ikon yang dibuat manual. Ikon menu responsif dan tombol detail juga memakai Iconify.
+- Landing page menggunakan AOS untuk reveal saat scroll, dengan fallback IntersectionObserver lokal bila CDN AOS tidak tersedia. Pemindaian ikon juga mengikuti perubahan DOM/teks yang dirender dinamis.
+- Visual dashboard hero mendapat animasi floating yang halus, empat tahap alur yang berganti otomatis, serta kontrol play/pause. Preferensi `prefers-reduced-motion` dihormati.
+- Cache shell Service Worker dinaikkan ke v19 dan aset UI baru dimasukkan ke precache. Perubahan hanya menyentuh presentasi (HTML hasil render, CSS, pemetaan ikon, dan animasi). Business logic, struktur database V5, transaksi, role/tenant access, kalkulasi zakat, serta alur QR tidak diubah.
+
 ## Penyelarasan Dark Mode Profil Lembaga dan Master Wilayah — 6 Desember 2026
 
 - Mengganti ketergantungan permukaan card RW/RT pada fallback warna terang dengan alias token tema, sehingga card RW, chip RT, dan badge jumlah RT mengikuti Light/Dark Mode.
