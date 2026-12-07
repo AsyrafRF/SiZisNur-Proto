@@ -45,8 +45,8 @@ assert.equal(rootAccount.role, 'Admin SiZisNur')
 assert.equal(rootAccount.scope, 'platform')
 assert.equal(rootAccount.tenantId, undefined, 'Root account must not be bound to a lembaga')
 assert.ok(!db.users.some((item) => item.id === rootAccount.id), 'Root account must not be in lembaga users collection')
-assert.ok(app.html().includes('Admin SiZisNur'), 'Root account should appear on the demo login screen')
-assert.ok(app.html().includes('Konsol tingkat root'))
+assert.ok(app.html().includes('Autentikasi belum dimuat'), 'the base app exposes only a small fallback; the active login UI is supplied by authentication.js')
+assert.ok(!app.html().includes('Akses Demo Langsung'), 'legacy login markup is not retained in the base app')
 
 // The retired public platform-approval route must no longer expose application decisions.
 bridge.state.page = 'platform'

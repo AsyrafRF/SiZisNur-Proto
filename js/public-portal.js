@@ -8,12 +8,21 @@
 
   const $ = (id) => document.getElementById(id)
   const esc = A.e
-  const db = A.db
+  let db = A.db
+  A.onDatabaseReplace((nextDatabase) => { if (nextDatabase?.version === 5) db = nextDatabase })
   const state = A.state
   const money = A.rup
   const kilos = A.kg
   const VERIFIED_STATUSES = new Set(['paid', 'disetor', 'terverifikasi'])
   const INVALID_STATUSES = new Set(['batal', 'ditolak', 'expired', 'kedaluwarsa'])
+  const transactionPolicy = window.__SIZISNUR_TRANSACTION_POLICY
+  function transactionExpiryReached(tx) {
+    if (transactionPolicy?.isExpired && transactionPolicy.isExpired(tx)) return true
+    const expiryMs = Date.parse(tx?.expiresAt || '')
+    const period = db.periods.find((item) => item.id === tx?.periodId && item.tenantId === tx?.tenantId)
+    const periodClosed = period && ['ditutup', 'closed', 'selesai'].includes(String(period.status || '').toLowerCase())
+    return periodClosed || !Number.isFinite(expiryMs) || expiryMs <= Date.now()
+  }
 
   // Existing tenants are public by default in this prototype; Admin SiZisNur can hide them.
   let migrated = false
@@ -83,9 +92,9 @@
 
   function tenantCard(tenant) {
     const metric = aggregate(tenant.id)
-    const region = tenant.daerah || tenant.baznasArea || 'Wilayah belum dipublikasikan'
+    const region = tenant.daerah || 'Wilayah belum dipublikasikan'
     return `<article class="card public-tenant-card">
-      <div class="public-tenant-card-head"><div><span class="tag ok">Lembaga aktif</span><h3>${esc(tenant.name)}</h3><p class="caption">${esc(region)} · ID ${esc(tenant.publicCode || tenant.id)}</p></div><span class="public-tenant-mark" aria-hidden="true">⌂</span></div>
+      <div class="public-tenant-card-head"><div><span class="tag ok">Lembaga aktif</span>${window.__SIZISNUR_TENANT_BRAND_MARKUP ? window.__SIZISNUR_TENANT_BRAND_MARKUP(tenant, 'public') : `<h3>${esc(tenant.name)}</h3>`}<p class="caption">${esc(region)} · ID ${esc(tenant.publicCode || tenant.id)}</p></div></div>
       <div class="public-tenant-stats">
         <div><small>Transaksi disahkan</small><b>${metric.transactions.toLocaleString('id-ID')}</b></div>
         <div><small>Penerimaan uang</small><b>${money(metric.received.money)}</b></div>
@@ -124,9 +133,9 @@
 
   function verificationPanel() {
     return `<div class="public-verify-layout"><div class="public-camera-panel">
-        <div class="public-camera-actions"><button type="button" class="btn primary" data-public-action="camera-start"> <span aria-hidden="true">▣</span> Scan QR dengan kamera</button><button type="button" class="btn" data-public-action="camera-stop" hidden>Hentikan kamera</button></div>
+        <div class="public-camera-actions"><button type="button" class="btn primary" data-public-action="camera-start"> <span aria-hidden="true">▣</span> Scan QR dengan kamera</button><button type="button" class="btn" data-qr-image-trigger="public-qr-image">Unggah gambar QR</button><button type="button" class="btn" data-public-action="camera-stop" hidden>Hentikan kamera</button><input id="public-qr-image" class="qr-image-input" type="file" accept="image/png,image/jpeg,image/webp,image/avif" data-qr-image-scan="public-portal" hidden></div>
         <video id="public-camera" class="camera-preview public-camera-preview" playsinline muted hidden aria-label="Pratinjau kamera pemindai QR"></video>
-        <p id="public-camera-status" class="caption" aria-live="polite">Kamera memerlukan izin perangkat dan koneksi HTTPS atau localhost. Jika browser tidak mendukung pemindai QR, masukkan token secara manual.</p>
+        <p id="public-camera-status" class="caption" aria-live="polite">Scan memakai kamera atau unggah gambar PNG/JPG/WebP/AVIF maksimal 10 MB. Token manual tetap tersedia bila diperlukan.</p>
       </div><div class="public-manual-panel"><form data-form="verify-public" class="public-verify-form"><div class="field"><label for="public-scan-token">Nomor seri / ID transaksi / token QR</label><input id="public-scan-token" name="token" type="text" placeholder="Contoh: SIZISNUR|ID_LEMBAGA|ID_TRANSAKSI|NOMOR_SERI" autocomplete="off" required value="${esc(state.filters.verify || '')}"></div><button class="btn primary" type="submit">Verifikasi struk</button></form></div></div>
       <div id="verify-result" class="public-verify-result" aria-live="polite"></div>`
   }
@@ -136,7 +145,7 @@
     const categories = categorySummary(tenant.id)
     const dist = metric.distributed
     return `<div class="public-detail-toolbar">${button('← Semua lembaga', 'tenant-list', 'sm')}<span class="tag ok">Lembaga aktif</span></div>
-      <div class="public-detail-heading"><span class="lp-section-kicker">RINGKASAN TRANSPARANSI LEMBAGA</span><h1>${esc(tenant.name)}</h1><p>${esc(tenant.daerah || tenant.baznasArea || 'Wilayah belum dipublikasikan')} · ID unik ${esc(tenant.publicCode || tenant.id)}</p><p>${esc([tenant.address, tenant.kelurahan, tenant.kecamatan, tenant.city, tenant.province, tenant.postalCode].filter(Boolean).join(', '))}</p></div>
+      <div class="public-detail-heading"><span class="lp-section-kicker">RINGKASAN TRANSPARANSI LEMBAGA</span>${window.__SIZISNUR_TENANT_BRAND_MARKUP ? window.__SIZISNUR_TENANT_BRAND_MARKUP(tenant, 'public') : `<h1>${esc(tenant.name)}</h1>`}<p>${esc(tenant.daerah || 'Wilayah belum dipublikasikan')} · ID unik ${esc(tenant.publicCode || tenant.id)}</p><p>${esc([tenant.address, tenant.kelurahan, tenant.kecamatan, tenant.city, tenant.province, tenant.postalCode].filter(Boolean).join(', '))}</p></div>
       <div class="cards public-global-stats">
         ${stat('Transaksi disahkan', metric.transactions.toLocaleString('id-ID'), 'Pembayaran disahkan Amil', '✓')}
         ${stat('Penghimpunan uang', money(metric.received.money), 'Transaksi berstatus Paid / disetor / terverifikasi', 'Rp')}
@@ -200,17 +209,24 @@
       else { label = 'Terverifikasi Bendahara'; detail = 'Pembayaran telah disahkan dan lulus status rekonsiliasi Bendahara pada data prototype.' }
     } else if (INVALID_STATUSES.has(tx.status)) {
       validity = 'invalid'
-      label = tx.status === 'batal' ? 'Dibatalkan' : 'Kedaluwarsa / ditolak'
+      label = tx.status === 'batal' ? 'Dibatalkan' : tx.status === 'ditolak' ? 'Ditolak petugas' : 'Kedaluwarsa'
       detail = 'Transaksi ini tidak berlaku sebagai bukti pembayaran.'
-    } else if (tx.status === 'pending' && tx.expiresAt && new Date(tx.expiresAt).getTime() <= Date.now()) {
+    } else if (tx.status === 'pending' && transactionExpiryReached(tx)) {
+      tx.status = 'expired'
+      tx.expiredAt = new Date().toISOString()
+      tx.expiryReason = 'Batas waktu verifikasi Amil selama 2 jam telah berakhir.'
       validity = 'invalid'
       label = 'QR Kedaluwarsa'
-      detail = 'Masa berlaku QR telah berakhir dan pembayaran belum disahkan Amil.'
+      detail = 'Masa verifikasi Amil telah berakhir (maksimal 2 jam sejak transaksi dibuat atau sampai periode ditutup, mana yang lebih dahulu). QR tidak dapat digunakan; hubungi Amil untuk membuat rencana transaksi baru.'
+      A.persist()
+    } else if (tx.status === 'pending') {
+      label = 'Menunggu verifikasi Amil'
+      detail = `Segera bawa atau tunjukkan QR ini ke meja Amil. Verifikasi harus selesai maksimal 2 jam sejak transaksi dibuat, yaitu ${tx.expiresAt ? prettyDate(tx.expiresAt) : '—'}. Struk ini belum menjadi bukti pembayaran.`
     }
     const icon = validity === 'valid' ? '✓' : validity === 'invalid' ? '×' : '…'
     const alertClass = validity === 'valid' ? 'ok' : validity === 'invalid' ? 'danger' : 'warn'
-    return `<div class="alert ${alertClass} public-receipt-status"><div class="public-receipt-status-title"><span aria-hidden="true">${icon}</span><b>${validity === 'valid' ? 'STRUK VALID' : validity === 'invalid' ? 'STRUK TIDAK VALID' : 'BELUM TERVAKLIDASI'}</b></div>
-      <p>${esc(detail)}</p><div class="public-receipt-facts"><div><small>Lembaga</small><b>${esc(tenant.name)}</b></div><div><small>Nomor seri</small><b class="mono">${esc(tx.serial)}</b></div><div><small>Tanggal tercatat</small><b>${esc(prettyDate(tx.createdAt))}</b></div><div><small>Status transaksi</small><b>${esc(label)}</b></div><div><small>Kategori</small><b>${esc(Array.from(new Set((tx.lines || []).map((line) => line.category)).values()).join(', ') || '—')}</b></div></div>
+    return `<div class="alert ${alertClass} public-receipt-status"><div class="public-receipt-status-title"><span aria-hidden="true">${icon}</span><b>${validity === 'valid' ? 'STRUK VALID' : validity === 'invalid' ? 'STRUK TIDAK VALID' : 'BELUM TERVALIDASI'}</b></div>
+      <p>${esc(detail)}</p><div class="public-receipt-facts"><div><small>Lembaga</small><b>${esc(tenant.name)}</b></div><div><small>Nomor seri</small><b class="mono">${esc(tx.serial)}</b></div><div><small>Tanggal tercatat</small><b>${esc(prettyDate(tx.createdAt))}</b></div><div><small>Status transaksi</small><b>${esc(label)}</b></div><div><small>Batas verifikasi Amil (2 jam)</small><b>${esc(tx.expiresAt ? prettyDate(tx.expiresAt) : '—')}</b></div><div><small>Kategori</small><b>${esc(Array.from(new Set((tx.lines || []).map((line) => line.category)).values()).join(', ') || '—')}</b></div></div>
       <small class="public-verification-privacy">Verifikasi publik tidak menampilkan nama pembayar, kontak, petugas, alamat, atau nilai pembayaran individual.</small></div>`
   }
 
@@ -296,6 +312,29 @@
     } catch (error) { A.toast(error.message || String(error), 'error') }
   }
 
+  async function onPublicChange(event) {
+    const fileInput = event.target
+    if (fileInput?.dataset?.qrImageScan !== 'public-portal' || !fileInput.files?.[0]) return
+    const status = $('public-camera-status')
+    try {
+      stopCamera()
+      if (status) status.textContent = 'Memeriksa file dan membaca QR dari gambar secara lokal…'
+      const value = await window.SiZisNurQRImage.decode(fileInput.files[0])
+      const tokenInput = $('public-scan-token')
+      const output = $('verify-result')
+      if (!tokenInput || !output) throw new Error('Form verifikasi tidak tersedia. Muat ulang Portal Publik.')
+      tokenInput.value = value
+      output.innerHTML = verifyPublicToken(value)
+      state.filters.verify = value
+      if (status) status.textContent = 'QR dari gambar terbaca. Hasil verifikasi ditampilkan di bawah.'
+    } catch (error) {
+      if (status) status.textContent = error.message || 'Gambar QR tidak dapat dibaca.'
+      A.toast(error.message || 'Gambar QR tidak dapat dibaca.', 'error')
+    } finally {
+      fileInput.value = ''
+    }
+  }
+
   function onPublicInput(event) {
     const input = event.target
     if (input?.id !== 'public-tenant-search') return
@@ -315,6 +354,7 @@
   A.set('verifiedResult', verifyPublicToken)
   document.addEventListener('click', onPublicClick)
   document.addEventListener('input', onPublicInput)
+  document.addEventListener('change', onPublicChange)
   window.addEventListener('pagehide', stopCamera)
   window.__SIZISNUR_PUBLIC_PORTAL = {
     publicTenants,

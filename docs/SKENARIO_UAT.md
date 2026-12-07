@@ -4,32 +4,71 @@ Semua data pada prototype adalah data demo lokal. Jangan memakai identitas warga
 
 ## Persiapan
 
-1. Jalankan `index.html` melalui server lokal untuk menguji PWA dan kamera. Kamera hanya tersedia pada browser/perangkat yang mendukung izin kamera dan BarcodeDetector.
+1. Jalankan `index.html` melalui server lokal untuk menguji PWA, kamera, dan unggah gambar QR. Kamera memerlukan izin perangkat dan secure context; pembacaan gambar juga memerlukan `BarcodeDetector`.
 2. Pilih **Masuk / Coba Demo**, lalu masuk sesuai role.
 3. Dataset awal adalah **Dataset Masjid An-Nur** (satu lembaga dengan acuan workbook). Untuk mengulang skenario ini, login sebagai **Admin SiZisNur** lalu buka **Pengaturan Prototype → Kembali ke data default An-Nur**. Untuk uji multi-tenant pilih **Dataset Multi-Lembaga**; untuk uji satu lembaga pilih **Dataset Masjid An-Nur**. Ekspor cadangan terlebih dahulu bila perubahan sebelumnya masih diperlukan.
-4. Sebelum skenario transaksi mandiri, login sebagai Admin untuk memeriksa tarif fitrah, fidyah, biaya makan kafarat, nisab maal, harga emas, nisab profesi, dan kadar zakat pada menu Tarif & Konfigurasi Perhitungan. Ubah hanya lembaga uji, lalu kembali login sebagai role yang sedang diuji.
+4. Sebelum skenario transaksi mandiri, login sebagai Admin Lembaga dan periksa konfigurasi tarif serta riwayat pada menu **Tarif & Konfigurasi Perhitungan**. Jalankan skenario UAT tarif di bawah hanya pada dataset/lembaga uji; jangan mengubah data yang sedang dipakai untuk demonstrasi lain.
 5. Catat hasil, browser, perangkat, tanggal, dan temuan yang memerlukan keputusan stakeholder.
 
-## A. Registrasi dan transaksi mandiri Muzakki
+## UAT tarif, parameter, riwayat, dan replikasi kebijakan
+
+1. Login sebagai Admin Lembaga pada dataset uji, lalu buka **Tarif & Konfigurasi Perhitungan**. Pastikan seluruh input disabled/read-only, tombol simpan tidak tampil, serta tombol **Riwayat** berada di kanan atas sejajar dengan header halaman.
+2. Buka **Riwayat**. Pastikan versi aktif ditandai, snapshot awal pada database lama dijelaskan sebagai nilai saat fitur riwayat pertama dibuka (bukan rekonstruksi kebijakan lebih lama), riwayat hanya menampilkan versi lembaga aktif, dan setiap item dapat dibuka melalui **Lihat detail**. Periksa semua tarif, nisab, kadar, bobot, ambang skor, Sumber/keputusan aturan, SK wilayah, waktu, dan pelaku penerapan.
+3. Kembali ke halaman konfigurasi dan tekan **Ubah**. Pastikan input dapat diedit dan ada keterangan bahwa nilai masih berupa rancangan. Ubah satu tarif pada dataset uji, lalu tekan **Batalkan perubahan**; pastikan tarif aktif dan riwayat tidak berubah.
+4. Tekan **Ubah** lagi, lakukan perubahan uji, isi Sumber/keputusan aturan dan SK wilayah terbaru, lalu tekan **Simpan tarif dan parameter lembaga**. Pastikan modal menampilkan tiap nilai lama dan nilai baru secara berdampingan.
+5. Pada modal, pilih **Kembali mengubah**. Pastikan belum ada penerapan. Ulangi penyimpanan dan kali ini pilih **Konfirmasi & terapkan tarif**. Pastikan versi baru menjadi aktif, form kembali read-only, audit mencatat penerapan, dan riwayat lama tetap tersedia.
+6. Pastikan transaksi, rincian transaksi, setoran, persetujuan alokasi, dan laporan historis tidak dihitung ulang atau berubah akibat tarif baru. Buat simulasi perhitungan baru untuk memastikan acuan baru dipakai pada transaksi/perhitungan berikutnya.
+7. Dari **Riwayat**, buka detail versi sebelumnya lalu pilih **Replikasi versi ini**. Pastikan nilai hanya dimuat ke form rancangan dan belum mengubah versi aktif. Coba simpan tanpa memperbarui kedua keterangan; sistem harus menolak.
+8. Perbarui **Sumber/keputusan aturan** dan **SK wilayah terbaru** dengan keterangan kebijakan baru, simpan, lalu periksa modal konfirmasi. Setelah dikonfirmasi, pastikan terbentuk versi baru bertipe replikasi, `basedOnHistoryId` menunjuk versi sumber, dan semua versi terdahulu tetap ada tanpa ditimpa.
+9. Pada **Dataset Multi-Lembaga**, ulangi pemeriksaan pada dua lembaga. Pastikan tarif aktif, rancangan edit, riwayat, dan replikasi tidak bocor atau diterapkan ke lembaga lain.
+
+## A. Filter direktori Muzakki dan calon/penerima Mustahik
+
+1. Masuk sebagai Admin Lembaga pada Dataset Masjid An-Nur. Buka **Daftar Muzakki** dan pastikan tersedia pencarian serta filter Domisili, RW, dan RT.
+2. Pilih **Warga daerah**. Pastikan hanya identitas yang memiliki relasi Daerah/RW/RT valid pada Master Wilayah An-Nur yang muncul. Pilih salah satu RW, lalu RT; pastikan hasil hanya berasal dari RT terpilih.
+3. Pilih **Non-daerah**. Pastikan RW/RT dinonaktifkan dan hasil hanya menampilkan identitas Non-daerah. Reset filter dan pastikan seluruh data lembaga aktif kembali ditampilkan.
+4. Buka **Mustahik, Survei & Kelayakan → Daftar calon / penerima Mustahik**. Ulangi filter Warga daerah/Non-daerah, RW, dan RT.
+5. Pilih masing-masing opsi asnaf dan status verifikasi (Calon/belum diverifikasi, Terverifikasi, atau Ditolak bila tersedia). Pastikan hasil memenuhi seluruh filter secara bersamaan. Uji pencarian nama/No. HP/ID dan reset filter.
+6. Pilih Dataset Multi-Lembaga dan ulangi pada An-Nur serta Al-Hikmah. Pastikan pilihan RW/RT, daftar, dan state filter tidak bocor antar-Lembaga. Uji hasil dengan lebih dari 10 data untuk memastikan paginasi mengikuti hasil filter.
+7. Pastikan seluruh aksi di atas hanya mengubah tampilan daftar. Skor, asnaf, status verifikasi, data identitas/membership, transaksi, alokasi, dan penyaluran harus tetap sama.
+
+## A1. Survei Mustahik, prioritas skor, sinkronisasi wilayah, dan Detail
+
+1. Login sebagai Admin Lembaga, buka **Mustahik & Kelayakan → Tambah survei mustahik**. Pastikan **ID Pendaftaran** muncul sebagai field read-only, dibuat otomatis ketika survei disimpan, dan tidak dapat diubah manual. Enam digit awal memakai format tanggal lokal **DDMMYY**, diikuti nomor urut empat digit yang bertambah per lembaga dan tanggal (contoh `0712260001`). Form tidak menyediakan input terpisah untuk Status domisili, RW, atau RT.
+2. Pilih wilayah pada **Wilayah penilaian (kolom H)**. Pastikan Status domisili, RW, dan RT langsung mengikuti pilihan H dan tampil sebagai nilai baca-saja. Uji pilihan Non-[Daerah], Daerah/RW/RT, dan Kosong; nilai skornya masing-masing harus 50, 100, dan 0.
+3. Pilih kategori penghasilan **2-3 JUTA**, isi nominal **Rp4.000.000**, lalu simpan. Sistem harus menolak dan menjelaskan rentang yang benar. Ubah nominal menjadi Rp2.500.000 dan pastikan dapat disimpan. Uji juga kategori 4–5 JUTA dengan nominal Rp4.000.000 serta >5 JUTA dengan nominal Rp5.000.001.
+4. Buat kombinasi faktor dengan skor di atas 360 dan pilih salah satu Jalur Asnaf lain (Q). Pastikan Jalur F/M dan Final status tetap **FAKIR**. Ulangi dengan skor 241–360; Final status harus **MISKIN** walaupun Q terisi.
+5. Buat kombinasi faktor dengan skor 1–240 dan pilih Q, misalnya MUALAF atau GHARIMIN. Pastikan Final status mengikuti Q. Jika Q tidak dipilih, Final status adalah **CUKUP LAYAK**. Jika total skor 0, Final status tetap kosong dan Q tidak mengubahnya.
+6. Simpan data, kembali ke daftar, lalu tekan **Detail**. Pastikan seluruh nilai tampil baca-saja dan tidak ada input edit. Tekan **Edit survei**, lalu uji **Kembali ke detail**; data harus tetap sama. Buka lagi Edit survei dan pilih **Lanjut edit survei**.
+7. Ubah satu nilai dan tekan simpan. Batalkan konfirmasi penyimpanan; data lama harus tetap utuh. Ulangi dan setujui konfirmasi; perubahan harus tersimpan, skor/asnaf dihitung ulang, daftar dan Detail menampilkan nilai terbaru, serta audit mencatat perubahan.
+8. Periksa kolom H, Status domisili, RW, dan RT setelah penyimpanan. Pastikan tabel, detail, rekap wilayah, dan ekspor Mustahik menggunakan wilayah yang sama. Untuk data H legacy yang tidak dapat dipetakan otomatis, sistem harus meminta pemilihan ulang dan tidak menebak wilayah.
+
+## B. Registrasi dan transaksi mandiri Muzakki
 
 1. Dari halaman masuk, buka pendaftaran akun Muzakki.
-2. Isi hanya empat data akun: nama lengkap, nomor HP, email, dan alamat lengkap. Pastikan form tidak meminta pilihan lembaga, Daerah, RW/RT, atau persetujuan tambahan.
+2. Isi data akun: nama lengkap, alamat lengkap, dan minimal salah satu kontak aktif (email atau nomor HP). Uji email-only dan phone-only secara terpisah, lalu uji keduanya terisi. Pastikan setiap kontak yang diisi sesuai format dan memerlukan OTP simulasi; form tidak meminta pilihan lembaga, Daerah, RW/RT, atau persetujuan lembaga.
 3. Setelah akun berhasil dibuat, pastikan akun masuk ke area pribadi dengan status **Belum terhubung** dan belum memiliki person, kartu Muzakki, atau membership lembaga.
 4. Dari dalam akun, buka **Pilih lembaga** / **Gabung lembaga lain**, pilih lembaga aktif, lalu lengkapi status domisili, RW/RT bila warga daerah, alamat untuk lembaga tersebut, serta persetujuan penggunaan data pada lembaga yang dipilih.
 5. Pastikan membership dan kartu Muzakki baru dibuat setelah lembaga dipilih. Pastikan pencocokan nomor HP/email tidak otomatis mengklaim transaksi walk-in yang belum diverifikasi.
-6. Setelah lembaga terhubung, tambahkan anggota keluarga dan simpan.
+6. Setelah lembaga terhubung, tambahkan anggota keluarga dari Layanan Mandiri → Data keluarga tanggungan dan simpan. Menu ini tetap menjadi sumber data keluarga akun mandiri.
 7. Buka kalkulator zakat dan uji Fitrah, Maal, Profesi, Fidyah, Kafarat, dan Infak/Sedekah. Cocokkan satuan uang `Rp` dan beras `kg`, nisab/haul maal, mode bulanan/tahunan profesi, serta tarif lembaga yang telah ditetapkan Admin.
 8. Untuk kafarat sumpah, pastikan biaya makan 10 orang dihitung dengan tarif lembaga. Untuk kafarat bertahap, pastikan 60 orang tidak dihitung sebelum opsi ketidakmampuan tahapan sebelumnya dikonfirmasi.
-9. Buat rencana transaksi fitrah dan pastikan jumlah awal menggunakan jumlah anggota keluarga serta tarif lembaga.
-10. Ubah pembayaran agar melebihi kewajiban. Tanpa mencentang pemisahan, tekan **Simpan dan terbitkan QR**; dialog konfirmasi harus menyebut nilai kelebihan. Pilih **Tidak** dan pastikan transaksi belum tersimpan. Ulangi, pilih **Ya**, lalu pastikan baris transaksi terpisah menjadi nilai zakat dan Infak/Sedekah sesuai media.
-11. Uji pembayaran sama dengan dan di bawah kewajiban; tidak boleh muncul dialog kelebihan. Uji kelebihan Fidyah/Kafarat; tampilkan selisih, tetapi jangan otomatis mengalihkan kategori.
-12. Pastikan status transaksi `Pending`, QR tampil, dan masa berlakunya 24 jam.
-13. Unduh PNG, cetak atau simpan PDF dari dialog browser, lalu uji layout thermal 80 mm.
-14. Coba membuat transaksi kedua pada lembaga dan periode yang sama. Sistem harus menolak selama transaksi pertama masih aktif.
-15. Hubungkan akun ke lembaga lain, pindah lembaga, lalu pastikan transaksi/QR lembaga pertama tidak dapat diverifikasi pada lembaga kedua.
-16. Buat transaksi pada lembaga kedua dan pastikan akun masih dibatasi satu transaksi aktif untuk lembaga dan periodenya masing-masing.
+9. Buat rencana transaksi fitrah dan pastikan jumlah awal menggunakan jumlah anggota keluarga serta tarif lembaga. Tidak boleh ada panel tanggungan kedua pada registrasi akun global atau form rencana transaksi mandiri.
+10. Ubah pembayaran agar melebihi kewajiban. Tanpa mencentang persetujuan pengalihan, tekan **Konfirmasi Zakat**; dialog **Konfirmasi pengalihan kelebihan** harus menampilkan kategori dan nilai selisih. Pilih **Kembali periksa formulir** dan pastikan transaksi belum tersimpan. Ulangi, pilih **Ya, alihkan kelebihan menjadi Infak/Sedekah**, lalu pastikan nilai kewajiban tercatat pada kategori asal dan selisih dialihkan ke Infak/Sedekah pada media yang sama.
+11. Uji pembayaran sama dengan kewajiban: submit harus diterima tanpa pengalihan. Uji nominal di bawah kewajiban Fitrah, Maal yang memenuhi nisab/haul, Profesi yang memenuhi nisab, Fidyah, dan Kafarat yang menghasilkan kewajiban: seluruhnya harus ditolak sebelum record transaksi dibuat. Uji kelebihan Fidyah/Kafarat: selisih wajib dialihkan ke Infak/Sedekah seperti kategori lain yang memiliki kewajiban positif.
+12. Buat satu draft yang memuat tujuh kombinasi berbeda: Fitrah uang, Fitrah beras, Maal, Profesi, Fidyah, Kafarat, dan Infak/Sedekah. Pastikan tombol tambah berhenti setelah ketujuh kombinasi tersedia; pilihan yang sudah dipakai dinonaktifkan pada baris lain. Coba ubah baris agar menghasilkan duplikasi dan pastikan kombinasi tidak dapat dipilih atau payload ditolak mesin transaksi. Hapus satu baris, lalu pastikan kombinasi tersebut tersedia kembali untuk ditambahkan.
+13. Uji dua rincian Fitrah pada tanggungan dua jiwa: uang dan beras harus berbagi total dua jiwa. Pastikan satu baris Fitrah mengambil seluruh jumlah saat hanya ada satu media, dan saat dua media dipakai sistem membagi jumlah secara sinkron. Coba menambahkan rincian media Fitrah ketiga atau mengirim total jiwa melebihi tanggungan; submit harus ditolak.
+14. Pastikan status transaksi `Pending`, QR tampil, tenggat verifikasi tercantum jelas sebagai maksimal 2 jam sejak transaksi dibuat, dan instruksi meminta Muzakki segera menunjukkan QR ke meja Amil.
+15. Pastikan tenggat pada ringkasan, notifikasi, struk digital, dan struk thermal sama dengan waktu pembuatan + 2 jam. Penutupan periode harus mengakhiri transaksi lebih dahulu jika terjadi sebelum tenggat.
+16. Uji data Pending dengan waktu pembuatan lebih dari 2 jam sebelumnya: QR harus berstatus kedaluwarsa, tidak menampilkan QR aktif, dan tidak dapat disahkan Amil meskipun token dimasukkan manual.
+17. Impor backup lama yang masih memakai waktu 24 jam; pastikan tenggat dinormalisasi dari waktu pembuatan asli menjadi 2 jam, bukan dihitung ulang dari waktu impor.
+18. Unduh PNG, cetak atau simpan PDF dari dialog browser, lalu uji layout thermal 80 mm.
+19. Coba membuat transaksi kedua pada lembaga dan periode yang sama. Sistem harus menolak selama transaksi pertama masih aktif.
+20. Hubungkan akun ke lembaga lain, pindah lembaga, lalu pastikan transaksi/QR lembaga pertama tidak dapat diverifikasi pada lembaga kedua.
+21. Pada Portal Publik, unggah gambar QR transaksi untuk memverifikasi status; pastikan hasil identik dengan scan kamera/input manual, dan QR salah atau gambar tanpa QR tetap ditolak.
+22. Buat transaksi pada lembaga kedua dan pastikan akun masih dibatasi satu transaksi aktif untuk lembaga dan periodenya masing-masing.
 
-## B. Jalur Operator dan verifikasi Amil
+## C. Jalur Operator dan verifikasi Amil
 
 1. Masuk sebagai Operator.
 2. Buka transaksi dan pilih input konter.
@@ -37,15 +76,19 @@ Semua data pada prototype adalah data demo lokal. Jangan memakai identitas warga
 4. Pastikan pratinjau otomatis muncul pada form transaksi dan nominal fitrah berubah mengikuti tarif ketika media atau jumlah jiwa diubah. Uji pula Maal, Profesi, Fidyah, dan Kafarat.
 5. Ulangi pengujian kelebihan pembayaran dan dialog konfirmasi pada jalur Operator; Amil harus menggunakan alur form kalkulator yang sama.
 6. Simpan dan pastikan status transaksi `Pending` serta QR/struk tersedia.
-7. Pastikan Operator tidak memiliki tombol verifikasi, penerimaan kas atau akses shift.
-8. Masuk sebagai Amil. Buka shift.
-9. Scan QR Operator atau Muzakki mandiri. Pastikan identitas Muzakki, lembaga, nilai, rincian jenis zakat dan identitas Amil terlihat.
-10. Coba sahkan tanpa menandai penerimaan fisik atau akad. Sistem harus menolak.
-11. Konfirmasi penerimaan uang/beras dan akad, sahkan transaksi, lalu pastikan bukti setor zakat muncul.
-12. Tutup shift dan pastikan ringkasan jumlah transaksi, uang, dan beras tersimpan.
-13. Coba scan ulang QR yang telah dibayar. Sistem tidak boleh memproses ulang.
+7. Sebelum transaksi diverifikasi Amil, buka daftar transaksi Operator dan tekan **Tolak transaksi** pada transaksi yang salah input. Pastikan modal meminta alasan wajib dan konfirmasi eksplisit. Simpan penolakan.
+8. Pastikan status berubah menjadi `ditolak`, QR lama tidak berlaku, Portal Publik menunjukkan **Ditolak petugas**, struk menjadi arsip tanpa QR aktif, dan alasan penolakan tercatat. Periksa jejak audit, notifikasi lokal pembayar, serta antrean sinkronisasi.
+9. Pastikan transaksi ditolak tidak masuk total penerimaan, grafik, laporan, atau saldo transaksi aktif. Record lama tetap tersimpan dan tetap dapat ditelusuri.
+10. Buat transaksi pengganti untuk Muzakki yang sama dari konter dengan rincian yang sudah diperbaiki. Sistem harus mengizinkan transaksi baru karena transaksi sebelumnya berstatus `ditolak` dan tidak lagi dihitung sebagai transaksi aktif.
+11. Pastikan Operator tidak memiliki tombol verifikasi, penerimaan kas atau akses shift. Uji juga bahwa Operator tidak dapat menolak transaksi milik Operator lain.
+12. Uji batas penolakan: transaksi `Paid`, transaksi Pending yang sudah terkait shift, dan transaksi yang sudah tertaut ke berita acara setoran tidak boleh menampilkan/menjalankan aksi penolakan. Transaksi Pending yang sudah melewati batas dua jam tetap kedaluwarsa melalui aturan TTL, bukan diubah menjadi `ditolak`.
+13. Masuk sebagai Amil. Buka shift.
+14. Scan QR Operator atau Muzakki mandiri melalui kamera dan unggah gambar QR. Pastikan kedua jalur menghasilkan pemeriksaan yang sama: identitas Muzakki, lembaga, nilai, rincian jenis zakat dan identitas Amil terlihat.
+15. Bila ada ketidaksesuaian pada transaksi Pending dari kanal lain, cari dengan QR/nomor seri lalu gunakan **Tolak transaksi**. Pastikan Amil dapat menolak transaksi lintas sumber yang belum disahkan, alasan tersimpan, dan transaksi muncul dalam cakupan histori Amil yang menolaknya.
+16. Coba sahkan transaksi tanpa menandai penerimaan fisik atau akad. Sistem harus menolak. Untuk transaksi yang benar, konfirmasi penerimaan uang/beras dan akad, sahkan transaksi, lalu pastikan bukti setor zakat muncul.
+17. Tutup shift dan pastikan ringkasan jumlah transaksi, uang, dan beras tersimpan. Coba scan ulang QR yang telah dibayar; sistem tidak boleh memproses ulang.
 
-## C. Serah terima dan rekonsiliasi Bendahara
+## D. Serah terima dan rekonsiliasi Bendahara
 
 1. Masuk sebagai Bendahara sebelum shift Amil ditutup. Pastikan transaksi dari shift terbuka belum dapat dibuatkan berita acara.
 2. Setelah shift ditutup Amil, buat berita acara untuk shift tersebut.
@@ -58,7 +101,7 @@ Semua data pada prototype adalah data demo lokal. Jangan memakai identitas warga
 9. Ulangi dengan selisih bank dan pastikan dana belum dihitung sebagai saldo terverifikasi sampai selisih ditangani.
 10. Periksa bahwa saldo alokasi fleksibel tidak menghitung transaksi yang baru Paid atau hanya selesai tahap satu.
 
-## D. Koreksi terkendali dan audit
+## E. Koreksi terkendali dan audit
 
 1. Masuk sebagai Amil atau Operator. Ajukan koreksi pada transaksi yang sudah dibayar.
 2. Isi nilai usulan uang dan beras serta alasan. Pastikan transaksi asal tidak berubah.
@@ -68,7 +111,7 @@ Semua data pada prototype adalah data demo lokal. Jangan memakai identitas warga
 6. Buka Audit dan periksa status rantai SHA-256.
 7. Untuk uji teknis di lingkungan terisolasi, ubah satu detail entri audit melalui DevTools lalu periksa bahwa validasi rantai mendeteksi perubahan. Pulihkan data demo sesudah uji.
 
-## E. Persetujuan alokasi dan distribusi batch
+## F. Persetujuan alokasi dan distribusi batch
 
 1. Pastikan terdapat saldo yang sudah direkonsiliasi dan Mustahik terverifikasi.
 2. Masuk Bendahara dan buat alokasi fleksibel sebagai draf. Periksa bahwa jumlah uang dan kg tidak melampaui saldo sesudah seluruh draf dan alokasi aktif dikurangkan.
@@ -77,11 +120,23 @@ Semua data pada prototype adalah data demo lokal. Jangan memakai identitas warga
 5. Pastikan Pengurus tidak dapat mengubah transaksi, setoran, jurnal, data Mustahik atau master lembaga.
 6. Masuk Bendahara, buat Batch 1 dengan sebagian penerima dan tetapkan Relawan.
 7. Buat Batch 2 dari penerima yang tersisa. Penerima tidak boleh dimasukkan ke batch lain bila sudah dialokasikan atau telah disalurkan.
-8. Masuk Relawan pada perangkat mobile. Uji kamera dan input kode manual.
+8. Masuk Relawan pada perangkat mobile. Uji kamera, unggah satu gambar QR PNG/JPG, dan input kode manual. Gambar tanpa QR, gambar lebih dari 10 MB, serta gambar berisi beberapa QR harus ditolak tanpa membuat distribusi.
 9. Pastikan Relawan hanya melihat batch yang ditugaskan kepadanya.
 10. Konfirmasi satu penerima. Pastikan progres batch berubah dan penerima tidak dapat dicatat dua kali.
 
-## F. Role dan pembatasan akses
+## G. Shift Amil otomatis dan pelacakan
+
+1. Login sebagai Amil dan buka **Penerimaan & Verifikasi**. Pastikan tombol **Mulai Shift** tersedia dan tidak ada form untuk mengisi waktu atau membuat shift manual.
+2. Tekan **Mulai Shift**. Pastikan satu record baru dibuat pada `shiftSessions` dengan `amilId`, `tenantId`, `openedAt`, dan status `open`.
+3. Proses satu transaksi uji melalui QR, akad, dan konfirmasi penerimaan fisik. Pastikan transaksi berubah menjadi `Paid` dan `shiftId` menunjuk shift yang sedang aktif. Pastikan transaksi Pending atau batal tidak dihitung pada rekap shift.
+4. Buka **Pelacakan Shift Amil** sebagai Amil. Pastikan hanya shift akun tersebut yang terlihat, beserta waktu mulai, waktu selesai/durasi berjalan, jumlah transaksi, total uang dan total beras. Buka detail transaksi dan pastikan hanya transaksi `Paid` atau tahap lanjut yang terhubung pada shift tersebut yang tampil.
+5. Unduh CSV dan XLSX dari akun Amil. Pastikan laporan berisi data milik Amil tersebut saja dan menyertakan baris total berdasarkan hasil filter.
+6. Logout sebagai Amil. Pastikan shift otomatis menjadi `closed`, `closedAt` terisi, serta `transactionCount`, `moneyTotal`, `riceTotal`, dan `closeReason` disimpan. Ulangi pergantian akun Amil ke role lain; shift harus tertutup sebelum role baru aktif.
+7. Login sebagai Admin dan Pengurus. Pastikan keduanya dapat melihat semua shift pada lembaga aktif, memfilter berdasarkan Amil/rentang tanggal/status, mengurutkan waktu/durasi/jumlah/total, melihat detail, dan mengekspor CSV/XLSX. Pastikan shift lembaga lain tidak tercampur.
+8. Pastikan Admin/Pengurus tidak mendapatkan tombol untuk memulai, menutup, mengubah, atau membuat shift secara manual; hak aksesnya hanya peninjauan.
+9. Uji penutupan saat tab/browser ditutup pada browser aktual. Catat bahwa event `pagehide` adalah mekanisme best-effort prototype; penutupan server-side tetap wajib pada implementasi produksi.
+
+## H. Role dan pembatasan akses
 
 | Role | Yang perlu diuji | Batas akses yang diharapkan |
 |---|---|---|
@@ -93,18 +148,21 @@ Semua data pada prototype adalah data demo lokal. Jangan memakai identitas warga
 | Relawan | Batch dan QR penerima | Tidak melihat kas, daftar transaksi Muzakki atau alokasi yang tidak ditugaskan |
 | Pengurus | Laporan, audit, koreksi dan approval | Read-only untuk data operasional. Hanya aksi persetujuan program tersedia |
 
-## G. Laporan, dukungan dan kesiapan offline
+## I. Laporan, dukungan dan kesiapan offline
 
 1. Ubah filter periode dan jenis laporan. Pastikan ringkasan serta ekspor mengikuti filter.
 2. Unduh CSV dan XLSX. Periksa bahwa data uang dan beras mempunyai kolom/satuan masing-masing.
 3. Gunakan fungsi cetak browser dan pilih Simpan sebagai PDF.
-4. Unduh paket UPZ dan pastikan statusnya dijelaskan sebagai bahan ekspor, bukan upload langsung ke BAZNAS.
-5. Dari setiap role, kirim ticket bantuan, bug, saran, atau laporan keamanan. Pastikan ticket tersimpan lokal.
-6. Putuskan koneksi jaringan. Pastikan shell yang sudah di-cache tetap dapat dibuka dan perubahan simulasi masuk antrean lokal.
-7. Pulihkan koneksi. Tanpa endpoint API tidak ada sync cloud. Dengan endpoint uji khusus, validasi autentikasi, idempotensi, konflik, dan penerimaan event di server.
-8. Periksa dashboard, panduan role, diagram alur dan halaman Evaluasi Prototype.
+4. Unduh laporan operasional dan pastikan data yang diekspor mengikuti periode serta lembaga aktif.
+5. Dari setiap role Lembaga, kirim tiket bantuan, bug, saran, atau laporan keamanan. Pastikan tiket masuk ke `supportTickets` dengan `tenantId`, identitas pelapor, dan pesan awal.
+6. Masuk sebagai Admin SiZisNur. Buka **Tiket Bantuan**, pastikan tiket dari beberapa Lembaga terlihat bersama nama/ID Lembaga asal, lalu buka salah satu tiket dan balas dengan status **Menunggu jawaban Lembaga**.
+7. Masuk kembali sebagai pelapor. Pastikan balasan root tampil pada riwayat tiket, kirim informasi tambahan, dan pastikan status berubah menjadi **Menunggu Admin SiZisNur**. Uji pula balasan Admin Lembaga pada tiket milik role lain di tenant yang sama; role non-Admin tidak boleh melihat tiket pengguna lain.
+8. Kembali sebagai root, balas dan tandai tiket **Selesai**. Pastikan riwayat percakapan dan Audit Platform mencatat jawaban/status akhir.
+9. Putuskan koneksi jaringan. Pastikan shell yang sudah di-cache tetap dapat dibuka dan perubahan simulasi masuk antrean lokal.
+10. Pulihkan koneksi. Tanpa endpoint API tidak ada sync cloud. Dengan endpoint uji khusus, validasi autentikasi, idempotensi, konflik, dan penerimaan event di server.
+11. Periksa dashboard, panduan role, diagram alur dan halaman Evaluasi Prototype.
 
-## H. Acuan Workbook 1447H/2026M
+## J. Acuan Workbook 1447H/2026M
 
 1. Buka menu Acuan Workbook 1447H menggunakan Admin, Bendahara atau Pengurus.
 2. Cocokkan penerimaan Rp175.240.500, 3.114 jiwa, 980 blanko, beras zakat 1.882,6 kg, beras infak 71,5 kg, serta komposisi cached Mustahik 21/103/5.
@@ -112,32 +170,31 @@ Semua data pada prototype adalah data demo lokal. Jangan memakai identitas warga
 4. Buat Tahap 1 dan Tahap 2 workbook melalui Bendahara. Tahap 1 Rp71.900.000 dan 685 kg. Tahap 2 Rp76.387.500 dan 1.197,6 kg termasuk saldo agregat.
 5. Ajukan dan setujui dengan Pengurus.
 6. Pastikan gabungan alokasi dasar menjadi Rp148.287.500 dan 1.882,6 kg. Saldo Rp37.500 dan 13,04 paket tidak dialokasikan otomatis kepada penerima.
-7. Periksa pool insentif Q dan R yang masing-masing Rp8.000.000. Hubungan metode belum diputuskan.
-8. Catat seluruh anomali pada `docs/IMPLEMENTASI_WORKBOOK_1447H.md` sebagai item validasi.
+7. Catat anomali formula dan saldo historis pada `docs/IMPLEMENTASI_WORKBOOK_1447H.md` sebagai item validasi. Data historis workbook yang sudah tidak menjadi lingkup operasional tidak diuji sebagai fitur aplikasi.
 
 ## Catatan
 
 UAT ini perlu dijalankan bersama perwakilan Admin, Operator, Amil, Bendahara, Relawan, Pengurus, dan Muzakki. Hasil akhir memerlukan persetujuan tertulis stakeholder, pemeriksaan syariah dan hukum, serta uji keamanan sistem produksi.
 
 
-## I. Reset data, preset dataset, dan pemulihan fitur
+## K. Reset data, preset dataset, dan pemulihan fitur
 
 1. Login sebagai Admin SiZisNur (Root) dan buka Pengaturan Prototype. Pastikan tersedia ekspor cadangan, impor cadangan, reset ke dataset default, hapus semua data, Dataset Multi-Lembaga, dan Dataset Masjid An-Nur.
-2. Pilih **Dataset Masjid An-Nur**. Pastikan hanya satu lembaga (Masjid An-Nur) tersedia, dengan 129 record Mustahik sintetis dan menu Acuan Workbook 1447H beserta catatan anomali, angka agregat, tahap alokasi, dan temuan sumber.
-3. Pilih **Dataset Multi-Lembaga**. Pastikan dua lembaga contoh (Masjid An-Nur dan Masjid Al-Hikmah) tersedia, serta satu pengajuan Masjid Al-Falah berstatus menunggu. Pastikan data workbook dan 129 Mustahik tetap berada pada An-Nur.
+2. Pilih **Dataset Masjid An-Nur**. Pastikan hanya satu profil lembaga (Masjid An-Nur) dan akun lembaganya tersedia. Pastikan data Muzakki tetap ada, 129 record Mustahik sintetis tidak berubah, dan menu Acuan Workbook 1447H tetap memuat catatan anomali, angka agregat, tahap alokasi, serta temuan sumber. Pastikan periode, transaksi, setoran, alokasi, penyaluran, jadwal, tautan publik, dan catatan workspace kosong.
+3. Pilih **Dataset Multi-Lembaga**. Pastikan dua profil lembaga (Masjid An-Nur dan Masjid Al-Hikmah), akun masing-masing, dan data induk Muzakki/Mustahik tetap tersedia. Pastikan tidak ada pengajuan lembaga contoh, periode aktif/draf, atau record workspace operasional pada kedua tenant. Data workbook dan 129 Mustahik tetap berada pada An-Nur.
 4. Pilih **Hapus semua data**, ketik frasa konfirmasi `HAPUS SEMUA`, lalu muat ulang halaman. Pastikan tidak ada akun tenant yang tersisa atau dibuat ulang; hanya Admin SiZisNur (Root) yang dapat login. Khususnya, akun Relawan tidak boleh muncul sebagai pengguna tanpa lembaga.
 5. Buat akun Muzakki baru melalui registrasi mandiri saat tidak ada lembaga. Pastikan akun dapat dibuat tanpa memilih lembaga. Setelah login, Dashboard/Layanan Mandiri/Rencana Bayar menjelaskan **Belum ada Lembaga yang terdaftar**; jangan tampilkan tombol transaksi yang belum dapat digunakan.
 6. Dari Root, buat lembaga baru atau setujui pengajuan lembaga. Pastikan satu Daerah induk terbentuk otomatis. Login sebagai Admin lembaga baru, buka Master Wilayah Administratif, tambahkan RW dan RT, lalu uji pemilihannya pada form Muzakki/Mustahik.
-7. Periksa menu masing-masing role pada lembaga baru dan pada kedua preset. Admin harus dapat melihat dan mengatur Jadwal & Kehadiran, tetapi tidak boleh melihat Alokasi & Persetujuan, Penyaluran, atau Laporan & Statistik. Pastikan Amil, Operator, Bendahara, Relawan, dan Pengurus hanya melihat menu sesuai tanggung jawab serta panduan role.
+7. Periksa menu masing-masing role pada lembaga baru dan pada kedua preset. Admin harus dapat melihat Pelacakan Shift Amil pada lembaga aktif, tetapi tidak boleh melihat Alokasi & Persetujuan atau Penyaluran; akses laporan mengikuti matriks role saat ini. Pastikan Amil, Operator, Bendahara, Relawan, dan Pengurus hanya melihat menu sesuai tanggung jawab serta panduan role.
 8. Jalankan `node tests/dataset-role-reset.test.cjs` dan `node tests/prototype-settings.test.cjs`; keduanya harus lulus.
 
 
 
-## J. Portal Zakat Publik & Pendataan Mandiri (evaluasi simulasi)
+## L. Portal Zakat Publik & Pendataan Mandiri (evaluasi simulasi)
 
 > Jalankan hanya menggunakan data sintetis dan satu browser/profil yang sama. OTP yang ditampilkan di layar bukan OTP sungguhan; data tidak tersinkron ke perangkat lain. Fitur ini bukan kanal pembayaran nyata.
 
-1. Pilih Dataset Masjid An-Nur dan pastikan periode zakat aktif. Login bergantian sebagai Admin, Amil, dan Operator; pastikan menu **Formulir Publik & QR Warga** tersedia. Login sebagai Bendahara/Relawan/Pengurus/Muzakki dan pastikan menu pengelola tautan tidak tersedia.
+1. Pilih Dataset Masjid An-Nur. Karena preset dimulai tanpa periode, login sebagai Admin dan buat periode uji melalui menu **Periode Zakat**, lalu aktifkan periode tersebut. Setelah itu login bergantian sebagai Admin, Amil, dan Operator; pastikan menu **Formulir Publik & QR Warga** tersedia. Login sebagai Bendahara/Relawan/Pengurus/Muzakki dan pastikan menu pengelola tautan tidak tersedia.
 2. Sebagai Admin/Amil/Operator, buka Formulir Publik & QR Warga. Terbitkan tautan/QR. Pastikan tautan menunjukkan satu lembaga dan satu periode.
 3. Coba salin tautan, buka pratinjau, buat pesan WhatsApp, dan cetak banner. Pastikan banner memuat peringatan `EVALUASI SIMULASI` dan keterangan bahwa perangkat berbeda tidak berbagi database lokal.
 4. Salin URL tautan ke tab lain pada browser/profil yang sama. Pastikan halaman publik terbuka tanpa login dan menampilkan penanda evaluasi simulasi. Jangan menguji QR dari HP lain sebagai seolah-olah sinkronisasi produksi.
@@ -151,3 +208,147 @@ UAT ini perlu dijalankan bersama perwakilan Admin, Operator, Amil, Bendahara, Re
 12. Cabut tautan dari menu petugas. Pastikan pratinjau/URL lama tidak dapat membuka formulir. Pastikan periode tertutup atau lembaga dinonaktifkan juga menolak tautan.
 13. Jalankan `node tests/public-intake.test.cjs` dan seluruh tes `for f in tests/*.test.cjs; do node "$f"; done`.
 14. Baca `docs/PORTAL_ZAKAT_PUBLIK_EVALUASI.md`, khususnya bagian batasan prototype dan checklist produksi. Jangan publikasikan banner kepada warga untuk penggunaan riil sebelum backend, OTP provider, isolasi tenant, audit, dan seluruh gate keamanan dipenuhi.
+
+## M. OTP akun, lupa password, dan pengaturan keamanan
+
+> Seluruh kode OTP pada skenario ini adalah kode demo yang ditampilkan pada browser. Gunakan hanya akun/kontak sintetis. Jangan menganggapnya sebagai email/SMS/WhatsApp yang benar-benar dikirim.
+
+1. Reset dataset ke An-Nur atau gunakan akun sintetis yang sudah disiapkan. Buka **Login sebagai Muzakki**, lalu periksa tautan **Lupa password?**. Pastikan form menerima email atau nomor HP.
+2. Buka **Login sebagai Panitia** dan pilih setiap role yang akan diuji. Pastikan tautan pemulihan tersedia dan form lupa password mewajibkan pilihan role agar akun dengan kontak sama tidak tertukar.
+3. Jalankan lupa password untuk satu akun Muzakki. Pastikan OTP demo dibuat pada semua kanal kontak yang tersedia. Verifikasi satu kanal terlebih dahulu; pastikan kanal yang sudah diverifikasi diberi status selesai dan inputnya tidak diminta ulang. Verifikasi kanal sisanya.
+4. Uji kode salah hingga lima kali pada challenge terpisah; percobaan kelima harus mengunci challenge. Uji kode kedaluwarsa setelah 5 menit dan pastikan kode tersebut ditolak. Uji kirim ulang: permintaan sebelum 30 detik ditolak, maksimum tiga kirim ulang diterapkan, dan kode lama tidak lagi berlaku setelah kode baru dibuat.
+5. Setelah semua kanal pemulihan benar, masukkan password baru minimal 8 karakter dan konfirmasi. Pastikan hash password berubah, password baru dapat dipakai untuk login, dan password lama tidak lagi diterima. Pastikan audit keamanan tercatat.
+6. Ulangi pemulihan untuk akun Admin lembaga, Pengurus, Operator, Amil, Bendahara, dan Relawan dengan memilih role yang sesuai. Pastikan pencarian akun terikat pada tenant/role yang benar. Uji pula akun root dari pengaturan Profil Akun Root; root tidak boleh muncul sebagai pilihan Login Panitia.
+7. Buat akun Panitia baru melalui **Akun & Peran** sebagai Admin lembaga. Login normal dengan password awal; pastikan password benar belum cukup untuk membuat sesi apabila email/HP belum diverifikasi. Selesaikan OTP pada kedua kontak, lalu pastikan login berhasil dan status verifikasi tersimpan.
+8. Daftar Muzakki baru. Pastikan akun belum dibuat sebelum OTP email dan HP diverifikasi. Setelah berhasil, pastikan `emailVerifiedAt` dan `phoneVerifiedAt` terisi, tetapi akun tidak otomatis terhubung ke lembaga/person/kartu/membership.
+9. Ajukan lembaga dengan email dan HP sintetis. Pastikan pengajuan belum disimpan sebelum kedua OTP benar. Setelah disimpan, tinjau dan setujui dari root; pastikan status verifikasi kontak diteruskan ke akun Admin awal.
+10. Login sebagai Muzakki dan buka **Akun & Keamanan**. Pastikan field username, nama lengkap, email, HP, alamat lengkap, tombol verifikasi kontak, ubah password, dan tautan lupa password tersedia. Ubah email/HP; pastikan OTP terlebih dahulu ditujukan ke kontak lama yang telah terdaftar. Setelah OTP lama benar, nilai kontak baru disimpan dengan status belum terverifikasi. Jalankan verifikasi kanal baru untuk mengubah statusnya menjadi terverifikasi.
+11. Ulangi halaman **Akun & Keamanan** untuk Admin, Pengurus, Operator, Amil, Bendahara, dan Relawan. Pastikan akses dibatasi ke akun yang sedang aktif dan form ubah password meminta password saat ini serta OTP pada seluruh kontak yang tersedia.
+12. Buka konsol root → **Profil Akun Root** dan pastikan komponen pengaturan keamanan dapat dipakai tanpa mencampurkan akun root ke database/role lembaga.
+13. Pastikan perubahan kontak Muzakki tersinkron dengan record akun dan person membership yang memang terkait, tanpa membuat membership baru atau mengubah pilihan lembaga. Pastikan perubahan profil alamat/domilisi dan alur layanan mandiri tetap berjalan seperti sebelumnya.
+14. Uji **Akses Demo Langsung** secara terpisah. Jalur ini memang merupakan shortcut UAT dan tidak boleh dianggap sebagai login normal dengan OTP.
+15. Jalankan `node tests/authentication.test.cjs`, `node tests/public-intake.test.cjs`, lalu seluruh tes `for f in tests/*.test.cjs; do node "$f"; done`.
+
+**Kriteria penerimaan:** tidak ada akun baru/aksi sensitif yang melewati OTP sesuai kanal yang diwajibkan dalam jalur normal; password tidak berubah sebelum verifikasi selesai; kontak baru tidak disimpan sebelum diverifikasi; dan alur tenant, role, membership, transaksi, serta akses Demo tidak berubah. Semua temuan keamanan produksi tetap harus ditutup di backend, termasuk pengiriman provider nyata, rate limit server-side, anti-enumeration, validasi atomik, pencabutan sesi, dan audit server.
+
+## N. Kartu Muzakki per Lembaga, pencarian konter, dan simulasi pengiriman — 1 Desember 2026
+
+> Jalankan dengan dataset sintetis. Kartu QR Muzakki berbeda dari QR transaksi dan bukan bukti pembayaran. Pengiriman WhatsApp/email hanya simulasi lokal.
+
+1. Login sebagai Admin Lembaga pada dataset Multi-Lembaga. Buka Data Muzakki dan pastikan kolom pencarian mencari nama, nomor HP, email, ID person/Muzakki, serta kode kartu hanya pada tenant aktif.
+2. Buka kartu anggota yang sudah memiliki kartu. Pastikan nama, lembaga penerbit, kode, status, dan QR tampil. Unduh PNG; pastikan QR tercetak di gambar. Gunakan Cetak / Simpan PDF dan pilih Save as PDF; pastikan QR juga tampil.
+3. Pilih record legacy yang belum memiliki kartu (atau buat record uji). Terbitkan kartu dari Data Muzakki. Pastikan satu kartu saja dibuat dan modal simulasi pesan muncul; kanal WhatsApp dan email mengikuti kontak yang tersedia dan pratinjau pesan memuat kartu QR.
+4. Login sebagai Operator. Buka Input transaksi konter. Pastikan selector identitas terdaftar dan Input data baru tetap tersedia; pencarian menemukan Muzakki maupun Mustahik lembaga berdasarkan semua kunci yang didukung. Ikuti skenario P untuk menguji pembatasan kategori Mustahik dan pemisahan daftar pembayar.
+5. Tempel token QR kartu tenant aktif dan tekan Cari QR. Pastikan person yang benar dipilih. Uji kamera pada HTTPS bila `BarcodeDetector` tersedia, lalu unggah gambar QR PNG/JPG. Gambar tanpa QR dan gambar berisi beberapa QR harus ditolak. Masukkan token dari tenant lain; sistem harus menolaknya.
+6. Daftarkan person baru di konter dengan kontak sintetis. Pastikan pendaftaran menolak nomor HP atau email yang sudah dipakai person lain pada tenant sama. Gunakan kontak unik; simpan transaksi. Pastikan kartu baru dan simulasi pesan disiapkan serta QR transaksi tetap berstatus Pending.
+7. Login sebagai Amil dan ulangi pencarian serta bantuan input konter. Pastikan hak verifikasi tetap hanya di alur Scan QR/shift Amil, bukan pada Operator.
+8. Login sebagai Muzakki mandiri yang belum memilih lembaga. Pastikan akun global belum memiliki kartu. Gabung ke tenant pertama dengan kontak yang belum dipakai; pastikan person, membership, kartu, dan simulasi pesan dibuat. Gabung tenant kedua; pastikan kartu berbeda diterbitkan untuk tenant kedua.
+9. Buka Layanan Mandiri untuk setiap tenant dan periksa kartu yang cocok dengan tenant aktif. Unduh PNG dan PDF. Pastikan QR tenant pertama tidak diterima pada tenant kedua.
+10. Buka Formulir Publik tenant yang sama. Scan, unggah gambar, atau masukkan QR kartu, periksa identitas terisi, lalu lanjutkan. Pastikan OTP tetap diwajibkan dan hanya setelah OTP benar form beralih ke tahap transaksi. Uji OTP salah/kedaluwarsa tetap ditolak.
+11. Pada Formulir Publik, daftarkan identitas baru dengan kontak unik. Pastikan setelah OTP sukses person dan kartu dibuat sebelum transaksi, popup simulasi pesan berisi image/QR tampil, dan provider eksternal tidak diklaim terkirim.
+12. Uji kontak duplikat: gunakan HP atau email milik person lain dalam tenant yang sama; simpan/join harus ditolak. Setelah mengganti data fixture menjadi kontak unik, alur lanjut. Gunakan kontak sama pada tenant berbeda; membership dan kartu masing-masing boleh terbentuk.
+13. Jalankan `node tests/muzakki-registration.test.cjs`, `node tests/public-intake.test.cjs`, `node tests/role-guides.test.cjs`, lalu seluruh suite `for f in tests/*.test.cjs; do node "$f"; done`.
+14. Catat keputusan yang masih terbuka untuk kebijakan kontak dan kartu: kontak keluarga bersama dan pengecualiannya, wali/alternatif, perubahan kontak, siapa boleh menerbitkan ulang/menonaktifkan kartu, masa berlaku/rotasi token, persetujuan delivery, provider resmi, serta retensi gambar/notifikasi. Keputusan input tanggungan bernama/jumlah saja pada bagian O telah final dan tidak perlu dimintakan persetujuan ulang.
+
+
+## O. Tanggungan keluarga opsional pada identitas Muzakki — keputusan stakeholder 3 Desember 2026
+
+> Gunakan data sintetis. Keputusan fitur ini telah disahkan stakeholder; UAT berikut memverifikasi implementasi dan menjaga agar pengecualian akun mandiri serta sinkronisasi Fitrah tidak berubah.
+
+1. Login sebagai Admin Lembaga, Operator, atau Amil sesuai hak akses. Buka **Data Muzakki → Tambah Muzakki**. Isi identitas sintetis dan uji mode bernama: masukkan setidaknya dua anggota, masing-masing nama lengkap serta hubungan. Simpan dan pastikan ringkasan muncul di kolom **Tanggungan keluarga** pada direktori.
+2. Tambahkan person kedua dan uji mode **Jumlah saja** dengan angka tertentu (misalnya 4). Pastikan direktori menampilkan jumlah dan keterangan bahwa nama tidak dicatat; periksa record `persons[].familyDependents` memastikan `members` kosong dan tidak ada nama keluarga yang disimpan.
+3. Uji validasi mode bernama: baris dengan nama tanpa hubungan atau hubungan tanpa nama harus ditolak. Uji mode jumlah: kosong, pecahan, nol, atau nilai lebih dari 1.000 harus ditolak; bilangan bulat 1–1.000 diterima.
+4. Pada **Input Transaksi Konter**, pilih person yang sudah terdaftar. Pastikan nilai tanggungan tersimpan dimuat kembali ke editor, dan form Fitrah memakai jumlah tersebut. Uji juga QR kartu untuk memilih person; hasilnya harus sama dengan pencarian.
+5. Buat person baru langsung dari Input Transaksi Konter dengan mode bernama dan transaksi Fitrah. Pastikan data person dan transaksi tersimpan, dan jumlah total jiwa Fitrah sesuai jumlah anggota.
+6. Uji transaksi campuran Fitrah uang + Fitrah beras dengan target 4 jiwa. Atur kuantitas kedua baris sehingga totalnya 4. Pastikan kalkulator menampilkan jumlah sinkron 4 jiwa, total uang dan beras tetap dipisah, dan satu transaksi/QR tetap dipakai.
+7. Uji lebih banyak baris Fitrah daripada jumlah tanggungan (misalnya tiga media Fitrah untuk dua jiwa). Sistem harus menolak dan memberi arahan menggabungkan atau mengurangi rincian. Pastikan Maal, Profesi, Fidyah, Kafarat, dan Infak/Sedekah tidak ikut diubah oleh jumlah tanggungan.
+8. Uji identitas tanpa tanggungan. Pastikan atribut `familyDependents` tidak dibuat untuk person baru, tetapi transaksi Fitrah memakai default satu jiwa. Pastikan default tersebut tidak ditampilkan sebagai anggota bernama.
+9. Buka Formulir Publik lembaga. Pada langkah identitas, uji mode bernama serta jumlah saja. Selesaikan OTP demo; pastikan data tanggungan tetap tersedia pada identitas person setelah OTP. Pada langkah transaksi, pastikan total jiwa Fitrah tersinkron lintas media.
+10. Uji Formulir Publik untuk identitas yang sudah memiliki tanggungan. Pastikan nilai tersimpan pada person dipakai sebagai fallback ketika tidak ada input tanggungan baru, dan data sebelumnya tidak hilang hanya karena form tidak mengirim pilihan baru.
+11. Login sebagai Muzakki mandiri. Pastikan form registrasi akun global tidak menampilkan **Tanggungan keluarga (opsional)**. Kelola keluarga hanya melalui **Layanan Mandiri → Data keluarga tanggungan**, lalu periksa perubahan dicerminkan ke person pada semua membership aktif akun tersebut.
+12. Buat rencana transaksi mandiri pada periode yang tersedia. Pastikan jumlah awal Fitrah memakai jumlah keluarga dari menu Layanan Mandiri; uji Fitrah uang + beras dan pastikan total seluruh baris tetap sama dengan jumlah keluarga.
+13. Buka setiap identitas person melalui direktori tenant yang relevan. Pastikan tanggungan hanya tampil pada Lembaga/person yang sesuai dan tidak tercampur dengan akun global atau membership tenant lain.
+14. Pastikan status Pending, QR, kalkulasi kategori selain Fitrah, verifikasi Amil, shift, setoran dan jurnal tidak berubah akibat data keluarga.
+15. Jalankan `node tests/muzakki-registration.test.cjs`, `node tests/public-intake.test.cjs`, `node tests/transaction-calculator.test.cjs`, `node tests/role-guides.test.cjs`, lalu seluruh suite `node --test tests/*.test.cjs`.
+
+
+
+## P. Pemisahan Mustahik pada input konter dan daftar transaksi — 4 Desember 2026
+
+> Jalankan pada dataset sintetis dengan satu Lembaga dan periode aktif. Status pembayaran tetap mengikuti Pending–QR–verifikasi Amil; jangan menganggap submit konter sebagai penerimaan uang.
+
+1. Login sebagai Operator atau Amil, buka **Input transaksi konter**, dan pastikan label pemilih berubah menjadi **Identitas terdaftar (opsional)**. Search serta dropdown harus menampilkan identitas Muzakki dan Mustahik pada Lembaga aktif.
+2. Pilih person Mustahik berstatus **terverifikasi**. Pastikan label identitas menyatakan Mustahik, field tanggungan keluarga disembunyikan/dinonaktifkan, dan sinkronisasi jiwa Fitrah dimatikan.
+3. Buka dropdown jenis pada baris pertama. Pastikan hanya **Fidyah**, **Kafarat**, dan **Infak/Sedekah** yang tersedia. Tambahkan baris kedua dan pastikan pembatasan yang sama diterapkan kembali.
+4. Uji validasi submit dengan payload Zakat Fitrah, Zakat Maal, dan Zakat Profesi secara terpisah. Ketiganya harus ditolak dan tidak boleh membuat record transaksi. Ulangi dengan Fidyah, Kafarat, dan Infak/Sedekah; komposisi non-zakat harus dapat dicatat.
+5. Simpan transaksi Fidyah untuk Mustahik. Pastikan `payerType` bernilai `mufdi_munfiq`, kartu Muzakki tidak diterbitkan hanya karena transaksi non-zakat, ringkasan kuantitas memakai satuan hari, dan status awal tetap `pending`.
+6. Ulangi dengan transaksi Kafarat dan Infak/Sedekah. Pastikan satuan Kafarat adalah kasus dan transaksi Infak/Sedekah tidak menampilkan jumlah jiwa yang tidak relevan.
+7. Pilih kembali person Muzakki terdaftar atau Input data baru. Pastikan dropdown memulihkan keenam kategori; kalkulator bersama dan sinkronisasi tanggungan/jiwa Fitrah berfungsi seperti sebelum pemilihan Mustahik.
+8. Buat transaksi gabungan Zakat Fitrah + Infak/Sedekah untuk person non-Mustahik. Pastikan transaksi dikelompokkan sebagai Muzakki karena memiliki rincian zakat; transaksi murni Fidyah/Kafarat/Infak/Sedekah harus masuk kelompok Mufdi/Munfiq.
+9. Buka halaman **Penerimaan dan Verifikasi Amil**. Pastikan terlihat dua bagian terpisah: **Daftar transaksi Muzakki** dan **Daftar transaksi Mufdi/Munfiq**, masing-masing dengan kolom Sumber Input dan empty state jika belum ada data.
+10. Buka struk digital, cetak thermal, dan pratinjau verifikasi untuk transaksi Mufdi/Munfiq. Pastikan nama pihak pembayar tidak disebut Muzakki, labelnya sesuai kelompok, satuan hari/kasus tidak disebut jiwa, dan panduan verifikasi tidak memuat niat Zakat Fitrah untuk transaksi non-zakat.
+11. Uji record calon Mustahik yang belum terverifikasi dan record yang ditolak. Keduanya tidak boleh otomatis mendapat pembatasan kategori penerima; status verifikasi tetap menjadi acuan.
+12. Verifikasi transaksi Pending dengan prosedur Amil yang sudah ada. Pastikan kewajiban shift, pencocokan uang/beras, akad yang relevan, status Paid, serah terima Bendahara, rekonsiliasi, jurnal, dan audit tidak berubah.
+13. Jalankan `node tests/muzakki-registration.test.cjs`, `node tests/transaction-calculator.test.cjs`, `node tests/transaction-line-adaptivity.test.cjs`, dan seluruh suite `node --test tests/*.test.cjs`.
+
+**Kriteria penerimaan:** Mustahik terverifikasi tidak dapat diproses sebagai pembayar zakat pada Input Transaksi Konter; daftar transaksi mengelompokkan berdasarkan rincian zakat atau non-zakat; dan kalkulator bersama, kanal Mandiri/Publik, status Pending, QR, shift, verifikasi, setoran, serta rekonsiliasi tetap lulus regresi.
+
+
+## Q. Grafik penerimaan per kategori — filter Diterima — 4 Desember 2026
+
+1. Masuk sebagai salah satu role lembaga yang dapat membuka Dashboard. Pastikan panel **Grafik Penerimaan per Kategori** menampilkan filter media **Uang/Beras** dan status **Diterima**, **Terverifikasi**, serta **Tersalurkan**.
+2. Siapkan transaksi uji Pending, Paid yang disahkan Amil, dan transaksi yang telah berlanjut ke `disetor`, `kas_diterima`, serta `terverifikasi`. Pastikan Pending tidak dihitung pada status Diterima, sedangkan transaksi yang sudah disahkan Amil tetap terhitung saat statusnya berlanjut ke proses Bendahara.
+3. Pilih **Diterima**. Cocokkan jumlah per kategori dengan rincian transaksi yang telah disahkan Amil; pastikan uang dan beras dijumlahkan terpisah. Batal dan kedaluwarsa tidak dihitung.
+4. Ubah media Uang ke Beras dan kembali ke Uang. Pastikan hanya satuan yang ditampilkan yang berubah dan nominal kategori mengikuti media yang dipilih.
+5. Pilih **Terverifikasi**. Pastikan grafik hanya mengambil transaksi yang terhubung dengan berita acara setoran berstatus `terverifikasi`; Paid tanpa hubungan berita acara yang lulus rekonsiliasi tidak boleh masuk.
+6. Pilih **Tersalurkan**. Pastikan grafik memakai record distribusi berstatus `tersalurkan`; rincian kategori yang hilang/tidak lengkap/tidak cocok ditampilkan sebagai **Belum dipetakan**, bukan ditebak.
+7. Berpindah antarfilter dan pastikan perubahan hanya memengaruhi tampilan grafik. Status transaksi, shift Amil, berita acara Bendahara, jurnal, alokasi, dan distribusi tidak berubah.
+
+**Kriteria penerimaan:** Diterima merepresentasikan transaksi yang telah disahkan Amil (`paid` dan tahap lanjutannya), Terverifikasi tetap memerlukan berita acara yang lulus rekonsiliasi Bendahara, dan Tersalurkan tetap memerlukan konfirmasi distribusi. Filter Uang/Beras berlaku pada ketiganya tanpa perubahan business logic alur transaksi.
+
+
+## Validasi kontak dan konfirmasi perubahan identitas konter — 4 Desember 2026
+
+1. Sebagai Operator/Amil, buat identitas walk-in dan transaksi dengan email serta nomor HP kosong. Pastikan penyimpanan tetap berhasil.
+2. Isi nomor HP dengan huruf di tengah digit pada formulir konter, akun, dan formulir publik. Pastikan karakter huruf ditolak/dihilangkan saat input dan submit tidak menerima nilai yang tidak valid.
+3. Isi hanya email valid pada registrasi mandiri dan formulir publik. Pastikan satu challenge email dibuat dan akun/person tidak disimpan sebelum OTP terverifikasi.
+4. Isi hanya nomor HP valid pada registrasi mandiri dan formulir publik. Pastikan satu challenge nomor HP/WhatsApp dibuat dan akun/person tidak disimpan sebelum OTP terverifikasi.
+5. Isi email dan nomor HP sekaligus pada kedua jalur mandiri. Pastikan seluruh kanal yang diisi memiliki OTP dan wajib diverifikasi.
+6. Pada input transaksi konter, pilih Muzakki terdaftar lalu ubah nama/kontak/alamat/wilayah/tanggungan. Batalkan konfirmasi tambahan dan pastikan tidak ada perubahan identitas maupun transaksi. Ulangi dan setujui; pastikan keduanya tersimpan.
+7. Ulangi transaksi tanpa perubahan identitas atau dengan person baru. Pastikan tidak muncul konfirmasi perubahan person terdaftar.
+
+
+## R. Validasi nama tenant-scoped dan penautan akun sosial — 4 Desember 2026
+
+> Gunakan dataset sintetis atau akun uji. Nama dan skor kemiripan hanya mengundang konfirmasi, bukan bukti identitas. Jangan gunakan alamat/kontak warga sungguhan.
+
+1. Pada lembaga A, buat person Muzakki dengan nama `Joko Pratama`, kontak dan alamat sintetis. Buat person kedua dengan nama lengkap yang sama tetapi kontak/alamat berbeda. Pastikan dialog konfirmasi menampilkan nama lengkap terdaftar, nomor/email tersamarkan, dan alamat yang disamarkan sebagian.
+2. Pilih **Bukan orang yang sama** dan nama panggilan `Jo`. Simpan. Buat identitas ketiga dengan nama lengkap `Joko Pratama`; gunakan panggilan `Jo` lagi. Pastikan ditolak. Ulangi dengan `Joko A`; pastikan diterima.
+3. Buat identitas `Jonatan Pratama` dan gunakan panggilan `Jo`. Pastikan dapat diterima karena nama lengkap berbeda. Pastikan aturan ini berlaku pada lembaga A saja: di lembaga B, nama panggilan yang sama boleh dipakai.
+4. Uji kemiripan: variasikan kapitalisasi, aksen, tanda baca, spasi, salah ketik ringan, atau penambahan token nama. Pastikan kandidat yang terdeteksi memunculkan konfirmasi. Untuk hasil yang bukan orang sama, pilih Bukan orang yang sama dan pastikan nama panggilan diminta. Jangan mengasumsikan dua nama mirip adalah orang yang sama.
+5. Uji batas tenant: buat nama sama di lembaga A dan B. Saat input di A, kandidat dari B tidak boleh ditampilkan atau memblokir nama panggilan di A.
+6. Uji jalur Mustahik pada **Data Mustahik**. Gunakan nama yang sama/mirip dengan person yang sudah ada, periksa detail tersamarkan, lalu uji pilihan orang yang sama dan orang berbeda. Pastikan relasi survei/record Mustahik tidak dipindahkan diam-diam.
+7. Uji pembuatan akun Panitia melalui **Akun & Peran**. Nama yang sama/mirip dengan person atau Panitia lain pada lembaga harus memunculkan konfirmasi. Jika berbeda, panggilan yang bentrok untuk nama lengkap sama harus ditolak; panggilan yang sama bagi nama lengkap berbeda boleh. Kontak tetap mengikuti validasi unik sesuai role yang sudah berlaku.
+8. Login sebagai Muzakki mandiri yang belum memiliki membership. Daftarkan akun global dengan nama yang sama dengan person di lembaga A. Pastikan registrasi global tidak menampilkan pencarian tenant dan tidak membuat person/membership. Saat join ke lembaga A, pastikan dialog baru muncul. Uji orang yang sama (membership memakai person yang ditemukan) dan orang berbeda (person baru dengan nama panggilan valid).
+9. Pada Formulir Publik lembaga A, selesaikan OTP terlebih dahulu. Masukkan nama sama/mirip dengan record terdaftar walaupun kontak dan alamat berbeda. Pastikan konfirmasi muncul setelah OTP. Pilih record yang tepat atau buat person berbeda dengan nama panggilan yang valid; pastikan proses publik tetap tenant-scoped. Bila memilih orang yang sama, kontak/alamat/data keluarga lama harus tetap utuh karena OTP hanya membuktikan kontak yang diajukan.
+10. Uji profil Muzakki/Panitia yang telah terhubung ke person: ubah nama menjadi sama dengan person lain dan pilih bahwa orangnya sama. Pastikan aplikasi tidak melakukan merge otomatis dan memberi pesan untuk peninjauan Admin; transaksi, kartu, membership dan riwayat lama harus tetap merujuk ID person asal.
+11. Buka **Akun & Keamanan**. Ubah username dan pastikan format serta keunikan global; ubah nama dan alamat; ubah email/nomor HP. Pastikan seluruh perubahan memerlukan OTP ke kontak terdaftar sebelumnya. Setelah OTP lolos, kontak baru tersimpan dengan status belum diverifikasi dan baru berubah status sesudah proses verifikasi kontak baru dijalankan.
+12. Ubah password: masukkan password saat ini salah dan pastikan ditolak; ulangi dengan password saat ini benar, password baru minimal 8 karakter, konfirmasi cocok, lalu selesaikan OTP. Pastikan password baru dapat dipakai login dan password lama tidak lagi valid.
+13. Pada **Akun & Keamanan**, tautkan Google, Facebook, dan Microsoft secara bergantian melalui OTP simulasi. Pastikan status lokal berubah menjadi tertaut; pada form login, pilihan sosial hanya muncul sebagai penanda akun lokal tertaut dan tetap meminta OTP kontak SiZisNur. Pastikan UI tidak mengklaim OAuth/provider eksternal telah diverifikasi.
+14. Pastikan tombol login **Microsoft** menggantikan Apple, dan tidak ada tombol Apple aktif pada form login. Pastikan login email/username/password yang sudah ada tetap berfungsi.
+15. Jalankan `node tests/identity-validation.test.cjs`, `node tests/authentication.test.cjs`, `node tests/public-intake.test.cjs`, lalu `node --test tests/*.test.cjs`.
+
+**Kriteria penerimaan:** deteksi nama hanya pada tenant aktif; konfirmasi selalu meminta keputusan manusia; nama panggilan unik untuk nama lengkap yang sama saja; akun Muzakki global tidak dicari sebelum join; Formulir Publik memeriksa setelah OTP walaupun kontak/alamat berbeda; perubahan person tidak menggabungkan record berelasi; akun profil/password melewati OTP pada kontak yang telah terdaftar; dan penautan sosial tetap dinyatakan simulasi sampai OAuth/OIDC backend tersedia.
+
+
+## R. ID Pendaftaran dan Kartu Mustahik untuk penerimaan zakat — 7 Desember 2026
+
+1. Login sebagai Admin Lembaga, buat survei Mustahik baru, dan pastikan field **ID Pendaftaran** tampil read-only. Simpan survei; periksa enam digit awal sesuai tanggal lokal input (`DDMMYY`) dan empat digit berikutnya merupakan nomor urut otomatis. Buat record berikutnya pada hari dan lembaga yang sama untuk memastikan nomor urut bertambah; edit record lama dan pastikan ID tidak berubah.
+2. Ubah status survei menjadi **Terverifikasi** melalui alur verifikasi yang ada. Pada direktori/Detail Mustahik, pastikan ID Pendaftaran terlihat dan aksi **Kartu** tersedia hanya setelah verifikasi.
+3. Buka Kartu Mustahik. Periksa nama, ID Pendaftaran, asnaf, lembaga penerbit, dan QR. Unduh PNG serta buka Cetak / Simpan PDF; pastikan isi kartu dan QR merujuk record yang sama. Data kartu yang diterbitkan mencatat waktu dan Admin penerbit pada audit.
+4. Siapkan alokasi yang disetujui dan batch yang memuat Mustahik tersebut, lalu tugaskan batch kepada akun Relawan. Login sebagai Relawan dan pilih batch tugas yang benar.
+5. Scan QR pada Kartu Mustahik (kamera atau unggah gambar) atau masukkan ID Pendaftaran. Pastikan sistem menampilkan penerima, asnaf, dan nilai bantuan dari alokasi untuk konfirmasi. Kartu/ID dari lembaga lain, token dengan ID Pendaftaran yang tidak cocok, atau Mustahik di luar batch harus ditolak.
+6. Konfirmasi penyerahan satu kali. Scan kembali penerima yang sama pada batch tersebut; pastikan sistem menolak pencatatan ganda. Pastikan pemindaian tidak dapat mengonfirmasi penyaluran tanpa aksi **Konfirmasi bantuan diterima**.
+7. Ulangi pada record lama/backup V5. Pastikan ID yang belum ada dimigrasikan otomatis menggunakan tanggal pembuatan bila tersedia, ID yang sudah valid tidak berubah, dan impor database kembali memastikan ID terisi.
+
+**Kriteria penerimaan:** ID dibuat sistem dan read-only, unik pada lembaga untuk tanggal yang sama, stabil saat edit, kartu hanya tersedia untuk Mustahik terverifikasi, serta QR/ID tetap melewati pemeriksaan tenant, batch tugas, dan duplikasi penyaluran Relawan.

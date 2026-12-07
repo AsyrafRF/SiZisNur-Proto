@@ -1,0 +1,138 @@
+/* Iconify baseline and SiZisNur interaction polish. */
+iconify-icon {
+  display: inline-flex;
+  width: 1em;
+  height: 1em;
+  align-items: center;
+  justify-content: center;
+  vertical-align: -0.14em;
+  flex: 0 0 auto;
+  line-height: 1;
+}
+iconify-icon:not(:defined)::before {
+  content: attr(data-fallback);
+  display: inline-block;
+  font: inherit;
+  line-height: 1;
+}
+.sn-icon { color: currentColor; }
+.nav-btn .ic iconify-icon { width: 1.2em; height: 1.2em; font-size: 18px; }
+.stat-icon iconify-icon { width: 1.15em; height: 1.15em; }
+.lp-feature-icon iconify-icon { width: 1.2em; height: 1.2em; }
+.auth-choice-icon iconify-icon { width: 1.2em; height: 1.2em; }
+.sn-error-icon iconify-icon { width: 27px; height: 27px; }
+.sn-error-note iconify-icon { width: 17px; height: 17px; margin-top: 1px; flex: 0 0 17px; }
+
+/* Landing-page AOS fallback is used only when the AOS CDN cannot be reached. */
+html.sn-aos-fallback .landing-page [data-aos] {
+  opacity: 0;
+  transform: translate3d(0, 22px, 0);
+  transition: opacity 680ms ease, transform 680ms cubic-bezier(.2,.7,.2,1);
+}
+html.sn-aos-fallback .landing-page [data-aos="zoom-in"] { transform: scale(.94); }
+html.sn-aos-fallback .landing-page [data-aos="fade-right"] { transform: translate3d(-22px, 0, 0); }
+html.sn-aos-fallback .landing-page [data-aos].aos-animate { opacity: 1; transform: none; }
+html.sn-reduced-motion .landing-page [data-aos] { opacity: 1 !important; transform: none !important; transition: none !important; }
+
+/* The hero preview gently floats while the four workflow stages auto-cycle. */
+.landing-page .lp-product-visual {
+  isolation: isolate;
+  animation: sn-hero-float 6.8s ease-in-out infinite;
+  will-change: transform;
+}
+.landing-page .lp-screen {
+  transform-origin: center;
+  animation: sn-screen-drift 9s ease-in-out infinite;
+  transition: box-shadow 260ms ease;
+}
+.landing-page .lp-visual-glow { animation: sn-glow-pulse 5.5s ease-in-out infinite; }
+.landing-page .lp-float-one { animation: sn-badge-float-a 5.2s ease-in-out infinite; }
+.landing-page .lp-float-two { animation: sn-badge-float-b 6.1s ease-in-out infinite; }
+.landing-page .lp-screen-head { gap: 12px; }
+.landing-page .lp-menu-toggle { flex-direction: row; gap: 0; }
+.landing-page .lp-menu-toggle > iconify-icon { width: 21px; height: 21px; font-size: 21px; }
+.landing-page .lp-menu-toggle > span { display: none !important; }
+.landing-page .lp-screen-tools { display: inline-flex; align-items: center; gap: 9px; min-width: 0; }
+.landing-page .lp-demo-toggle {
+  display: inline-grid;
+  place-items: center;
+  width: 29px;
+  height: 29px;
+  padding: 0;
+  border: 1px solid rgba(255,255,255,.28);
+  border-radius: 9px;
+  color: #fff;
+  background: rgba(255,255,255,.12);
+  cursor: pointer;
+  transition: background .2s ease, transform .2s ease;
+}
+.landing-page .lp-demo-toggle:hover { background: rgba(255,255,255,.22); transform: translateY(-1px); }
+.landing-page .lp-demo-toggle:focus-visible { outline: 2px solid #f4d994; outline-offset: 3px; }
+.landing-page .lp-demo-toggle iconify-icon { width: 15px; height: 15px; }
+.landing-page .lp-screen-step { border-radius: 9px; padding-inline: 9px; transition: background .35s ease, border-color .35s ease, transform .35s ease, box-shadow .35s ease; }
+.landing-page .lp-screen-step.is-demo-active {
+  position: relative;
+  z-index: 1;
+  padding-inline: 12px;
+  background: #eef8f1;
+  border-bottom-color: transparent;
+  box-shadow: 0 5px 16px rgba(11,122,75,.12);
+  transform: translateX(4px);
+}
+.landing-page .lp-screen-step.is-demo-active .lp-screen-num { background: #0b7a4b; color: #fff; }
+.landing-page .lp-screen-step.is-demo-active em { color: #0b7a4b; font-weight: 800; }
+.landing-page .lp-product-visual iconify-icon { vertical-align: -0.16em; }
+.landing-page .lp-feature-icon iconify-icon { font-size: 23px; }
+.landing-page .lp-demo-note > span { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 28px; }
+
+/* Replace typographic plus/minus decorations with matching Iconify controls. */
+.manual-faq > summary::after,
+.manual-faq[open] > summary::after,
+.my-zis-tools > summary::after,
+.my-zis-tools[open] > summary::after { content: none !important; }
+.sn-details-toggle-icons { display: inline-flex; align-items: center; margin-left: auto; color: var(--main); }
+.sn-details-toggle-icons iconify-icon { width: 17px; height: 17px; }
+.sn-details-toggle-icons [data-sizisnur-details-toggle="open"] { display: none; }
+details[open] > summary .sn-details-toggle-icons [data-sizisnur-details-toggle="closed"] { display: none; }
+details[open] > summary .sn-details-toggle-icons [data-sizisnur-details-toggle="open"] { display: inline-flex; }
+
+@keyframes sn-hero-float {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -9px, 0); }
+}
+@keyframes sn-screen-drift {
+  0%, 100% { transform: rotate(-1.4deg) translateY(0); }
+  50% { transform: rotate(-.4deg) translateY(-4px); }
+}
+@keyframes sn-glow-pulse {
+  0%, 100% { opacity: .72; transform: scale(.98); }
+  50% { opacity: 1; transform: scale(1.04); }
+}
+@keyframes sn-badge-float-a {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0); }
+  50% { transform: translate3d(0, -10px, 0) rotate(-1deg); }
+}
+@keyframes sn-badge-float-b {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0); }
+  50% { transform: translate3d(0, 8px, 0) rotate(1deg); }
+}
+
+@media (max-width: 720px) {
+  .landing-page .lp-screen-head { padding: 11px 13px; }
+  .landing-page .lp-screen-tools { gap: 6px; }
+  .landing-page .lp-screen-indicator { font-size: 8px; }
+  .landing-page .lp-demo-toggle { width: 27px; height: 27px; flex: 0 0 27px; }
+  .landing-page .lp-float-one { right: -8px; }
+  .landing-page .lp-float-two { left: -8px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-page .lp-product-visual,
+  .landing-page .lp-screen,
+  .landing-page .lp-visual-glow,
+  .landing-page .lp-float-one,
+  .landing-page .lp-float-two { animation: none !important; }
+  .landing-page .lp-screen-step { transition: none !important; }
+}
+
+html.sn-aos-fallback .landing-page [data-aos="fade"] { transform: none; }

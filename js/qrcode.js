@@ -1255,4 +1255,24 @@ QRCode.createBytes = function(buffer, rsBlocks) {
 module.exports = QRCode;
 
 };
-window.ZakatQR = function(value){const QR=req('index'), L=req('QRErrorCorrectLevel'); const qr=new QR(0,L.M);qr.addData(value);qr.make();let n=qr.getModuleCount(), size=n+8, a=['<svg xmlns="http://www.w3.org/2000/svg" width="168" height="168" viewBox="0 0 '+size+' '+size+'" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="white"/>'];for(let r=0;r<n;r++){for(let c=0;c<n;c++){if(qr.isDark(r,c))a.push('<rect x="'+(c+4)+'" y="'+(r+4)+'" width="1" height="1" fill="#071f28"/>')}}a.push('</svg>');return a.join('');};})();
+window.ZakatQR = function(value){
+  const QR=req('index'), L=req('QRErrorCorrectLevel')
+  // High error correction keeps the QR readable after the small center brand mark is added.
+  const qr=new QR(0,L.H)
+  qr.addData(value)
+  qr.make()
+  const n=qr.getModuleCount()
+  const size=n+8
+  const markSize=Math.max(7,Math.min(11,Math.round(n*.18)))
+  const plateSize=markSize+2
+  const plateX=(size-plateSize)/2
+  const plateY=(size-plateSize)/2
+  const logoX=(size-markSize)/2
+  const logoY=(size-markSize)/2
+  const a=['<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="168" height="168" viewBox="0 0 '+size+' '+size+'" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="white"/>']
+  for(let r=0;r<n;r++){for(let c=0;c<n;c++){if(qr.isDark(r,c))a.push('<rect x="'+(c+4)+'" y="'+(r+4)+'" width="1" height="1" fill="#071f28"/>')}}
+  a.push('<rect x="'+plateX+'" y="'+plateY+'" width="'+plateSize+'" height="'+plateSize+'" rx="1.8" fill="#fff"/>')
+  a.push('<image href="assets/sizisnur-logo-mark.png" xlink:href="assets/sizisnur-logo-mark.png" x="'+logoX+'" y="'+logoY+'" width="'+markSize+'" height="'+markSize+'" preserveAspectRatio="xMidYMid meet"/>')
+  a.push('</svg>')
+  return a.join('')
+};})();

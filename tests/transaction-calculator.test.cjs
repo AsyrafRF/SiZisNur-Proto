@@ -37,6 +37,7 @@ vm.createContext(context);
 vm.runInContext(source, context, { timeout: 5000 });
 
 const db = window.__SiZisNurBridge.db;
+db.periods.push({ id: 'PR-CALC-TEST', tenantId: 'TN-ANNUR', name: 'Periode Uji Kalkulator', status: 'aktif', openedAt: '2026-11-01' });
 const annurRules = db.rules.find((x) => x.tenantId === 'TN-ANNUR');
 const alhikmahRules = db.rules.find((x) => x.tenantId === 'TN-ALHIKMAH');
 assert.equal(annurRules.moneyRate, 45000, 'existing lembaga fitrah rate is retained');
@@ -50,6 +51,17 @@ const makePayment = window.__SIZISNUR_TRANSACTION_PAYMENT;
 const formFields = window.__SIZISNUR_TRANSACTION_FORM_FIELDS;
 assert.equal(typeof calculate, 'function', 'shared calculation engine should be available');
 assert.equal(typeof makePayment, 'function', 'transaction payment splitter should be available');
+
+const transactionPolicy = window.__SIZISNUR_TRANSACTION_POLICY
+assert.equal(transactionPolicy.ttlMs, 2 * 60 * 60 * 1000, 'all transaction channels must use a two-hour verification window')
+assert.equal(transactionPolicy.expiresAt('2026-11-23T07:00:00.000Z'), '2026-11-23T09:00:00.000Z', 'expiry is measured from the transaction creation timestamp')
+const legacyPending = { status: 'pending', createdAt: '2026-11-23T07:00:00.000Z', expiresAt: '2026-11-24T07:00:00.000Z' }
+assert.equal(transactionPolicy.normalizePendingExpiry(legacyPending), true, 'legacy pending records should be normalized')
+assert.equal(legacyPending.expiresAt, '2026-11-23T09:00:00.000Z', 'legacy 24-hour expiry is replaced with the original creation time plus two hours')
+assert.equal(transactionPolicy.isExpired(legacyPending, Date.parse('2026-11-23T09:00:00.000Z')), true, 'the exact deadline is expired and cannot be verified')
+const legacyWithoutTimestamp = { status: 'pending' }
+transactionPolicy.normalizePendingExpiry(legacyWithoutTimestamp)
+assert.equal(legacyWithoutTimestamp.expiresAt, '1970-01-01T00:00:00.000Z', 'missing creation and expiry timestamps remain immediately expired')
 
 const rules = {
   moneyRate: 45000,
@@ -88,7 +100,7 @@ assert.equal(professionAnnual.due, monthlyNisab * 12 * 0.025);
 // Fidyah is counted by missed fasting days and uses the lembaga's daily rate.
 const fidyah = calculate('Fidyah', 'uang', 3, 0, 'no', 'yamin', rules);
 assert.equal(fidyah.due, 195000);
-assert.equal(fidyah.splitExcessEligible, false);
+assert.equal(fidyah.splitExcessEligible, true, 'Fidyah overpayment is routed to Infak/Sedekah');
 
 // Kafarat depends on the case; meal rates are configurable per lembaga.
 const oathKafarat = calculate('Kafarat', 'uang', 1, 0, 'no', 'yamin', rules);
@@ -101,27 +113,41 @@ assert.match(fastingKafaratUnconfirmed.note, /tidak mampu/);
 const fastingKafarat = calculate('Kafarat', 'uang', 2, 0, 'no', 'puasa', rules, { kafaratFeedingConfirmed: 'yes' });
 assert.equal(fastingKafarat.meals, 120);
 assert.equal(fastingKafarat.due, 3600000);
-assert.equal(fastingKafarat.splitExcessEligible, false);
+assert.equal(fastingKafarat.splitExcessEligible, true, 'Kafarat overpayment is routed to Infak/Sedekah when its liability is calculated');
 const unconfiguredKafarat = calculate('Kafarat', 'uang', 1, 0, 'no', 'yamin', { ...rules, kafaratMealRate: 0 });
 assert.equal(unconfiguredKafarat.due, 0);
 assert.match(unconfiguredKafarat.note, /belum diatur/);
 
-// Excess is retained as zakat unless the user opted in; opting in splits it to infak/sedekah.
+// Any positive liability must be fully paid; all excess is allocated to Infak/Sedekah.
 const uncheckedExcess = makePayment({ category: 'Zakat Fitrah', type: 'uang', jiwa: '1', value: '50.000' }, rules);
-assert.equal(uncheckedExcess.lines.length, 1);
-assert.equal(uncheckedExcess.lines[0].value, 50000);
-assert.equal(uncheckedExcess.excessAllocated, 0);
-const checkedExcess = makePayment({ category: 'Zakat Fitrah', type: 'uang', jiwa: '1', value: '50.000', autoExcess: 'yes' }, rules);
-assert.equal(checkedExcess.lines.length, 2);
-assert.deepEqual(JSON.parse(JSON.stringify(checkedExcess.lines)), [
+assert.equal(uncheckedExcess.lines.length, 2, 'overpayment is split even when the optional fast-confirm checkbox is not submitted');
+assert.deepEqual(JSON.parse(JSON.stringify(uncheckedExcess.lines)), [
   { category: 'Zakat Fitrah', type: 'uang', value: 45000, quantity: 1, unitLabel: 'jiwa', assetsValue: 0 },
   { category: 'Infak/Sedekah', type: 'uang', value: 5000, quantity: null, unitLabel: '' },
 ]);
+assert.equal(uncheckedExcess.excessAllocated, 5000);
+const checkedExcess = makePayment({ category: 'Zakat Fitrah', type: 'uang', jiwa: '1', value: '50.000', autoExcess: 'yes' }, rules);
+assert.deepEqual(JSON.parse(JSON.stringify(checkedExcess.lines)), JSON.parse(JSON.stringify(uncheckedExcess.lines)));
 assert.equal(checkedExcess.excessAllocated, 5000);
-const noFidyahSplit = makePayment({ category: 'Fidyah', jiwa: '1', value: '70.000', autoExcess: 'yes' }, rules);
-assert.equal(noFidyahSplit.lines.length, 1, 'fidyah is not automatically reclassified as infak');
-assert.equal(noFidyahSplit.lines[0].value, 70000);
-assert.equal(noFidyahSplit.estimate.excess, 5000, 'non-splittable excess is still visible in the calculation result');
+const fidyahSplit = makePayment({ category: 'Fidyah', jiwa: '1', value: '70.000' }, rules);
+assert.deepEqual(JSON.parse(JSON.stringify(fidyahSplit.lines.map((line) => [line.category, line.type, line.value]))), [
+  ['Fidyah', 'uang', 65000], ['Infak/Sedekah', 'uang', 5000],
+]);
+assert.equal(fidyahSplit.excessAllocatedMoney, 5000);
+const kafaratSplit = makePayment({ category: 'Kafarat', jiwa: '1', value: '310.000' }, rules);
+assert.deepEqual(JSON.parse(JSON.stringify(kafaratSplit.lines.map((line) => [line.category, line.type, line.value]))), [
+  ['Kafarat', 'uang', 300000], ['Infak/Sedekah', 'uang', 10000],
+]);
+
+// Underpayment is rejected for every category whose current calculation has a positive obligation.
+assert.throws(() => makePayment({ category: 'Zakat Fitrah', type: 'uang', jiwa: '1', value: '44.999' }, rules), /tidak boleh kurang/);
+assert.throws(() => makePayment({ category: 'Fidyah', jiwa: '1', value: '64.999' }, rules), /tidak boleh kurang/);
+assert.throws(() => makePayment({ category: 'Kafarat', jiwa: '1', value: '299.999' }, rules), /tidak boleh kurang/);
+assert.throws(() => makePayment({ category: 'Zakat Maal', assetsValue: '100.000.000', haulComplete: 'yes', value: '2.499.999' }, rules), /tidak boleh kurang/);
+assert.throws(() => makePayment({ category: 'Zakat Profesi', assetsValue: '7.640.144', value: '191.003' }, rules), /tidak boleh kurang/);
+// A category whose calculation returns no positive liability is not forced to a made-up minimum.
+const noLiability = makePayment({ category: 'Zakat Maal', assetsValue: '10.000.000', haulComplete: 'no', value: '1.000' }, rules);
+assert.equal(noLiability.estimate.dueMoney, 0);
 
 
 // One unified transaction may contain multiple categories and both fitrah payment media.
@@ -137,6 +163,18 @@ assert.equal(mixedPayment.paidRice, 2.5, 'decimal comma is accepted for rice kil
 assert.equal(mixedPayment.estimate.dueMoney, 2720000, 'Fitrah and Maal liabilities are combined without merging their detail rows');
 assert.equal(mixedPayment.estimate.dueRice, 2.5);
 assert.equal(mixedPayment.jiwa, 3, 'fitrah headcount aggregates across money and rice line items');
+const synchronizeFitrah = window.__SIZISNUR_SYNC_FITRAH_DATA;
+const synchronizedFitrah = synchronizeFitrah({
+  'lines[0][category]': 'Zakat Fitrah', 'lines[0][type]': 'uang', 'lines[0][jiwa]': '2',
+  'lines[1][category]': 'Zakat Fitrah', 'lines[1][type]': 'beras', 'lines[1][jiwa]': '1',
+}, 2);
+assert.equal(synchronizedFitrah['lines[0][jiwa]'], '1');
+assert.equal(synchronizedFitrah['lines[1][jiwa]'], '1');
+assert.throws(() => synchronizeFitrah({
+  'lines[0][category]': 'Zakat Fitrah', 'lines[0][type]': 'uang', 'lines[0][jiwa]': '1',
+  'lines[1][category]': 'Zakat Fitrah', 'lines[1][type]': 'beras', 'lines[1][jiwa]': '1',
+  'lines[2][category]': 'Zakat Fitrah', 'lines[2][type]': 'uang', 'lines[2][jiwa]': '1',
+}, 2), /melebihi jumlah jiwa tanggungan/);
 assert.deepEqual(JSON.parse(JSON.stringify(mixedPayment.lines.map((row) => [row.category, row.type, row.value, row.quantity, row.unitLabel]))), [
   ['Zakat Fitrah', 'uang', 90000, 2, 'jiwa'],
   ['Zakat Fitrah', 'beras', 2.5, 1, 'jiwa'],
@@ -146,6 +184,39 @@ assert.deepEqual(JSON.parse(JSON.stringify(mixedPayment.lines.map((row) => [row.
 assert.deepEqual(JSON.parse(JSON.stringify(mixedPayment.breakdown.map((row) => [row.category, row.type, row.quantity]))), [
   ['Zakat Fitrah', 'uang', 2], ['Zakat Fitrah', 'beras', 1], ['Fidyah', 'uang', 2], ['Zakat Maal', 'uang', 1],
 ]);
+
+// The allowed input set contains exactly seven combinations: Fitrah money/rice + five other types.
+const sevenDetails = makePayment({
+  'lines[0][category]': 'Zakat Fitrah', 'lines[0][type]': 'uang', 'lines[0][jiwa]': '1', 'lines[0][value]': '45.000',
+  'lines[1][category]': 'Zakat Fitrah', 'lines[1][type]': 'beras', 'lines[1][jiwa]': '1', 'lines[1][value]': '2,5',
+  'lines[2][category]': 'Zakat Maal', 'lines[2][assetsValue]': '100.000.000', 'lines[2][haulComplete]': 'yes', 'lines[2][value]': '2.500.000',
+  'lines[3][category]': 'Zakat Profesi', 'lines[3][assetsValue]': '7.640.144', 'lines[3][professionPeriod]': 'monthly', 'lines[3][value]': '191.004',
+  'lines[4][category]': 'Fidyah', 'lines[4][jiwa]': '1', 'lines[4][value]': '65.000',
+  'lines[5][category]': 'Kafarat', 'lines[5][jiwa]': '1', 'lines[5][kafaratType]': 'yamin', 'lines[5][value]': '300.000',
+  'lines[6][category]': 'Infak/Sedekah', 'lines[6][value]': '10.000',
+}, rules);
+assert.equal(sevenDetails.breakdown.length, 7, 'the maximum seven allowed input combinations may be combined');
+assert.equal(sevenDetails.lines.length, 7, 'all seven input combinations remain separate when there is no excess');
+assert.throws(() => makePayment({
+  'lines[0][category]': 'Zakat Fitrah', 'lines[0][type]': 'uang', 'lines[0][jiwa]': '1', 'lines[0][value]': '45.000',
+  'lines[1][category]': 'Zakat Fitrah', 'lines[1][type]': 'uang', 'lines[1][jiwa]': '1', 'lines[1][value]': '45.000',
+}, rules), /Zakat Fitrah media Uang.*satu kali/);
+assert.throws(() => makePayment({
+  'lines[0][category]': 'Zakat Fitrah', 'lines[0][type]': 'beras', 'lines[0][jiwa]': '1', 'lines[0][value]': '2,5',
+  'lines[1][category]': 'Zakat Fitrah', 'lines[1][type]': 'beras', 'lines[1][jiwa]': '1', 'lines[1][value]': '2,5',
+}, rules), /Zakat Fitrah media Beras.*satu kali/);
+assert.throws(() => makePayment({
+  'lines[0][category]': 'Zakat Maal', 'lines[0][assetsValue]': '100.000.000', 'lines[0][haulComplete]': 'yes', 'lines[0][value]': '2.500.000',
+  'lines[1][category]': 'Zakat Maal', 'lines[1][assetsValue]': '100.000.000', 'lines[1][haulComplete]': 'yes', 'lines[1][value]': '2.500.000',
+}, rules), /Zakat Maal.*satu kali/);
+const splitAggregation = makePayment({
+  'lines[0][category]': 'Zakat Fitrah', 'lines[0][type]': 'uang', 'lines[0][jiwa]': '1', 'lines[0][value]': '50.000',
+  'lines[1][category]': 'Fidyah', 'lines[1][jiwa]': '1', 'lines[1][value]': '70.000',
+  'lines[2][category]': 'Infak/Sedekah', 'lines[2][value]': '10.000',
+}, rules);
+assert.equal(splitAggregation.lines.filter((line) => line.category === 'Infak/Sedekah' && line.type === 'uang').length, 1, 'manual and automatically allocated money infak are combined into one receipt line');
+assert.equal(splitAggregation.lines.find((line) => line.category === 'Infak/Sedekah').value, 20000);
+assert.equal(splitAggregation.excessAllocatedMoney, 10000);
 
 // Dot-grouped asset values are parsed consistently for maal/annual income calculations.
 const mixedMaal = makePayment({
@@ -166,7 +237,9 @@ for (const prefix of ['self', 'operator']) {
   assert.match(html, /name="lines\[0\]\[autoExcess\]"/);
   assert.match(html, /data-format="idr"/);
   assert.match(html, /type="text" inputmode="numeric" data-format="idr"/, 'currency input must use a text field so grouped dots remain visible');
-  assert.match(html, /Tambah jenis zakat \/ media/);
+  assert.match(html, /Tambah rincian jenis pembayaran/);
+  assert.match(html, /maksimal tujuh jenis pembayaran/);
+  assert.match(html, /Zakat Fitrah Beras/);
   assert.match(html, /Zakat Profesi/);
 }
 
@@ -182,23 +255,44 @@ assert.equal((appSource.match(/delete parentForm\.dataset\.excessDecision/g) || 
 const coreSource = fs.readFileSync(path.join(root, 'js', 'app.js'), 'utf8');
 assert.match(coreSource, /data-format=\\?"idr\\?"/);
 assert.match(coreSource, /replace\(/);
-assert.match(coreSource, /__SIZISNUR_OPEN_OPERATOR_TRANSACTION/);
+assert.doesNotMatch(coreSource, /__SIZISNUR_OPEN_OPERATOR_TRANSACTION/, 'the retired core click handler must not own the V5 counter transaction entry point');
 const publicSource = fs.readFileSync(path.join(root, 'js', 'public-intake.js'), 'utf8');
 assert.match(publicSource, /__SIZISNUR_TRANSACTION_FORM_FIELDS\('public'/);
 assert.match(publicSource, /__SIZISNUR_MAY_CONFIRM_TRANSACTION_EXCESS/);
-assert.match(appSource, /Satu atau beberapa rincian melebihi estimasi kewajiban/);
-assert.match(appSource, /Ya, pisahkan kelebihannya menjadi infak\/sedekah/);
+assert.match(appSource, /Kelebihan pembayaran/);
+assert.match(appSource, /Pembayaran tidak boleh kurang/);
+assert.match(appSource, /Ya, alihkan kelebihan menjadi Infak\/Sedekah/);
 assert.match(appSource, /data-excess-action="accept"/);
 assert.match(appSource, /Total kewajiban dalam uang/);
 assert.match(appSource, /Total pembayaran beras/);
 assert.match(appSource, /__SIZISNUR_MAY_CONFIRM_TRANSACTION_EXCESS/);
-assert.match(appSource, /Satu transaksi, beberapa jenis pembayaran/);
+assert.match(appSource, /Satu transaksi, maksimal tujuh jenis pembayaran/);
+assert.match(appSource, /form\.dataset\.v5Form === 'self-transaction'[\s\S]*?synchronizeFitrahData\(d, householdCount\)/, 'self-service rechecks the dependent limit at submit, not only in the live form');
+assert.match(appSource, /MAX_TRANSACTION_INPUT_LINES = 7/);
 assert.match(appSource, /data-format=\"idr\"/);
 assert.match(publicSource, /Lembaga/);
 
 // Counter entry opens the exact same multi-line calculator used by Muzakki and public intake.
 const bridge = window.__SiZisNurBridge;
+assert.equal(window.__SIZISNUR_FORMAT_TRANSACTION_SOURCE_LABEL('amil', 'Amil Konter 01'), 'Amil (AK)');
+assert.equal(window.__SIZISNUR_FORMAT_TRANSACTION_SOURCE_LABEL('operator', 'Operator Penerimaan'), 'Konter (OP)');
+assert.equal(window.__SIZISNUR_FORMAT_TRANSACTION_SOURCE_LABEL('self-service', 'Ahmad Fadli Ramadhan'), 'Mandiri (AFR)');
+assert.equal(window.__SIZISNUR_FORMAT_TRANSACTION_SOURCE_LABEL('public-intake', 'Siti Nur Aisyah'), 'Publik (SNA)');
+assert.equal(window.__SIZISNUR_TRANSACTION_SOURCE_LABEL({ source: 'self-service', tenantId: 'TN-ANNUR', personId: 'PS-01' }), 'Mandiri (MD)', 'legacy self-service transactions derive initials from the Muzakki name');
+const sourceTestAmil = bridge.db.users.find((user) => user.id === 'US-AML' && user.tenantId === 'TN-ANNUR');
+const sourceTestOperator = bridge.db.users.find((user) => user.id === 'US-OPR' && user.tenantId === 'TN-ANNUR');
+const testInitials = (name) => String(name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').match(/[A-Za-z]+/g)?.map((word) => word[0]).join('').toUpperCase() || '—';
+assert.ok(sourceTestAmil && sourceTestOperator, 'seed includes tenant-scoped Amil and Operator actors');
+assert.equal(window.__SIZISNUR_TRANSACTION_SOURCE_LABEL({ source: 'counter', tenantId: 'TN-ANNUR', recordedBy: sourceTestAmil.id, serial: 'AM-TEST' }), `Amil (${testInitials(sourceTestAmil.name)})`, 'counter entry recorded by an Amil is labeled with Amil initials');
+assert.equal(window.__SIZISNUR_TRANSACTION_SOURCE_LABEL({ source: 'counter', tenantId: 'TN-ANNUR', recordedBy: sourceTestOperator.id, serial: 'OP-TEST' }), `Konter (${testInitials(sourceTestOperator.name)})`, 'counter entry recorded by an Operator is labeled with Operator initials');
+assert.equal(window.__SIZISNUR_TRANSACTION_SOURCE_LABEL({ source: 'counter', tenantId: 'TN-ANNUR', recordedBy: sourceTestOperator.id, serial: 'AM-LEGACY' }), `Konter (${testInitials(sourceTestOperator.name)})`, 'a known Operator role takes precedence over an old serial prefix');
+assert.equal(window.__SIZISNUR_TRANSACTION_SOURCE_LABEL({ source: 'counter', tenantId: 'TN-ANNUR', recordedBy: 'US-ADM', operatorId: sourceTestOperator.id, serial: 'OP-LEGACY' }), `Konter (${testInitials(sourceTestOperator.name)})`, 'the recorded operator attribution is used when an older record has a separate administrator reference');
+assert.equal(window.__SIZISNUR_TRANSACTION_SOURCE_LABEL({ tenantId: 'TN-ANNUR', serial: 'T2-000001' }), 'Sumber lama (—)', 'legacy transactions without reliable source attribution are not assigned a guessed actor');
 assert.match(bridge.fld('Nominal uji', 'sampleMoney', 1234567890, 'text', 'inputmode="numeric" data-format="idr"'), /value="1\.234\.567\.890"/);
+bridge.login('US-OPR');
+assert.match(bridge.transactionsPage(), /Sumber Input/, 'Operator transaction list displays the standardized source column');
+bridge.login('US-PGR');
+assert.match(bridge.transactionsPage(), /Sumber Input/, 'Pengurus transaction list displays the standardized source column');
 bridge.login('US-OPR');
 window.__SIZISNUR_OPEN_OPERATOR_TRANSACTION();
 const operatorModal = elements['modal-root'].innerHTML;
@@ -207,7 +301,7 @@ assert.match(operatorModal, /name="lines\[0\]\[category\]"/);
 assert.match(operatorModal, /name=\"domicileStatus\"/);
 assert.match(operatorModal, /name=\"rwId\"/);
 assert.match(operatorModal, /name=\"rtId\"/);
-assert.match(operatorModal, /Satu transaksi, beberapa jenis pembayaran/);
+assert.match(operatorModal, /Satu transaksi, maksimal tujuh jenis pembayaran/);
 assert.match(operatorModal, /<option value=\"warga_daerah\" selected/, 'new counter identities default to local area when Master Wilayah is configured');
 assert.match(operatorModal, /name=\"rwId\"/);
 assert.match(operatorModal, /name=\"rtId\"/);
@@ -228,6 +322,6 @@ assert.equal(formattedAssets.value, '100.000.000', 'harta Maal/Profesi uses the 
 const formattedRice = { dataset: { format: 'kg' }, value: '2.5' };
 window.__SIZISNUR_FORMAT_INPUT_VALUE(formattedRice);
 assert.equal(formattedRice.value, '2,5', 'beras uses an Indonesian decimal comma rather than a Rupiah thousands separator');
-assert.match(appSource, /Satu atau beberapa rincian melebihi estimasi kewajiban/, 'same excess confirmation is used by all transaction channels');
+assert.match(appSource, /Konfirmasi pengalihan kelebihan/, 'same excess confirmation is used by all transaction channels');
 
 console.log('transaction-calculator.test.cjs: all assertions passed');

@@ -48,6 +48,14 @@ assert.equal(A.db.datasetLabel, 'Dataset Masjid An-Nur')
 assert.deepEqual([...A.db.tenants].map((tenant) => tenant.id), ['TN-ANNUR'])
 assert.equal(A.db.applications.length, 0)
 assert.equal(A.db.mustahiks.length, 129)
+assert.ok(A.db.users.some((user) => user.tenantId === 'TN-ANNUR' && user.role === 'Admin'), 'the An-Nur institution account is retained')
+assert.ok(A.db.users.some((user) => user.tenantId === 'TN-ANNUR' && user.role === 'Muzakki'), 'the existing Muzakki login is retained')
+assert.ok(A.db.muzakki.length > 0, 'An-Nur Muzakki records are retained')
+assert.ok(A.db.accounts.length > 0, 'Muzakki account profiles are retained')
+assert.deepEqual([...new Set(A.db.mustahiks.map((item) => item.tenantId))], ['TN-ANNUR'])
+for (const key of ['periods', 'transactions', 'deposits', 'allocations', 'distributions', 'schedule', 'notifications', 'audit', 'batches', 'shiftSessions', 'corrections', 'journalEntries', 'syncQueue', 'periodReports', 'publicIntakeLinks', 'authOtpChallenges']) {
+  assert.deepEqual(Array.from(A.db[key] || []), [], `default dataset workspace collection ${key} should start empty`)
+}
 
 function visiblePages(userId) {
   A.login(userId, false)
@@ -63,25 +71,33 @@ function verifyRole(userId, mustHave, mustNotHave, label) {
   for (const page of mustNotHave) assert.equal(A.can(page), false, `${label}: permission check denies ${page}`)
 }
 
-const adminForbidden = ['allocation', 'distribution', 'reports', 'deposits', 'ledger', 'incentives', 'transactions']
-verifyRole('US-ADM', ['dashboard', 'tenant', 'users', 'periods', 'settings', 'schedule', 'mustahik'], adminForbidden, 'Admin')
+const adminForbidden = ['allocation', 'distribution', 'reports', 'deposits', 'ledger', 'incentives']
+verifyRole('US-ADM', ['dashboard', 'tenant', 'users', 'periods', 'settings', 'schedule', 'mustahik', 'transactions'], adminForbidden, 'Admin')
+assert.equal(A.can('incentives'), false, 'incentive module must be removed from the active role matrix')
 verifyRole('US-AML', ['dashboard', 'schedule', 'muzakki', 'transactions', 'amil-guide'], ['allocation', 'distribution', 'reports', 'deposits', 'ledger', 'users'], 'Amil')
 verifyRole('US-OPR', ['dashboard', 'muzakki', 'transactions'], ['schedule', 'allocation', 'distribution', 'reports', 'deposits', 'users'], 'Operator')
-verifyRole('US-BEN', ['dashboard', 'deposits', 'ledger', 'allocation', 'distribution', 'reports', 'incentives'], ['schedule', 'users', 'periods', 'settings'], 'Bendahara')
+verifyRole('US-BEN', ['dashboard', 'deposits', 'ledger', 'allocation', 'distribution', 'reports'], ['schedule', 'users', 'periods', 'settings', 'incentives'], 'Bendahara')
 verifyRole('US-REL', ['dashboard', 'distribution'], ['schedule', 'allocation', 'reports', 'deposits', 'ledger', 'users'], 'Relawan')
-verifyRole('US-PGR', ['dashboard', 'tenant', 'transactions', 'deposits', 'ledger', 'allocation', 'reports'], ['schedule', 'distribution', 'users', 'settings'], 'Pengurus')
+verifyRole('US-PGR', ['dashboard', 'tenant', 'transactions', 'deposits', 'ledger', 'allocation', 'reports', 'schedule'], ['distribution', 'users', 'settings', 'incentives'], 'Pengurus')
 verifyRole('US-MZK', ['my-zis', 'muzakki-services', 'pay-plan'], ['dashboard', 'tenant', 'users', 'schedule', 'allocation', 'distribution', 'reports'], 'Muzakki')
 
-// Multi-tenant preset retains precisely two mosque examples and one Al-Falah application.
+// Multi-tenant preset retains precisely two mosque profiles with an empty operational workspace.
 A.login(ROOT_ID, false)
 const multi = settings.loadDatasetPreset('multi-tenant', { reload: false })
 assert.equal(multi.tenants, 2)
-assert.equal(multi.applications, 1)
+assert.equal(multi.applications, 0)
 assert.deepEqual([...A.db.tenants].map((tenant) => tenant.id).sort(), ['TN-ALHIKMAH', 'TN-ANNUR'])
-assert.equal(A.db.applications[0].name, 'Masjid Al-Falah')
-assert.equal(A.db.applications[0].status, 'menunggu')
+assert.equal(A.db.applications.length, 0, 'sample institution applications are not part of the retained institution profiles')
 assert.equal(A.db.mustahiks.length, 129, 'workbook-reference recipients stay scoped to An-Nur only')
-verifyRole('US-T2', ['dashboard', 'tenant', 'users', 'periods', 'settings', 'schedule'], adminForbidden, 'Admin Al-Hikmah')
+assert.ok(A.db.users.some((user) => user.tenantId === 'TN-ANNUR' && user.role === 'Admin'), 'An-Nur institution account remains in the multi-tenant preset')
+assert.ok(A.db.users.some((user) => user.tenantId === 'TN-ALHIKMAH' && user.role === 'Admin'), 'Al-Hikmah institution account remains in the multi-tenant preset')
+assert.ok(A.db.muzakki.length > 0, 'existing tenant Muzakki records remain in the multi-tenant preset')
+assert.ok(A.db.accounts.length > 0, 'existing Muzakki account profiles remain in the multi-tenant preset')
+assert.deepEqual([...new Set(A.db.mustahiks.map((item) => item.tenantId))], ['TN-ANNUR'])
+for (const key of ['periods', 'transactions', 'deposits', 'allocations', 'distributions', 'schedule', 'notifications', 'audit', 'batches', 'shiftSessions', 'corrections', 'journalEntries', 'syncQueue', 'periodReports', 'publicIntakeLinks', 'authOtpChallenges']) {
+  assert.deepEqual(Array.from(A.db[key] || []), [], `multi-tenant dataset workspace collection ${key} should start empty`)
+}
+verifyRole('US-T2', ['dashboard', 'tenant', 'users', 'periods', 'settings', 'schedule', 'transactions'], adminForbidden, 'Admin Al-Hikmah')
 verifyRole('US-AML', ['schedule', 'muzakki', 'transactions'], ['allocation', 'distribution', 'reports'], 'Amil multi-lembaga')
 
 // Clear-all must keep only the existing root identity and its current credential hash.

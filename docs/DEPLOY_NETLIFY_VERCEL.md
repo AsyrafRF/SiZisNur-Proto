@@ -1,6 +1,6 @@
 # Panduan deploy prototype SiZisNur
 
-Panduan ini khusus untuk versi front-end statis. Deployment publik tidak mengubah prototype menjadi sistem transaksi produksi.
+Panduan ini khusus untuk aplikasi web front-end statis yang dijalankan dari folder project. Deployment publik tidak mengubah prototype menjadi sistem transaksi produksi; distribusi HTML satu file/standalone telah dihapus.
 
 ## Netlify
 
@@ -25,16 +25,6 @@ python -m http.server 8000
 
 Buka `http://localhost:8000/`. Untuk akses kamera dan pengujian PWA di perangkat lain, gunakan HTTPS atau localhost sesuai dukungan browser.
 
-## Versi mandiri satu file
-
-File `standalone/SiZisNur_Prototype_V5_Standalone.html` menggabungkan CSS, JavaScript, generator QR dan logo. File ini cocok untuk demo offline satu perangkat. File mandiri tidak membawa cache PWA, sinkronisasi server, autentikasi, atau isolasi data.
-
-Untuk membangunnya ulang setelah mengubah source:
-
-```bash
-python tools/build-standalone.py
-```
-
 ## Konfigurasi sinkronisasi API
 
 Secara default tidak ada server yang dikonfigurasi. Jika backend uji sudah tersedia, sebelum memuat `js/revision-v5.js` tetapkan `window.SIZISNUR_API_BASE` ke base URL API yang benar dan terproteksi HTTPS. Endpoint `/sync` harus dibangun secara khusus untuk menerima envelope event versi skema 5, memvalidasi identitas pengguna dan lembaga di server, menerapkan idempotensi, menangani konflik, serta mengembalikan JSON `acknowledgedEventIds` berisi ID event yang benar-benar sudah diterima dan diproses. Jangan mengaktifkan URL contoh atau endpoint yang belum memenuhi kontrak tersebut.
@@ -46,14 +36,14 @@ Variabel ini hanya mengaktifkan percobaan pengiriman antrean. Ia bukan konfigura
 ## Pemeriksaan sebelum demo
 
 - Gunakan hanya data fiktif. Jangan masukkan NIK, nomor HP nyata, alamat rumah, rekening, data keluarga, atau transaksi sesungguhnya.
-- Form login prototype memakai email/password dan PBKDF2 lokal. Ini belum menyediakan OTP, MFA, autentikasi server-side, atau otorisasi API; akses demo langsung tetap terpisah untuk UAT.
+- Form login prototype memakai email/password dan PBKDF2 browser-side. OTP untuk registrasi, pengajuan lembaga, login kontak yang belum diverifikasi, pengaturan akun, perubahan password, dan pemulihan password sudah disimulasikan; kode ditampilkan di browser dan tidak dikirim ke provider. Ini belum menyediakan OTP nyata, MFA, autentikasi server-side, atau otorisasi API; akses demo langsung tetap terpisah untuk UAT.
 - Data tersimpan di `localStorage` per browser dan origin. Perangkat atau domain lain tidak otomatis berbagi data.
 - Hash audit SHA-256 hanya membantu mendeteksi perubahan lokal. Pengguna yang menguasai browser dapat memodifikasi data dan hash.
 - Kamera memerlukan izin browser. Input token manual tetap tersedia sebagai fallback.
 - PDF dibuat lewat dialog cetak browser. Dukungan printer thermal perlu diuji pada perangkat dan driver yang akan digunakan.
-- Email dan WhatsApp belum terkirim sungguhan. Paket UPZ hanya diekspor sebagai berkas, belum dikirim ke BAZNAS.
+- Email dan WhatsApp belum terkirim sungguhan. Laporan operasional hanya tersedia sebagai ekspor berkas lokal.
 - Service worker meng-cache application shell. Sinkronisasi antrean tetap memerlukan API backend dan aturan konflik produksi.
 
 ## Batas hukum dan tata kelola
 
-Sebelum penggunaan nyata, minta telaah pengurus, BAZNAS setempat, penasihat hukum, dan pihak yang berwenang atas syariah. Periksa dasar pengelolaan zakat, tata kelola UPZ, dasar pemrosesan data pribadi, retensi, hak subjek data, keamanan, dan perjanjian antar pihak. Lihat `LEGAL_READINESS.md`.
+Sebelum penggunaan nyata, minta telaah pengurus, penasihat hukum, dan pihak yang berwenang atas pengelolaan zakat serta syariah. Periksa dasar pengelolaan zakat, tata kelola lembaga, dasar pemrosesan data pribadi, retensi, hak subjek data, keamanan, dan perjanjian antar pihak. Lihat `LEGAL_READINESS.md`.

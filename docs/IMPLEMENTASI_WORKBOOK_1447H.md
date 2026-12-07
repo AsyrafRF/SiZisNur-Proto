@@ -2,6 +2,8 @@
 
 ## Prinsip implementasi
 
+Catatan ketersediaan sumber: arsip project yang diperiksa tidak menyertakan file workbook `.xlsx` asli. Angka dan rumus di bawah mengikuti dokumentasi implementasi dan baseline yang sudah tertanam pada project; karena itu, revisi ini tidak mengklaim melakukan rekonsiliasi ulang terhadap file Excel sumber.
+
 V3 mengambil aturan dan angka agregat dari workbook **01. REKAPITULASI DATA ZAKAT 1447H_2026M R1 (Resmi - Tervalidasi)**. Identitas pribadi warga, nomor kontak, NIK, alamat, dan nama amil dari workbook tidak disalin ke prototype. Dataset uji mustahik dibuat sintetis dengan komposisi agregat yang sama.
 
 Rumus atau saldo yang tidak jelas tidak dibetulkan secara otomatis. Hal yang belum disahkan ditampilkan sebagai temuan/konfirmasi. Menu acuan workbook dibatasi ke lembaga Masjid An-Nur; akun lembaga demo lain tidak dapat melihat ringkasan workbook tersebut.
@@ -39,29 +41,35 @@ Master sheet `LIST MUSTAHIK 2026` memakai kolom H–M sebagai lima faktor skor. 
 | Faktor | Nilai input | Skor |
 |---|---|---:|
 | Wilayah (H) | Kosong | 0 |
-| Wilayah (H) | NON RW 10 | 50 |
-| Wilayah (H) | Nilai lain | 100 |
+| Wilayah (H) | NON RW 10 (aturan sumber awal) | 50 |
+| Wilayah (H) | Nilai lain (aturan sumber awal) | 100 |
 | Tempat tinggal (I) | Milik sendiri / Menumpang / Kontrakan / Kost | 25 / 50 / 75 / 100 |
 | Status pernikahan (J) | Menikah / Tidak menikah / Cerai hidup / Cerai mati | 25 / 50 / 75 / 100* |
 | Penghasilan (L) | NOL / <1 juta / 1–2 juta / 2–3 juta / 3–4 juta / 4–5 juta / >5 juta | 100 / 80 / 60 / 40 / 20 / 0 / 0 |
 | Tanggungan (M) | 1 / 2 / 3 / teks `4 ATAU LEBIH` | 25 / 50 / 75 / 100 |
 
+**Pemetaan input aplikasi saat ini (perubahan tenant):** kolom H tidak lagi memakai teks statis `NON RW 10`. Pilihan dibentuk dari Master Wilayah tenant aktif. Kosong tetap 0; pilihan `Non-[Daerah]` tenant aktif bernilai 50; pilihan `[Daerah] · [RW] · [RT]` yang valid pada tenant aktif bernilai 100. Nilai disimpan sebagai ID area atau ID RT dengan validasi relasi tenant, sehingga RT tenant lain tidak dapat dipakai. Kolom H menjadi satu-satunya sumber wilayah penilaian sekaligus domisili administratif: `domicileStatus`, `areaId`, `rwId`, dan `rtId` pada identitas Person disinkronkan dari pilihan H. Form survei menampilkan status domisili/RW/RT sebagai nilai baca-saja; pengguna tidak dapat mengubahnya secara terpisah. Data H lama dimigrasikan ke ID RT/area jika pemetaan pada tenant dapat ditentukan secara unik; nilai legacy yang ambigu harus dipilih ulang melalui kolom H sebelum survei disimpan.
+
 `P` (jalur Fakir/Miskin): skor 0 = kosong; skor >360 = FAKIR; skor >240 = MISKIN; selain itu = CUKUP LAYAK.
 
-`R` (final status) mengikuti formula workbook:
+`R` (final status) pada formula workbook sumber memiliki cabang berikut:
 
 - Q kosong + P FAKIR → FAKIR.
 - Q kosong + P MISKIN → MISKIN.
-- Q MUALAF + P MISKIN → MISKIN.
-- Q MUALAF + P CUKUP LAYAK → MUALAF.
+- Q terisi + P MISKIN → MISKIN.
+- Q terisi + P CUKUP LAYAK → nilai jalur Q yang dipilih (pada workbook sumber, jalur yang tersedia adalah MUALAF).
 - Q kosong + P kosong → kosong.
 - Kondisi lain → CUKUP LAYAK.
 
+**Aturan final yang diterapkan pada prototype setelah keputusan stakeholder (5 Desember 2026):** hasil jalur skor P menjadi prioritas. Bila P=FAKIR, status akhir R=FAKIR meskipun Q terisi; bila P=MISKIN, R=MISKIN meskipun Q terisi. Pilihan Q (Mualaf, Ibnu Sabil, Fisabilillah, Gharimin, Riqab, atau Amil) baru digunakan ketika P=CUKUP LAYAK. Bila P kosong (skor 0), status akhir juga kosong. Ini adalah override kebijakan pada prototype, bukan klaim bahwa formula sumber workbook telah berubah. Bobot skor dan ambang P tetap sama.
+
 **Anomali formula:** baris data pertama (row 7) pada kolom W memberi skor menikah 50 dan tidak menikah 25. Formula mayoritas baris 8 dan seterusnya membaliknya (menikah 25, tidak menikah 50). V3 menggunakan formula mayoritas baris 8+ dan menampilkan anomali tersebut untuk konfirmasi.
 
-**Perbedaan cache dan formula final:** row 16 menyimpan R=MISKIN, tetapi formula R yang terlihat pada sel akan menghasilkan CUKUP LAYAK ketika dihitung ulang (Q=MUALAF dan P=FAKIR). Menghitung ulang semua formula dengan pengecualian rumus W row 7 menghasilkan 21 Fakir, 102 Miskin, 1 Cukup Layak, dan 5 Mualaf. Rekap Summary1 tetap menggunakan 21 Fakir, 103 Miskin, 5 Mualaf. V3 mempertahankan kedua hasil sebagai referensi yang berbeda; pengurus perlu memutuskan sumber mana yang menjadi dasar daftar penerima.
+**Perbedaan cache dan formula final workbook sumber:** row 16 menyimpan R=MISKIN, tetapi formula R yang terlihat pada sel akan menghasilkan CUKUP LAYAK ketika dihitung ulang (Q=MUALAF dan P=FAKIR). Menghitung ulang formula workbook asli dengan pengecualian rumus W row 7 menghasilkan 21 Fakir, 102 Miskin, 1 Cukup Layak, dan 5 Mualaf; rekap Summary1 menggunakan 21 Fakir, 103 Miskin, dan 5 Mualaf. Perbedaan tersebut tetap dicatat sebagai histori/audit workbook. Prototype sekarang memakai aturan prioritas stakeholder di atas sehingga kombinasi P=FAKIR dan Q terisi tetap masuk Fakir, bukan Cukup Layak.
 
 **Kategori tidak lengkap:** opsi 4–5 JUTA ada pada data, tetapi formula X tidak memiliki cabang untuk kategori ini. Hasilnya mengikuti default formula 0. V3 tidak mengarang skor pengganti.
+
+**Validasi nominal penghasilan tambahan:** nominal boleh dikosongkan. Jika diisi, nilainya harus cocok dengan kategori L: NOL = Rp0; <1 JUTA = Rp1–999.999; 1–2 JUTA = Rp1.000.000–1.999.999; 2–3 JUTA = Rp2.000.000–2.999.999; 3–4 JUTA = Rp3.000.000–3.999.999; 4–5 JUTA = Rp4.000.000–5.000.000; >5 JUTA = di atas Rp5.000.000. Validasi ini menjaga konsistensi catatan nominal dan tidak mengubah skor kolom L.
 
 **Input tanggungan:** formula Y memberi skor 100 hanya saat nilai sel berupa teks `4 ATAU LEBIH`. Jika nilai angka `4` dimasukkan, formula mengikuti default 0. V3 menyediakan pilihan teks tersebut agar input sesuai workbook.
 
@@ -69,7 +77,12 @@ Master sheet `LIST MUSTAHIK 2026` memakai kolom H–M sebagai lima faktor skor. 
 
 V3 menyediakan 129 penerima sintetis untuk menguji komposisi rekap Summary1: 21 Fakir, 103 Miskin, 5 Mualaf, 0 Cukup Layak. Tidak ada identitas warga dari workbook yang digunakan. Ini adalah komposisi yang dilaporkan/cached oleh workbook, bukan hasil hitung ulang seluruh formula.
 
-Form V3 juga menampung No. HP dan Awal Mualaf dari `FORM SURVEY R1`; keduanya disimpan sebagai metadata form karena padanan kolom master tidak ditemukan. Master juga memuat field NIK, tempat/tanggal lahir, alamat, pekerjaan, dan catatan.
+Form V3 juga menampung No. HP dan Awal Mualaf dari `FORM SURVEY R1`; keduanya disimpan sebagai metadata form karena padanan kolom master tidak ditemukan. Pada revisi ini, kolom Q pada antarmuka diubah menjadi **Jalur Asnaf lain** dengan opsi Mualaf, Ibnu Sabil, Fisabilillah, Gharimin, Riqab, dan Amil. Setiap opsi memakai posisi cabang Q yang sebelumnya dipakai Mualaf; artinya, pilihan Q bukan berarti status akhir otomatis pada semua kondisi P. Field Awal Mualaf hanya ditampilkan ketika Q=MUALAF. Master juga memuat field NIK, tempat/tanggal lahir, alamat, pekerjaan, dan catatan.
+
+
+### Batas perluasan asnaf dan alokasi
+
+Perluasan Q ke Ibnu Sabil, Fisabilillah, Gharimin, Riqab, dan Amil hanya memperluas klasifikasi survei/final status dengan pola rumus Mualaf yang sama. Baseline workbook yang terdokumentasi hanya memiliki kuantitas, nominal, dan bobot alokasi Fakir, Miskin, serta Mualaf. Karena itu, revisi ini **tidak** menambahkan jumlah penerima, bobot persentase, nominal bantuan, atau aturan pembagian otomatis untuk lima asnaf tambahan. Parameter tersebut perlu ditetapkan dan disahkan pengelola sebelum asnaf tambahan dimasukkan ke tahap alokasi/distribusi.
 
 ## Alokasi uang
 
@@ -152,4 +165,9 @@ V3 adalah prototype front-end lokal. Penyimpanan menggunakan `localStorage`, oto
 
 ## Lembar pendukung yang belum menjadi formulir V3 terpisah
 
-`TANDA TERIMA FORM ZAKAT`, `TT ZAKAT BENDAHARA`, `TT BERAS BENDAHARA`, `TANDA TERIMA AMIL ZAKAT`, dan `TANDA TERIMA BERAS INFAK` masih berupa template/dokumen sumber dan belum dibangun sebagai formulir cetak interaktif terpisah. `FORM ANAK YATIM` adalah template kosong tanpa data/logic terintegrasi. `FLOW 1` dan `FLOW 2` berupa gambar/shape, bukan struktur tabel. V3 saat ini memetakan alur inti penerimaan, setoran, mustahik, alokasi, distribusi, jadwal, dan insentif; lembar pendukung ini masuk daftar pengembangan lanjutan.
+`TANDA TERIMA FORM ZAKAT`, `TT ZAKAT BENDAHARA`, `TT BERAS BENDAHARA`, `TANDA TERIMA AMIL ZAKAT`, dan `TANDA TERIMA BERAS INFAK` masih berupa template/dokumen sumber dan belum dibangun sebagai formulir cetak interaktif terpisah. `FORM ANAK YATIM` adalah template kosong tanpa data/logic terintegrasi. `FLOW 1` dan `FLOW 2` berupa gambar/shape, bukan struktur tabel. V3 pada awalnya memetakan alur penerimaan, setoran, mustahik, alokasi, distribusi, jadwal, dan perhitungan workbook. Setelah keputusan stakeholder 27 November 2026, sistem aktif hanya mempertahankan pelacakan shift otomatis Amil; alur jadwal manual dan penghitungan/pembayaran insentif tidak diimplementasikan. Catatan atau angka pada workbook sumber tetap merupakan arsip historis, bukan parameter operasional aplikasi saat ini.
+
+
+## Keputusan stakeholder — 27 November 2026
+
+Bagian penghitungan, penjadwalan, pembagian, dan pembayaran insentif Amil tidak menjadi kebutuhan sistem dan tidak diimplementasikan. Angka historis yang mungkin masih tercantum pada workbook acuan dipertahankan hanya sebagai catatan sumber; angka tersebut tidak dibaca sebagai tarif, saldo, atau dasar perhitungan aplikasi. Kebutuhan operasional yang tetap dipakai adalah pelacakan shift otomatis melalui tombol **Mulai Shift**, transaksi terkait `shiftId`, ringkasan penerimaan per shift, serta laporan CSV/XLSX dengan pembatasan akses sesuai role.

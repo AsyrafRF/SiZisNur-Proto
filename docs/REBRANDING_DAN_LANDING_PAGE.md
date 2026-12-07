@@ -6,7 +6,7 @@
 - Posisi: landing, favicon, login, sidebar.
 
 ## Kebutuhan yang tetap sama
-Semua modul lama **tetap dipertahankan**: lembaga, akun/peran, dashboard, periode, aturan, jadwal amil, muzakki dan kartu, penerimaan multi-kategori, akad, QR & struk, setoran bendahara, survei mustahik, alokasi approval, distribusi, insentif, laporan, notifikasi, audit/arsip, dan portal publik.
+Alur aktif yang dipertahankan mencakup lembaga, akun/peran, dashboard, periode, tarif, pelacakan shift otomatis Amil (tanpa jadwal manual), Muzakki dan kartu, penerimaan multi-kategori, akad, QR & struk, setoran Bendahara, survei Mustahik, alokasi approval, distribusi, laporan, notifikasi, audit/arsip, dan portal publik. Penghitungan serta pembayaran insentif Amil bukan bagian dari lingkup versi ini.
 
 ## Halaman depan
 - Beranda produk sebagai layar awal pengguna belum login.
@@ -47,3 +47,12 @@ Nilai uang dan kilogram yang ditampilkan pada ilustrasi dashboard merupakan data
 ## Catatan migrasi pada V3 (4 November 2026)
 
 V3 memakai key database browser baru `sizisnur_demo_database_v4` dan session `sizisnur_demo_session_v4`. Dataset demo V2 tidak dimigrasikan otomatis agar struktur lama tidak tercampur dengan model skor dan alokasi workbook. Pengguna tetap dapat membuka paket V2 secara terpisah; V3 memulai data demo baru.
+
+## Penyelarasan UI — 7 Desember 2026
+
+Lapisan presentasi menggunakan Iconify (set Material Design Icons) untuk ikon kontrol, navigasi, status, statistik, dan halaman error. Aset SVG yang mewakili QR, ilustrasi peta, atau visual data bukan ikon kontrol dan tetap dipertahankan agar makna serta fungsi visualnya tidak berubah.
+
+Landing page menggunakan AOS untuk animasi reveal saat elemen memasuki viewport. Bila library AOS eksternal tidak dapat dimuat, fallback IntersectionObserver lokal menjaga elemen tetap tampil dan memberi transisi yang setara. Visual dashboard pada hero bergerak dengan animasi floating ringan; empat langkah alur demo berputar otomatis dan dapat dijeda/diputar melalui kontrol di panel visual. Animasi dinonaktifkan/diringankan saat `prefers-reduced-motion` aktif.
+
+Perubahan ini terbatas pada presentasi dan tidak mengubah alur layanan, skema data V5, status transaksi, kalkulasi zakat, otorisasi role, atau isolasi tenant.
+

@@ -39,14 +39,18 @@ vm.runInContext(source, context, { timeout: 10000 })
 const A = window.__SiZisNurBridge
 const db = A.db
 const publicPortal = window.__SIZISNUR_PUBLIC_PORTAL
+db.tenants.find((item) => item.id === 'TN-ANNUR').logoUrl = 'https://images.example.invalid/annur-public-logo.png'
+db.tenants.find((item) => item.id === 'TN-ALHIKMAH').logoUrl = 'https://images.example.invalid/alhikmah-public-logo.png'
 assert.ok(publicPortal, 'public portal module should register')
 
 // The unauthenticated public route is accessible without a lembaga login.
 A.state.page = 'public'
 A.render()
 assert.ok(elements.app.innerHTML.includes('Portal Publik SiZisNur'))
-assert.ok(elements.app.innerHTML.includes('Masjid An-Nur Villa Pesona Asri'))
+assert.ok(elements.app.innerHTML.includes('Masjid An-Nur Villa Pesona Asri &amp; Marbella 2'))
 assert.ok(elements.app.innerHTML.includes('Masjid Al-Hikmah'))
+assert.ok(elements.app.innerHTML.includes('annur-public-logo.png'))
+assert.ok(elements.app.innerHTML.includes('alhikmah-public-logo.png'))
 assert.ok(elements.app.innerHTML.includes('Verifikasi struk publik'))
 assert.ok(elements.app.innerHTML.includes('public-camera'), 'public camera scanner should be available')
 assert.ok(elements.app.innerHTML.includes('public-scan-token'), 'manual token entry should remain available')
@@ -64,7 +68,8 @@ db.transactions.push({
 })
 db.transactions.push({
   id: 'TR-PUBLIC-002', tenantId: 'TN-ANNUR', serial: 'AM-002-PENDING', personId: 'PRIVATE-PERSON-002',
-  status: 'pending', createdAt: '2026-11-14T08:10:00.000Z',
+  status: 'pending', createdAt: new Date().toISOString(),
+  expiresAt: new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString(),
   lines: [{ category: 'Zakat Maal', type: 'uang', value: 900000 }],
 })
 db.distributions.push({ id: 'DS-PUBLIC-001', tenantId: 'TN-ANNUR', status: 'tersalurkan', money: 25000, rice: 2.5, mustahikId: 'PRIVATE-MUSTAHIK-001' })
@@ -78,14 +83,27 @@ assert.equal(annurAggregate.distributed.money, baselineAnnur.distributed.money +
 const token = 'SIZISNUR|TN-ANNUR|TR-PUBLIC-001|AM-001-PUBLIC'
 const verified = publicPortal.verifyPublicToken(token)
 assert.match(verified, /STRUK VALID/)
-assert.match(verified, /Masjid An-Nur Villa Pesona Asri/)
+assert.match(verified, /Masjid An-Nur Villa Pesona Asri &amp; Marbella 2/)
 assert.match(verified, /AM-001-PUBLIC/)
 assert.doesNotMatch(verified, /PRIVATE-PERSON-001/)
 assert.doesNotMatch(verified, /100\.000/)
 
 const pending = publicPortal.verifyPublicToken('SIZISNUR|TN-ANNUR|TR-PUBLIC-002|AM-002-PENDING')
-assert.match(pending, /BELUM TERVAKLIDASI/)
+assert.match(pending, /BELUM TERVALIDASI/)
+assert.match(pending, /2 jam sejak transaksi dibuat/)
+assert.match(pending, /meja Amil/)
 assert.doesNotMatch(pending, /STRUK VALID/)
+
+const expiredPublicTx = {
+  id: 'TR-PUBLIC-EXPIRED', tenantId: 'TN-ANNUR', serial: 'AM-EXPIRED', personId: 'PRIVATE-PERSON-EXPIRED',
+  status: 'pending', createdAt: new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString(),
+  expiresAt: new Date(Date.now() - 60 * 60 * 1000).toISOString(), lines: [],
+}
+db.transactions.push(expiredPublicTx)
+const expiredPublicReceipt = publicPortal.verifyPublicToken('SIZISNUR|TN-ANNUR|TR-PUBLIC-EXPIRED|AM-EXPIRED')
+assert.match(expiredPublicReceipt, /QR Kedaluwarsa/)
+assert.match(expiredPublicReceipt, /QR tidak dapat digunakan/)
+assert.equal(expiredPublicTx.status, 'expired', 'public QR verification must persist the expired status')
 
 // Suspended and unpublished lembaga do not appear or pass public QR verification.
 const hidden = A.db.tenants.find((item) => item.id === 'TN-ALHIKMAH')
@@ -104,7 +122,7 @@ assert.match(publicPortal.verifyPublicToken('SIZISNUR|TN-ANNUR|TR-PUBLIC-001|WRO
 
 // Platform Admin can control visibility per lembaga; new active tenants are listed by default.
 const created = window.__SIZISNUR_PLATFORM_ADMIN.makeTenant({
-  name: 'UPZ Uji Transparansi', adminName: 'Admin Uji', adminEmail: 'admin.transparansi@example.invalid',
+  name: 'Lembaga Uji Transparansi', adminName: 'Admin Uji', adminEmail: 'admin.transparansi@example.invalid',
   adminPhone: '081211111005', email: 'kontak@example.invalid', status: 'aktif', daerah: 'Kota Uji',
 })
 assert.equal(created.publicPortalEnabled, true)

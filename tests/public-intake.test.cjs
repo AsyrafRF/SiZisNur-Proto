@@ -10,7 +10,7 @@ const atob = (value) => Buffer.from(value, 'base64').toString('binary')
 const root = path.resolve(__dirname, '..')
 let source = fs.readFileSync(path.join(root, 'js/app.js'), 'utf8')
 source = source.replace('render();\n})();', 'window.__SiZisNurTest={html:()=>elements.app.innerHTML};\nrender();\n})();')
-for (const file of ['js/revision-v5.js', 'js/authentication.js', 'js/public-intake.js']) {
+for (const file of ['js/qrcode.js', 'js/revision-v5.js', 'js/authentication.js', 'js/identity-validation.js', 'js/public-intake.js']) {
   source += `\n;\n${fs.readFileSync(path.join(root, file), 'utf8')}`
 }
 
@@ -24,6 +24,7 @@ const localStorage = new MemoryStorage()
 const sessionStorage = new MemoryStorage()
 const elements = { app: { innerHTML: '' }, 'modal-root': { innerHTML: '' }, 'toast-host': { innerHTML: '' } }
 const listeners = {}
+const printedDocuments = []
 const document = {
   body: { classList: { toggle() {} } },
   getElementById(id) { return elements[id] || (elements[id] = { innerHTML: '', textContent: '', hidden: false, dataset: {} }) },
@@ -37,7 +38,7 @@ class MockFormData {
   entries() { return Object.entries(this.data) }
 }
 const location = { href: 'https://demo.sizisnur.invalid/index.html?welcome=1', search: '?welcome=1', protocol: 'https:' }
-const window = { localStorage, sessionStorage, crypto: crypto.webcrypto, location, URL, addEventListener() {}, scrollTo() {}, open() { return null }, confirm() { return true } }
+const window = { localStorage, sessionStorage, crypto: crypto.webcrypto, location, URL, addEventListener() {}, scrollTo() {}, open() { return { document: { write(html) { printedDocuments.push(html) }, close() {} }, focus() {} } }, confirm() { return true } }
 const context = {
   window, document, elements, localStorage, sessionStorage, location, navigator: { clipboard: null },
   console: { ...console, error() {} }, Date, Math, JSON, Map, Set, URL, Blob, FormData: MockFormData,
@@ -50,6 +51,7 @@ vm.runInContext(source, context, { timeout: 15000 })
 const A = window.__SiZisNurBridge
 const portal = window.__SIZISNUR_PUBLIC_INTAKE
 assert.ok(portal, 'public intake module should register')
+A.db.periods.push({ id: 'PR-1447', tenantId: 'TN-ANNUR', name: 'Periode Uji Publik', status: 'aktif', openedAt: '2026-03-05' })
 
 function setUser(id) {
   A.session = { userId: id, remember: false, lastActive: Date.now(), scope: 'tenant' }
@@ -77,8 +79,15 @@ assert.ok(portal.portalUrl(link.token).includes(`portal=${link.token}`))
 A.state.page = 'public-intake-manager'
 A.render()
 assert.ok(elements.app.innerHTML.includes('Formulir Publik & QR Warga'))
-assert.ok(elements.app.innerHTML.includes('TAHAP EVALUASI SIMULASI'))
 assert.ok(elements.app.innerHTML.includes('Cetak banner'))
+A.db.tenants.find((item) => item.id === 'TN-ANNUR').logoUrl = 'https://images.example.invalid/banner-tenant-logo.png'
+const bannerButton = { dataset: { publicIntakeAction: 'print-banner', id: link.id } }
+const bannerClick = { target: { closest(selector) { return selector === '[data-public-intake-action]' ? bannerButton : null } }, preventDefault() {} }
+for (const listener of listeners.click || []) listener(bannerClick)
+assert.equal(printedDocuments.length, 1, 'printing the QR banner opens a print document')
+assert.ok(printedDocuments[0].includes('banner-tenant-logo.png'), 'QR banner includes the matching institution logo')
+assert.ok(printedDocuments[0].includes('assets/sizisnur-logo-mark.png'), 'QR banner uses the SiZisNur mark in the center of its QR')
+assert.match(printedDocuments[0], /opacity:\s*\.045|opacity:\s*\.04/, 'QR banner uses the SiZisNur mark as a subtle background watermark')
 setUser('US-OPR')
 assert.equal(A.can('public-intake-manager'), true, 'Operator may manage tenant links')
 setUser('US-AML')
@@ -90,10 +99,19 @@ assert.throws(() => portal.createLink(), /Hanya Admin, Amil, atau Operator/i)
 // A public link can be opened without an authenticated tenant user.
 A.session = null
 A.state.publicIntakeToken = link.token
+A.db.tenants.find((item) => item.id === 'TN-ANNUR').logoUrl = 'https://images.example.invalid/public-form-logo.png'
 A.state.page = 'public-intake'
 A.render()
 assert.ok(elements.app.innerHTML.includes('Isi data diri Anda'))
-assert.ok(elements.app.innerHTML.includes('BELUM MENGGUNAKAN BACKEND STANDAR AMAN PRODUKSI'))
+assert.ok(elements.app.innerHTML.includes('public-form-logo.png'), 'public form header shows the tenant logo URL')
+assert.doesNotMatch(elements.app.innerHTML, /tenant-brand-platform/, 'public form header should not place a second platform logo beside the institution')
+assert.match(fs.readFileSync(path.join(__dirname, '..', 'css', 'style.css'), 'utf8'), /pi-public-card::before/, 'public form uses the platform mark as a low-opacity watermark')
+assert.ok(elements.app.innerHTML.includes('Tanggungan keluarga (opsional)'), 'public identity form should expose optional family dependent fields')
+assert.ok(elements.app.innerHTML.includes('jumlah saja (privasi nama keluarga)'), 'public form should offer count-only input for privacy')
+assert.ok(elements.app.innerHTML.includes('data-require-contact="email-or-phone"'), 'public form enforces one contact as a minimum')
+assert.ok(elements.app.innerHTML.includes('Nomor WhatsApp / HP (opsional)'))
+assert.ok(elements.app.innerHTML.includes('Email (opsional)'))
+assert.ok(elements.app.innerHTML.includes('pi-card-token') && elements.app.innerHTML.includes('data-public-intake-action=\"scan-card\"'), 'public identity form offers QR card scan and manual token entry')
 assert.ok(!elements.app.innerHTML.includes('Muzakki Demo 01'), 'private tenant records must not be exposed before OTP')
 
 // Submit identity using the selected RW/RT from the institution's Master Wilayah.
@@ -104,6 +122,10 @@ assert.ok(annurArea && annurRw && annurRt, 'default institution should provide a
 const identity = newForm('identity', {
   name: 'Warga Uji Publik', phone: '081299998877', email: 'warga.uji@example.invalid',
   address: 'Alamat simulasi, RT 01', domicileStatus: 'warga_daerah', areaId: annurArea.id, rwId: annurRw.id, rtId: annurRt.id,
+  dependentMode: 'named',
+  'dependentMembers[0][name]': 'Anggota Uji Satu', 'dependentMembers[0][relationship]': 'Anak',
+  'dependentMembers[1][name]': 'Anggota Uji Dua', 'dependentMembers[1][relationship]': 'Pasangan',
+  'dependentMembers[2][name]': 'Anggota Uji Tiga', 'dependentMembers[2][relationship]': 'Orang tua',
   otpChannel: 'whatsapp', consent: 'yes',
 })
 fireSubmit(identity)
@@ -112,13 +134,95 @@ assert.equal(session.stage, 'otp')
 assert.ok(elements.app.innerHTML.includes('KODE OTP DEMO'))
 assert.ok(elements.app.innerHTML.includes('TIDAK DIKIRIM KE WHATSAPP'))
 const otp = session.otp
-fireSubmit(newForm('otp', { otp }))
+const emailOtp = session.otpChallenges.find((item) => item.channel === 'email').code
+fireSubmit(newForm('otp', { otp, otp_email: emailOtp }))
 session = portal.getSession()
 assert.equal(session.stage, 'match')
-assert.equal(session.personId, null, 'new verified identity should not be merged to an unrelated person')
+assert.ok(session.otpChallenges.every((item) => item.status === 'verified'), 'public intake verifies every populated contact channel')
+assert.ok(session.personId, 'new identity is registered only after successful OTP verification')
+const publicPerson = A.db.persons.find((person) => person.id === session.personId && person.tenantId === 'TN-ANNUR')
+assert.ok(publicPerson, 'public OTP verification creates a tenant-scoped Muzakki identity before transaction entry')
+assert.deepEqual(JSON.parse(JSON.stringify(publicPerson.familyDependents)), {
+  mode: 'named', count: 3, members: [
+    { name: 'Anggota Uji Satu', relationship: 'Anak' },
+    { name: 'Anggota Uji Dua', relationship: 'Pasangan' },
+    { name: 'Anggota Uji Tiga', relationship: 'Orang tua' },
+  ],
+}, 'named dependents are saved as part of the tenant-scoped registered Muzakki identity')
+const publicCard = A.db.muzakki.find((item) => item.personId === publicPerson.id && item.tenantId === 'TN-ANNUR')
+assert.ok(publicCard, 'first public registration automatically issues an institution card after OTP')
+assert.equal(publicCard.registrationSource, 'public-intake')
+assert.ok(session.cardDelivery?.cardId === publicCard.id, 'new public card opens a delivery simulation state')
+const cardNotice = A.db.notifications.find((item) => item.personId === publicPerson.id && item.status === 'simulasi-terkirim' && item.cardImageMarkup?.includes('muzakki-id-card-qr'))
+assert.ok(cardNotice, 'public registration creates a simulated message containing the QR card image')
+assert.ok(cardNotice.cardImageMarkup.includes('public-form-logo.png'), 'notification card image includes the matching institution logo')
+assert.match(cardNotice.cardImageMarkup, /<image[^>]+assets\/sizisnur-logo-mark\.png/, 'notification card image uses the platform mark in the center of its QR')
+assert.doesNotMatch(cardNotice.cardImageMarkup, /tenant-brand-platform/, 'notification card keeps only the institution as the foreground brand')
+assert.ok(elements.app.innerHTML.includes('pi-card-delivery-overlay'), 'public card delivery simulation appears as an in-browser popup')
+
+// Public identity accepts either contact independently, but verifies every contact that is supplied.
+const publicContext = portal.currentPublicContext()
+assert.throws(() => portal.beginIdentity(newForm('identity', {
+  name: 'Tanpa Kontak', phone: '', email: '', address: 'Alamat uji', domicileStatus: 'non_daerah', consent: 'yes',
+}), session, publicContext), /minimal satu kontak aktif/i, 'public form rejects an identity without either contact')
+assert.throws(() => portal.beginIdentity(newForm('identity', {
+  name: 'Nomor Tidak Valid', phone: '0812ABCD1234', email: '', address: 'Alamat uji', domicileStatus: 'non_daerah', consent: 'yes',
+}), session, publicContext), /Nomor HP/i, 'public form rejects alphabetic characters in phone numbers')
+
+session.stage = 'identity'; session.identity = null; session.cardPrefill = null; session.cardDelivery = null
+session.scannedCardPersonId = null; session.scannedCardToken = null
+portal.beginIdentity(newForm('identity', {
+  name: 'Warga Publik Email Saja', phone: '', email: 'email.only.public@example.invalid', address: 'Alamat email saja',
+  domicileStatus: 'non_daerah', otpChannel: 'whatsapp', consent: 'yes',
+}), session, publicContext)
+assert.equal(session.identity.otpChannel, 'email', 'email-only identity automatically uses email as the OTP channel')
+assert.equal(session.otpChallenges.length, 1)
+assert.equal(session.otpChallenges[0].channel, 'email')
+portal.verifyIdentityOtp(newForm('otp', { otp: session.otpChallenges[0].code }), session, publicContext)
+assert.equal(session.stage, 'match')
+const emailOnlyPerson = A.db.persons.find((person) => person.id === session.personId)
+assert.ok(emailOnlyPerson && emailOnlyPerson.email === 'email.only.public@example.invalid' && emailOnlyPerson.phone === '')
+
+session.stage = 'identity'; session.identity = null; session.cardPrefill = null; session.cardDelivery = null
+portal.beginIdentity(newForm('identity', {
+  name: 'Warga Publik Nomor Saja', phone: '081299997711', email: '', address: 'Alamat nomor saja',
+  domicileStatus: 'non_daerah', otpChannel: 'email', consent: 'yes',
+}), session, publicContext)
+assert.equal(session.identity.otpChannel, 'whatsapp', 'phone-only identity automatically uses WhatsApp OTP')
+assert.equal(session.otpChallenges.length, 1)
+assert.equal(session.otpChallenges[0].channel, 'whatsapp')
+portal.verifyIdentityOtp(newForm('otp', { otp: session.otpChallenges[0].code }), session, publicContext)
+assert.equal(session.stage, 'match')
+const phoneOnlyPerson = A.db.persons.find((person) => person.id === session.personId)
+assert.ok(phoneOnlyPerson && phoneOnlyPerson.phone === '081299997711' && phoneOnlyPerson.email === '')
+
+// A returning member can scan their institution card in the public form, but OTP remains mandatory.
+const publicCardToken = window.__SIZISNUR_MUZAKKI_CARDS.token(publicCard)
+session.stage = 'identity'; session.identity = null; session.cardPrefill = null; session.cardDelivery = null
+session.scannedCardPersonId = null; session.scannedCardToken = null
+portal.applyPublicCardToken(publicCardToken, publicContext, session)
+assert.equal(session.scannedCardPersonId, publicPerson.id)
+assert.ok(elements.app.innerHTML.includes('OTP tetap wajib'), 'scanning a card does not bypass public OTP')
+portal.beginIdentity(newForm('identity', {
+  name: publicPerson.name, phone: publicPerson.phone, email: publicPerson.email, address: publicPerson.address,
+  domicileStatus: publicPerson.domicileStatus, areaId: publicPerson.areaId, rwId: publicPerson.rwId, rtId: publicPerson.rtId,
+  otpChannel: 'whatsapp', consent: 'yes',
+}), session, publicContext)
+assert.equal(session.stage, 'otp', 'card scan still routes the public form to OTP stage')
+const cardOtp = session.otpChallenges.find((item) => item.channel === 'whatsapp').code
+const cardEmailOtp = session.otpChallenges.find((item) => item.channel === 'email').code
+portal.verifyIdentityOtp(newForm('otp', { otp: cardOtp, otp_email: cardEmailOtp }), session, publicContext)
+assert.equal(session.stage, 'match')
+assert.equal(session.personId, publicPerson.id, 'verified card holder is matched to the same tenant identity')
+assert.throws(() => window.__SIZISNUR_MUZAKKI_CARDS.lookup(publicCardToken, 'TN-ALHIKMAH'), /lembaga lain/i, 'a card QR is rejected by another institution')
 assert.ok(elements.app.innerHTML.includes('Rencana pembayaran zakat'))
+assert.ok(elements.app.innerHTML.includes('Batas verifikasi Amil: 2 jam'), 'public transaction form must clearly show the two-hour Amil deadline')
+assert.ok(elements.app.innerHTML.includes('meja Amil'), 'public transaction form must instruct the Muzakki to present the QR at the Amil desk')
 assert.ok(elements.app.innerHTML.includes('lines[0][category]'), 'public form uses the same indexed multi-line calculator as other channels')
-assert.ok(elements.app.innerHTML.includes('Tambah jenis zakat / media'), 'public form supports additional payment lines')
+assert.ok(elements.app.innerHTML.includes('Tambah rincian jenis pembayaran'), 'public form supports additional payment lines')
+assert.equal((elements.app.innerHTML.match(/>Konfirmasi Zakat<\/button>/g) || []).length, 1, 'public transaction form uses the unified button label');
+assert.ok(elements.app.innerHTML.includes('Tekan tombol ini untuk memproses transaksi dan menerbitkan QR'), 'public transaction form explains what the button does');
+assert.ok(elements.app.innerHTML.includes('transaksi belum lunas sampai disahkan Amil'), 'public transaction form clarifies that an Amil must still approve payment');
 
 const txForm = newForm('transaction', {
   'lines[0][category]': 'Zakat Fitrah', 'lines[0][type]': 'uang', 'lines[0][jiwa]': '2', 'lines[0][value]': '90.000',
@@ -132,8 +236,12 @@ assert.ok(tx, 'public transaction must be created')
 assert.equal(tx.tenantId, 'TN-ANNUR')
 assert.equal(tx.periodId, 'PR-1447')
 assert.equal(tx.status, 'pending')
+assert.equal(tx.jiwa, 3, 'sum of all Fitrah media lines must stay synchronized with the three named dependents')
 assert.match(tx.serial, /^PU-\d{6}$/)
+assert.match(tx.sourceLabel, /^Publik \([A-Z]+\)$/)
 assert.ok(tx.expiresAt)
+assert.equal(Date.parse(tx.expiresAt) - Date.parse(tx.createdAt), 2 * 60 * 60 * 1000, 'public intake transaction must expire exactly two hours after it was created')
+assert.ok(A.db.notifications.some((item) => item.subject === `Rencana zakat ${tx.serial}` && item.message.includes('maksimal 2 jam') && item.message.includes('meja Amil')), 'public transaction notification must state the deadline and Amil desk instruction')
 assert.equal(A.db.persons.find((person) => person.id === tx.personId).phone, '081299998877')
 assert.equal(A.db.persons.find((person) => person.id === tx.personId).rwId, annurRw.id, 'public form stores RW from the institution master')
 assert.equal(A.db.persons.find((person) => person.id === tx.personId).rtId, annurRt.id, 'public form stores RT from the institution master')
@@ -146,9 +254,19 @@ assert.deepEqual(JSON.parse(JSON.stringify(tx.lines)), [
   { category: 'Fidyah', type: 'uang', value: 130000, quantity: 2, unitLabel: 'hari', assetsValue: 0 },
 ])
 assert.equal(A.db.muzakki.some((item) => item.personId === tx.personId && item.tenantId === 'TN-ANNUR'), true)
+
+const privateCountFamily = window.__SIZISNUR_PARSE_DEPENDENTS({ dependentMode: 'count', dependentCount: '4' })
+assert.deepEqual(JSON.parse(JSON.stringify(privateCountFamily)), { mode: 'count', count: 4, members: [] }, 'count-only mode stores no family member names')
+const privateCountLines = {
+  'lines[0][category]': 'Zakat Fitrah', 'lines[0][jiwa]': '1',
+  'lines[1][category]': 'Zakat Fitrah', 'lines[1][jiwa]': '1',
+}
+window.__SIZISNUR_SYNC_FITRAH_DATA(privateCountLines, privateCountFamily.count)
+assert.equal(Number(privateCountLines['lines[0][jiwa]']) + Number(privateCountLines['lines[1][jiwa]']), 4, 'count-only dependents synchronize to the total across mixed Fitrah lines')
+assert.throws(() => window.__SIZISNUR_SYNC_FITRAH_DATA({ 'lines[0][category]': 'Zakat Fitrah', 'lines[1][category]': 'Zakat Fitrah' }, 1), /melebihi jumlah jiwa/i, 'system should reject more Fitrah media lines than the dependent count')
 assert.ok(A.db.audit.some((item) => item.type === 'PUBLIC_INTAKE_TRANSACTION_CREATED'))
 assert.ok(elements['modal-root'].innerHTML.includes('STRUK RENCANA ZAKAT'))
-assert.ok(elements['modal-root'].innerHTML.includes('bukan bukti pembayaran resmi'))
+assert.ok(elements['modal-root'].innerHTML.includes(`Publik (${publicPerson.name.split(/\s+/).map((part) => part[0]).join('').toUpperCase()})`), 'public receipt displays the source type with Muzakki initials')
 assert.ok(elements['modal-root'].innerHTML.includes('Zakat Fitrah · Beras'), 'public receipt uses shared receipt layout for mixed media')
 assert.ok(elements['modal-root'].innerHTML.includes('Fidyah · Uang'), 'public receipt lists every line item')
 assert.ok(elements['modal-root'].innerHTML.includes('2 jiwa'), 'public receipt includes quantity/unit for mixed transaction detail')
@@ -161,11 +279,11 @@ const originalExcessGate = window.__SIZISNUR_MAY_CONFIRM_TRANSACTION_EXCESS
 window.__SIZISNUR_MAY_CONFIRM_TRANSACTION_EXCESS = (form, data) => {
   excessPrompted = true
   assert.equal(data['lines[0][category]'], 'Zakat Fitrah')
-  assert.equal(data['lines[0][value]'], '50.000')
+  assert.equal(data['lines[0][value]'], '150.000')
   return true
 }
 const excessForm = newForm('transaction', {
-  'lines[0][category]': 'Zakat Fitrah', 'lines[0][type]': 'uang', 'lines[0][jiwa]': '1', 'lines[0][value]': '50.000',
+  'lines[0][category]': 'Zakat Fitrah', 'lines[0][type]': 'uang', 'lines[0][jiwa]': '1', 'lines[0][value]': '150.000',
   confirm: 'yes',
 })
 fireSubmit(excessForm)
@@ -193,7 +311,8 @@ assert.equal(portal.canCancelPublic(tx, session.personId, 'TN-ANNUR'), false)
 
 // Transactions that have been accepted/processed by staff cannot be cancelled. Paid/history does not block a new plan.
 const paidTx = { id: 'TR-PAID-PI', tenantId: 'TN-ANNUR', periodId: 'PR-1447', personId: session.personId, source: 'public-intake', status: 'paid', serial: 'PU-PAID', lines: [], createdAt: A.now() }
-const processingTx = { id: 'TR-PROC-PI', tenantId: 'TN-ANNUR', periodId: 'PR-1447', personId: session.personId, source: 'public-intake', status: 'pending', operatorId: 'US-OPR', serial: 'PU-PROC', lines: [], createdAt: A.now() }
+const processingCreatedAt = A.now()
+const processingTx = { id: 'TR-PROC-PI', tenantId: 'TN-ANNUR', periodId: 'PR-1447', personId: session.personId, source: 'public-intake', status: 'pending', operatorId: 'US-OPR', serial: 'PU-PROC', lines: [], createdAt: processingCreatedAt, expiresAt: new Date(Date.parse(processingCreatedAt) + 2 * 60 * 60 * 1000).toISOString() }
 A.db.transactions.push(paidTx, processingTx)
 assert.equal(portal.canCancelPublic(paidTx, session.personId, 'TN-ANNUR'), false)
 assert.equal(portal.canCancelPublic(processingTx, session.personId, 'TN-ANNUR'), false)
@@ -211,6 +330,76 @@ const hiddenCrossTenantTx = { id: 'TR-CROSS', tenantId: 'TN-ALHIKMAH', periodId:
 A.db.transactions.push(hiddenCrossTenantTx)
 assert.ok(!portal.activeTransactionsFor(ctx, session.personId).some((item) => item.id === hiddenCrossTenantTx.id))
 
+// Public identity duplicate-name review runs after OTP and even when contact/address differ.
+const knownDuplicate = {
+  id: 'PS-PUBLIC-DUPLICATE-1', tenantId: 'TN-ANNUR', name: 'Warga Duplikasi Publik', callName: 'Jo',
+  phone: '081200001000', email: 'dupe.known@example.invalid',
+  address: 'Jl. Rahasia Nomor 889, RT 09, RW 02, Yogyakarta',
+}
+A.db.persons.push(knownDuplicate)
+A.db.persons.push(...Array.from({ length: 12 }, (_, index) => ({
+  id: `PS-PUBLIC-DUPLICATE-PAGE-${index + 1}`, tenantId: 'TN-ANNUR', name: knownDuplicate.name,
+  callName: `Warga ${index + 1}`, phone: `081200002${String(index).padStart(3, '0')}`,
+  email: `warga.${index + 1}@example.invalid`, address: `Alamat uji ${index + 1}`,
+})))
+// A contact match does not bypass the name confirmation when the submitted address differs.
+session.stage = 'identity'; session.identity = null; session.otpChallenges = []; session.cardPrefill = null; session.scannedCardPersonId = null; session.scannedCardToken = null
+portal.beginIdentity(newForm('identity', {
+  name: knownDuplicate.name, phone: knownDuplicate.phone, email: knownDuplicate.email,
+  address: 'Jl. Pindah Rumah Nomor 22, RT 06', domicileStatus: 'non_daerah', otpChannel: 'whatsapp', consent: 'yes',
+}), session, ctx)
+const addressOtp = session.otpChallenges.find((item) => item.channel === 'whatsapp').code
+const addressEmailOtp = session.otpChallenges.find((item) => item.channel === 'email').code
+portal.verifyIdentityOtp(newForm('otp', { otp: addressOtp, otp_email: addressEmailOtp }), session, ctx)
+assert.equal(session.stage, 'duplicate-name', 'same contact with a changed address must still prompt for identity confirmation')
+assert.equal((elements.app.innerHTML.match(/class=\"identity-match-card\"/g) || []).length, 10, 'public identity matching shows only 10 candidates per page')
+assert.ok(elements.app.innerHTML.includes('Halaman <b>1</b> dari <b>2</b>'), 'public identity matching exposes the current page and total pages')
+assert.ok(elements.app.innerHTML.includes('Warga 1'), 'public identity candidates include the nickname in parentheses')
+const publicPageButton = { dataset: { publicIntakeAction: 'name-match-page', page: '2' } }
+const publicPageEvent = { target: { closest: () => publicPageButton }, preventDefault() {} }
+const publicClickListener = (listeners.click || []).at(-1)
+publicClickListener(publicPageEvent)
+assert.equal((elements.app.innerHTML.match(/class=\"identity-match-card\"/g) || []).length, 3, 'public identity matching shows only the remaining candidates on the last page')
+assert.ok(elements.app.innerHTML.includes('Halaman <b>2</b> dari <b>2</b>'), 'public identity matching navigates to page two')
+portal.selectPublicNameMatch(`p:${knownDuplicate.id}`)
+assert.equal(knownDuplicate.address, 'Jl. Rahasia Nomor 889, RT 09, RW 02, Yogyakarta', 'public OTP and same-name confirmation must not overwrite a registered address')
+
+session.stage = 'identity'; session.identity = null; session.otpChallenges = []; session.cardPrefill = null; session.scannedCardPersonId = null; session.scannedCardToken = null
+portal.beginIdentity(newForm('identity', {
+  name: knownDuplicate.name, phone: '081200001001', email: 'dupe.new.one@example.invalid',
+  address: 'Jl. Alamat Pengaju Nomor 17, RT 04', domicileStatus: 'non_daerah', otpChannel: 'whatsapp', consent: 'yes',
+}), session, ctx)
+assert.equal(session.stage, 'otp')
+const duplicateOtpOne = session.otpChallenges.find((item) => item.channel === 'whatsapp').code
+const duplicateEmailOtpOne = session.otpChallenges.find((item) => item.channel === 'email').code
+portal.verifyIdentityOtp(newForm('otp', { otp: duplicateOtpOne, otp_email: duplicateEmailOtpOne }), session, ctx)
+assert.equal(session.stage, 'duplicate-name', 'same full name prompts after OTP even when address and contacts do not match any registered person')
+assert.ok(elements.app.innerHTML.includes('Nama terdaftar yang sama atau serupa ditemukan'))
+assert.ok(elements.app.innerHTML.includes(knownDuplicate.name))
+assert.ok(!elements.app.innerHTML.includes(knownDuplicate.address), 'registered full address must be partially masked in duplicate review')
+assert.throws(() => portal.createPublicDistinctPerson('Jo'), /sudah dipakai/i, 'same full name cannot reuse an existing person’s nickname')
+portal.createPublicDistinctPerson('Joko Baru')
+const newlyDistinct = A.db.persons.find((item) => item.id === session.personId)
+assert.ok(newlyDistinct && newlyDistinct.id !== knownDuplicate.id)
+assert.equal(newlyDistinct.callName, 'Joko Baru')
+assert.equal(session.stage, 'match')
+
+// A returning public applicant can explicitly confirm the matched record as the same person.
+session.stage = 'identity'; session.identity = null; session.otpChallenges = []; session.cardPrefill = null; session.scannedCardPersonId = null; session.scannedCardToken = null
+portal.beginIdentity(newForm('identity', {
+  name: knownDuplicate.name, phone: '081200001002', email: 'dupe.new.two@example.invalid',
+  address: 'Jl. Alamat Pengaju Nomor 18, RT 05', domicileStatus: 'non_daerah', otpChannel: 'whatsapp', consent: 'yes',
+}), session, ctx)
+const duplicateOtpTwo = session.otpChallenges.find((item) => item.channel === 'whatsapp').code
+const duplicateEmailOtpTwo = session.otpChallenges.find((item) => item.channel === 'email').code
+portal.verifyIdentityOtp(newForm('otp', { otp: duplicateOtpTwo, otp_email: duplicateEmailOtpTwo }), session, ctx)
+assert.equal(session.stage, 'duplicate-name')
+portal.selectPublicNameMatch(`p:${knownDuplicate.id}`)
+assert.equal(session.personId, knownDuplicate.id, 'same-person confirmation links to the selected person record rather than creating another one')
+assert.equal(knownDuplicate.phone, '081200001000', 'a public self-claim cannot overwrite the registered phone without proving ownership of that record')
+assert.equal(knownDuplicate.email, 'dupe.known@example.invalid', 'a public self-claim cannot overwrite the registered email')
+assert.equal(knownDuplicate.address, 'Jl. Rahasia Nomor 889, RT 09, RW 02, Yogyakarta', 'a public self-claim cannot overwrite the registered address')
+
 // Revoke a public link and ensure it can no longer open the form.
 setUser('US-ADM')
 const secondLink = portal.createLink()
@@ -219,5 +408,5 @@ A.state.publicIntakeToken = secondLink.token
 assert.match(portal.currentPublicContext().error, /telah dicabut/i)
 
 Promise.resolve(window.__SIZISNUR_AUTH?.ready).then(() => {
-  console.log('PASS — Portal Zakat Publik: tautan per Lembaga, OTP demo, domisili RW/RT, transaksi multi-jenis/media, konfirmasi kelebihan, struk bersama, privasi, pembatalan, dan pencabutan tautan')
+  console.log('PASS — Portal Zakat Publik: tautan per Lembaga, OTP demo, scan QR kartu tanpa melewati OTP, kartu otomatis dan simulasi pesan, domisili RW/RT, transaksi multi-jenis/media, konfirmasi kelebihan, struk bersama, privasi, pembatalan, dan pencabutan tautan')
 }).catch((error) => { console.error(error); process.exitCode = 1 })

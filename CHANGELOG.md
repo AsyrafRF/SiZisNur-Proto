@@ -1,4 +1,328 @@
+## ID Pendaftaran otomatis dan Kartu Mustahik — 7 Desember 2026
+
+- Menambahkan **ID Pendaftaran** otomatis pada data survei Mustahik dengan format `DDMMYY` + nomor urut minimal empat digit. Nilai ditampilkan pada form sebagai read-only; penyimpanan tidak mempercayai nilai ID dari input pengguna.
+- Menetapkan urutan ID dalam lingkup masing-masing lembaga dan tanggal pendaftaran. Sistem melanjutkan nomor urut tertinggi yang sudah ada, mempertahankan ID lama yang valid dan unik, serta menerbitkan ulang ID yang kosong atau duplikat.
+- Menjalankan migrasi ID pada data Mustahik yang sudah tersimpan maupun hasil pemulihan/impor database, tanpa mengubah identitas internal record Mustahik.
+- Menambahkan **Kartu Mustahik Digital** untuk data yang sudah berstatus `terverifikasi`. Kartu menampilkan identitas lembaga, nama, ID Pendaftaran, asnaf, status verifikasi, dan QR yang memuat identitas tenant serta record Mustahik.
+- Menyediakan pratinjau kartu, unduh PNG, dan cetak/simpan PDF. Penerbitan pertama dicatat pada audit log dan hanya dapat dilakukan Admin lembaga.
+- Mengintegrasikan QR Kartu Mustahik ke pemeriksaan penerima pada layar Relawan. Pemindaian memvalidasi lembaga aktif, ID Pendaftaran, batch yang ditugaskan, dan status agar bantuan yang sudah tercatat tidak diproses ulang. QR hanya mencocokkan penerima; Relawan tetap harus mengonfirmasi penyerahan secara eksplisit.
+- Menambahkan `tests/mustahik-registration-card.test.cjs` untuk penomoran, migrasi, read-only, otorisasi kartu, validasi QR lintas lembaga/batch, serta pencegahan penyaluran ganda. Tidak mengubah formula skor/kelayakan, aturan alokasi, ataupun hak konfirmasi penyaluran yang sudah ada.
+
+## Perapian identitas lembaga, watermark, dan QR berlogo — 7 Desember 2026
+
+- Menyatukan hierarki branding pada Formulir Publik, kartu Muzakki, struk, dan banner: logo lembaga menjadi satu-satunya logo foreground; logo SiZisNur dipindahkan ke watermark latar beropacity rendah.
+- Memperbaiki pratinjau/cetak thermal 80 mm dengan mengunci dimensi logo di stylesheet jendela cetak, menjaga rasio gambar, dan mencegah aset logo tampil pada ukuran intrinsik.
+- Memperbaiki layout ekspor kartu Muzakki dan struk PNG: judul tidak lagi bersaing dengan logo platform di sisi kanan, logo lembaga menggunakan area yang konsisten, dan watermark digambar di belakang data.
+- Menambahkan mark SiZisNur di tengah semua QR melalui generator bersama dan menaikkan tingkat koreksi QR ke level H agar pemindaian lebih toleran terhadap mark di tengah. Ekspor Canvas menggambar ulang mark lokal setelah QR agar aset eksternal pada SVG tidak mengganggu proses render.
+- Tidak ada perubahan pada skema database, nilai `logoUrl`, tenant scope, identitas/token QR, transaksi, kalkulasi, status workflow, autentikasi, atau matriks role.
+- Menambahkan uji regresi branding dan QR. Logo eksternal tetap memerlukan izin CORS dari host-nya untuk disertakan di Canvas PNG; jika host tidak mengizinkan CORS, tampilan layar tetap dapat memuat logo tetapi ekspor memakai monogram aman sebagai fallback. Hosting logo dengan `Access-Control-Allow-Origin` yang sesuai diperlukan untuk menjamin logo asli dapat disematkan pada PNG.
+- Cache Service Worker dinaikkan ke v20 agar CSS, generator QR, dan renderer terbaru dimuat.
+
 # Changelog SiZisNur Prototype
+
+## Penyelarasan ikon Iconify dan animasi landing page — 7 Desember 2026
+
+- Ikon antarmuka yang sebelumnya berupa glyph/emoji pada navigasi role, statistik, konsol Admin SiZisNur, autentikasi, Portal Publik, pengaturan, serta halaman error dipetakan ke koleksi ikon Iconify Material Design Icons. SVG yang berfungsi sebagai QR, peta, atau visual data tetap dipertahankan karena bukan ikon kontrol antarmuka.
+- Halaman error memakai komponen Iconify alih-alih path SVG ikon yang dibuat manual. Ikon menu responsif dan tombol detail juga memakai Iconify.
+- Landing page menggunakan AOS untuk reveal saat scroll, dengan fallback IntersectionObserver lokal bila CDN AOS tidak tersedia. Pemindaian ikon juga mengikuti perubahan DOM/teks yang dirender dinamis.
+- Visual dashboard hero mendapat animasi floating yang halus, empat tahap alur yang berganti otomatis, serta kontrol play/pause. Preferensi `prefers-reduced-motion` dihormati.
+- Cache shell Service Worker dinaikkan ke v19 dan aset UI baru dimasukkan ke precache. Perubahan hanya menyentuh presentasi (HTML hasil render, CSS, pemetaan ikon, dan animasi). Business logic, struktur database V5, transaksi, role/tenant access, kalkulasi zakat, serta alur QR tidak diubah.
+
+## Penyelarasan Dark Mode Profil Lembaga dan Master Wilayah — 6 Desember 2026
+
+- Mengganti ketergantungan permukaan card RW/RT pada fallback warna terang dengan alias token tema, sehingga card RW, chip RT, dan badge jumlah RT mengikuti Light/Dark Mode.
+- Mengelompokkan tombol Ubah RW, Hapus RW, dan Tambah RT agar berdekatan serta dapat membungkus dengan rapi pada lebar layar kecil; handler aksi dan validasi tetap sama.
+- Menyediakan alias token tema untuk komponen baru yang memakai `--surface`, `--surface-2`, `--surface-soft`, `--primary`, dan `--ink`. Perbaikan turut mencakup kartu pencocokan identitas, pencarian konter, serta aksen identitas lembaga.
+- Menyesuaikan badge status tautan akun dan panel interaktif Formulir Publik/QR agar memiliki latar, teks, serta border yang sesuai pada Dark Mode. Preview dokumen/QR cetak tetap putih.
+- Tidak mengubah struktur data, relasi tenant, validasi, hak akses, maupun alur transaksi.
+- Menambahkan `tests/dark-territory-theme.test.cjs` dan menaikkan versi cache service worker agar stylesheet dan markup terbaru dimuat pada kunjungan berikutnya.
+
+
+## Identitas logo lembaga dan penghapusan konfigurasi UPZ/BAZNAS — 6 Desember 2026
+
+- Menambahkan pengaturan URL logo lembaga pada halaman kelola lembaga agar setiap tenant dapat menampilkan identitas visualnya masing-masing.
+- Menampilkan logo lembaga secara berdampingan dengan identitas platform SiZisNur pada header antarmuka utama.
+- Menerapkan identitas logo lembaga pada berbagai keluaran dan layanan publik, meliputi struk transaksi, kartu Muzakki, banner QR, Portal Publik, serta notifikasi.
+- Menghapus pengaturan **Jenis UPZ** dan **Wilayah BAZNAS tujuan** dari formulir konfigurasi lembaga.
+- Menghapus bagian ringkasan serta opsi ekspor laporan yang berkaitan dengan UPZ/BAZNAS dari modul pelaporan.
+- Menjalankan proses migrasi otomatis untuk membersihkan properti data konfigurasi UPZ/BAZNAS lama yang tersimpan pada penyimpanan lokal.
+- Memperbarui dokumentasi terkait dan menambahkan pengujian regresi untuk memastikan tampilan logo serta penghapusan konfigurasi berjalan sesuai spesifikasi.
+
+## Tampilan nama panggilan dan paginasi pencocokan identitas — 5 Desember 2026
+
+- Menampilkan nama person dan akun petugas lembaga sebagai `Nama Lengkap (Nama Panggilan)` pada bagian antarmuka yang menampilkan identitas. Form edit tetap menyimpan nama lengkap resmi secara terpisah; identifier, membership, serta relasi transaksi tidak diubah.
+- Menyelaraskan nama pada pilihan identitas transaksi konter, pencarian, direktori, struk publik, laporan/ekspor, notifikasi, tiket bantuan, dan jejak aktivitas. Tampilan root/platform dan nama lembaga/periode tidak diubah karena bukan identitas person tenant.
+- Menambahkan paginasi 10 kandidat per halaman pada dialog pencocokan identitas internal dan tahap pencocokan Formulir Publik, termasuk navigasi Sebelumnya/Selanjutnya dan pelestarian input nama panggilan saat berpindah halaman.
+- Mempertahankan pencarian tenant-scoped, kunci kandidat, pemilihan berdasarkan ID person, serta aturan tidak melakukan merge otomatis. Paginasi hanya mengubah tampilan daftar.
+- Memperluas tes identitas dan Formulir Publik untuk format nama panggilan, jumlah kandidat per halaman, navigasi, dan pemilihan identitas setelah berpindah halaman. Memperbarui dokumentasi validasi identitas dan paginasi.
+
+## Prioritas klasifikasi, sinkronisasi wilayah, dan alur Detail survei Mustahik — 5 Desember 2026
+
+- Menetapkan prioritas hasil skor kolom P: FAKIR tetap FAKIR dan MISKIN tetap MISKIN meskipun kolom Q terisi. Jalur Q (Mualaf, Ibnu Sabil, Fisabilillah, Gharimin, Riqab, Amil) hanya digunakan jika hasil P adalah CUKUP LAYAK. Bobot faktor dan ambang skor workbook tidak diubah.
+- Menjadikan kolom H sebagai satu-satunya input wilayah/domisi survei. Status domisili, RW, dan RT ditampilkan read-only serta disinkronkan ke identitas Person. Referensi wilayah tetap tenant-scoped dan wilayah legacy yang ambigu harus dipilih ulang.
+- Menghapus Nomor pendaftaran dari form survei, pencarian direktori, data seed baru, dan ekspor karena tidak berfungsi sebagai identifier atau dipakai komponen lain. Properti legacy yang mungkin masih tersimpan pada browser tidak dihapus paksa agar data lama tetap kompatibel.
+- Memvalidasi Nominal penghasilan tambahan terhadap rentang kategori L sebelum menyimpan; nominal tetap opsional dan tidak mengubah skor kategori L.
+- Mengganti aksi tabel Edit survei menjadi Detail. Detail menampilkan data baca-saja, dengan alur Detail → Edit survei → konfirmasi masuk mode edit → konfirmasi simpan perubahan.
+- Memperbarui tutorial, dokumentasi acuan workbook, README dan tes regresi untuk prioritas asnaf, rentang nominal, sinkronisasi kolom H, dan aksi Detail. Cache service worker dinaikkan agar browser memuat UI dan aturan terbaru.
+
+## Penolakan transaksi Pending oleh Operator/Amil — 4 Desember 2026
+
+- Menambahkan tindakan **Tolak transaksi** pada daftar Penerimaan & Verifikasi untuk transaksi `pending` yang belum disahkan dan belum ditautkan ke shift/setoran. Operator hanya dapat menolak transaksi yang diinput oleh akunnya sendiri; Amil dapat menolak transaksi dari kanal lain setelah lookup QR/nomor seri.
+- Modal penolakan mewajibkan alasan dan konfirmasi eksplisit. Status berubah menjadi `ditolak`; catatan transaksi tidak dihapus, metadata penolak/waktu/alasan tersimpan, jejak audit ditambah, event sinkronisasi diantrekan, dan notifikasi lokal dibuat untuk pembayar.
+- QR transaksi yang ditolak dinonaktifkan pada struk dan Portal Publik. Struk menampilkan catatan/alasan penolakan; rekap penerimaan, metrik, grafik dan laporan mengecualikan transaksi `ditolak`. Status `ditolak` tetap tidak aktif pada pembatasan satu transaksi per identitas/periode sehingga transaksi konter pengganti dapat dibuat.
+- Membatasi penolakan agar tidak mengubah transaksi Paid, transaksi yang telah memiliki penanda pengesahan, transaksi dalam shift, atau transaksi yang terkait berita acara setoran. Transaksi yang telah diproses tetap memakai alur Koreksi Terkendali.
+- Menambahkan `tests/transaction-rejection.test.cjs` untuk peran Operator/Amil, scope actor/tenant, QR lintas sumber, alasan/konfirmasi, audit/notifikasi/sinkronisasi, guard shift/setoran/Paid/kedaluwarsa, pengeluaran dari total penerimaan, arsip struk dan pembuatan transaksi pengganti.
+- Memperbarui spesifikasi transaksi, panduan role, skenario UAT, panduan in-app dan cache service worker.
+
+
+## Validasi identitas tenant dan penguatan Akun & Keamanan — 4 Desember 2026
+
+- Menambahkan `js/identity-validation.js` sebagai helper terpusat untuk pencocokan nama sama/mirip dalam tenant aktif, penampilan nama/kontak/alamat tersamarkan, dan validasi nama panggilan berdasarkan kombinasi nama lengkap + tenant.
+- Mengintegrasikan pemeriksaan pada Data Muzakki/Mustahik, pembuatan akun Panitia, input transaksi konter, join Muzakki ke lembaga, profil person Muzakki, serta Formulir Publik setelah OTP. Pendaftaran akun Muzakki global tetap tidak membuat person dan tidak melakukan pencarian tenant sampai pengguna memilih lembaga.
+- Pilihan “orang yang sama” menggunakan person tenant yang ditemukan pada jalur pembuatan identitas baru. Formulir Publik tidak menimpa kontak, alamat, atau data keluarga person terdaftar hanya berdasarkan OTP ke kontak yang diajukan. Tidak ada merge otomatis atas record person yang sudah memiliki relasi transaksi/kartu/membership; perubahan yang berisiko memutus referensi dihentikan.
+- Menambahkan pengubahan username, nama lengkap, email/nomor HP, alamat dan password pada Akun & Keamanan. Perubahan dilindungi OTP simulasi ke kontak lama/terdaftar; kontak baru yang diubah ditandai belum terverifikasi sampai kanal baru diverifikasi.
+- Mengganti tombol Apple dengan Microsoft pada form login, serta menambahkan UI tautkan/login Google, Facebook dan Microsoft. Provider sosial masih berstatus `local-simulation`, bukan OAuth/OIDC sesungguhnya.
+- Menambahkan `tests/identity-validation.test.cjs` serta memperluas tes autentikasi dan Formulir Publik untuk pencocokan nama, kontak/alamat berbeda, batas tenant, nama panggilan dan status verifikasi.
+- Menambahkan `docs/VALIDASI_IDENTITAS_DAN_AKUN_KEAMANAN.md`, memperbarui petunjuk login dan README, serta menaikkan versi cache service worker agar helper identitas baru dimuat.
+- Batas: localStorage, OTP yang ditampilkan di browser, dan penanda provider lokal hanya untuk simulasi. Backend, OTP provider, MFA/OAuth nyata, isolasi tenant server-side, dan workflow merge person terotorisasi tetap diperlukan sebelum produksi.
+
+## Cakupan transaksi berdasarkan sumber dan actor — 4 Desember 2026
+
+- Menyatukan pembatasan baca transaksi berbasis ID actor pada helper tenant-scoped. Operator hanya melihat transaksi yang diinput akun sendiri; Amil melihat gabungan transaksi yang diinput atau disahkan sendiri. Dashboard, penerimaan, laporan, riwayat kontekstual, struk dan ekspor mengikuti cakupan yang sama.
+- Mempertahankan Admin dan Pengurus dapat melihat semua sumber transaksi pada lembaga aktif. Admin mendapat akses halaman Penerimaan & Verifikasi dalam mode baca saja; input tetap milik Operator/Amil dan pengesahan tetap milik Amil.
+- Menjaga QR/nomor seri Pending dari sumber lain tetap dapat dicari dan disahkan Amil secara eksplisit. Lookup verifikasi menggunakan data tenant aktif, bukan daftar transaksi yang sudah difilter.
+- Mengaitkan rincian transaksi Bendahara dengan berita acara yang dibuat/ditangani Bendahara tersebut, sambil mempertahankan antrean shift tertutup lintas actor agar serah-terima tetap dapat dimulai. Agregat jurnal/saldo lembaga tidak dipotong karena menjadi dasar rekonsiliasi dan alokasi.
+- Membatasi batch/distribusi Relawan pada tugasnya dan hanya mengaitkan transaksi jika `transactionId`/`transactionIds` tersedia secara eksplisit. Pencegahan distribusi ganda tetap memeriksa seluruh record lembaga agar filter actor tidak membuka celah duplikasi.
+- Menambahkan `tests/transaction-actor-scope.test.cjs` untuk uji isolasi actor, akses Admin/Pengurus, QR Amil, Bendahara, Relawan dan batas tenant; memperbarui matriks implementasi serta README.
+- Cache service worker dinaikkan agar browser memuat aturan akses terbaru.
+
+## Kontak opsional pada konter, satu-kontak-minimum untuk mandiri/publik — 4 Desember 2026
+
+- Input identitas Data Muzakki dan Input Transaksi Konter oleh Admin/Operator/Amil mengizinkan email serta nomor HP kosong sekaligus. Kontak yang diisi tetap harus lolos validasi format dan keunikan pada lembaga aktif; karakter alfabet pada field nomor HP dibersihkan saat input/paste serta ditolak pada validasi submit.
+- Perubahan identitas Muzakki terdaftar melalui transaksi konter memunculkan konfirmasi tambahan yang merangkum perubahan nama, HP, email, alamat, domisili/wilayah, dan tanggungan. Membatalkan konfirmasi menghentikan penyimpanan identitas dan transaksi. Jalur lain tidak ikut mendapat gerbang ini.
+- Registrasi akun Muzakki mandiri dan Formulir Publik kini mewajibkan minimal salah satu kontak aktif yang valid. Email-only dan phone-only didukung; bila kedua kontak diisi, kedua OTP simulasi harus diverifikasi. Jalur pendaftaran langsung lama dialihkan ke form OTP utama agar tidak ada bypass.
+- Validator email/nomor HP dipusatkan pada input global dan diperkuat pada proses simpan situs publik. Kartu identitas tetap dapat diterbitkan pada data konter tanpa kontak, tetapi tidak dibuatkan simulasi pengiriman ke kanal yang kosong.
+- Menambah regresi email-only/phone-only, nomor non-numerik, walk-in tanpa kontak oleh Operator dan Admin, serta konfirmasi perubahan person terdaftar. Memperbarui panduan transaksi, Portal Publik, login/registrasi, UAT, QA, dan tutorial role.
+- Cache service worker dinaikkan ke `sizisnur-shell-v12-20261204-optional-muzakki-contacts-counter-confirmation` agar browser memuat seluruh validasi dan alur terbaru.
+
+## Filter Diterima pada Grafik Penerimaan Dashboard — 4 Desember 2026
+
+- Menambahkan opsi status **Diterima** pada Grafik Penerimaan per Kategori, berdampingan dengan Terverifikasi dan Tersalurkan.
+- Diterima mengambil transaksi yang sudah disahkan Amil (`paid`) beserta status lanjutannya (`disetor`, `kas_diterima`, `terverifikasi`) agar penerimaan tetap tercatat ketika proses bergeser ke Bendahara. Pending, batal, dan kedaluwarsa tidak masuk.
+- Mempertahankan definisi Terverifikasi berdasarkan relasi transaksi ke berita acara setoran berstatus `terverifikasi`, serta Tersalurkan berdasarkan konfirmasi distribusi. Filter media Uang/Beras tetap berlaku untuk ketiga status.
+- Menambahkan regresi grafik untuk nominal kategori uang/beras, transaksi Paid yang berlanjut ke serah terima, dan pemisahan dari grafik Terverifikasi. Seluruh tes otomatis dan pemeriksaan sintaks lulus.
+- Cache service worker dinaikkan agar browser memuat modul Dashboard terbaru.
+
+## Revisi stakeholder: tujuh kombinasi rincian unik dan validasi pembayaran — 4 Desember 2026
+
+- Mengganti batas input dari 12 menjadi maksimal tujuh kombinasi unik per pembayar/transaksi: Fitrah uang, Fitrah beras, Maal, Profesi, Fidyah, Kafarat, dan Infak/Sedekah. Fitrah uang dan beras merupakan dua kombinasi terpisah; media beras tetap hanya untuk Fitrah.
+- Membuat pilihan baris adaptif: jenis/media yang sudah dipakai dinonaktifkan, tombol tambah memilih kombinasi tersisa, dan Hapus baris tetap tersedia serta membebaskan kombinasi. Mesin transaksi menolak duplikasi dan payload lebih dari tujuh baris.
+- Mempertahankan sinkronisasi jumlah jiwa Fitrah terhadap tanggungan lintas media uang/beras serta menambah pemeriksaan ulang saat submit pada Layanan Mandiri, konter, dan Formulir Publik.
+- Menolak pembayaran yang kurang dari kewajiban pada setiap rincian dengan kewajiban positif. Kelebihan Fitrah, Maal, Profesi, Fidyah, dan Kafarat hanya dapat dialihkan ke Infak/Sedekah pada media yang sama; dialog tidak lagi menawarkan penyimpanan kelebihan pada kategori asal. Kewajiban nol tidak dipaksa memiliki minimum.
+- Mempertahankan pembatasan konter Mustahik terverifikasi (Fidyah, Kafarat, Infak/Sedekah), penghapusan baris, alur Pending–QR–verifikasi Amil, serta pembentukan rincian turunan Infak/Sedekah yang digabung menurut kategori/media.
+- Memperbarui README, panduan transaksi, evaluasi Portal Publik, cakupan fitur, QA, skenario UAT, tutorial Muzakki dan Operator/Amil di dalam aplikasi, serta mencatat keputusan pada `docs/KEPUTUSAN_STAKEHOLDER_RINCIAN_TRANSAKSI.md`.
+- Memperbarui regresi kalkulator, adaptivitas baris, dan Formulir Publik. Cache service worker dinaikkan ke `sizisnur-shell-v10-20261204-transaction-lines-7types`.
+
+Catatan: aturan maksimal 12 baris dan perlakuan lama kelebihan Fidyah/Kafarat yang disebut dalam entri historis di bawah telah digantikan oleh revisi ini.
+
+## Pembatasan transaksi konter Mustahik dan pemisahan daftar Muzakki/Mufdi-Munfiq — 4 Desember 2026
+
+- Mengganti label pemilih menjadi **Identitas terdaftar (opsional)** dan mempertahankan pencarian tenant-scoped untuk Muzakki maupun Mustahik. Hanya record Mustahik berstatus `terverifikasi` yang diperlakukan sebagai penerima pada aturan konter; calon/record ditolak tidak otomatis dibatasi.
+- Untuk Mustahik terverifikasi, dropdown konter hanya menyediakan Fidyah, Kafarat, dan Infak/Sedekah. Zakat Fitrah, Maal, dan Profesi dihilangkan dari pilihan dan divalidasi ulang pada submit. Field tanggungan keluarga dan sinkronisasi jiwa Fitrah dinonaktifkan untuk identitas tersebut. Saat beralih ke person non-Mustahik/input baru, daftar kategori lengkap dipulihkan.
+- Menambahkan klasifikasi `payerType`: transaksi yang memuat jenis zakat dikelompokkan sebagai Muzakki; transaksi non-zakat Fidyah/Kafarat/Infak-Sedekah dikelompokkan sebagai Mufdi/Munfiq. Halaman transaksi kini memisahkan kedua daftar, termasuk empty state, sementara data lama ditafsirkan dari rincian kategori/record Mustahik tanpa migrasi destruktif.
+- Menyelaraskan label nama pihak pembayar, panduan Operator/Amil, judul struk layar/thermal/PNG, laporan shift, laporan penghimpunan, dan ekspor. Fidyah menggunakan hari, Kafarat kasus, dan Infak/Sedekah tanpa satuan kuantitas tidak lagi ditampilkan sebagai jiwa; agregat jiwa dashboard/laporan hanya menghitung rincian Zakat Fitrah.
+- Mempertahankan kalkulator bersama untuk Layanan Mandiri dan Formulir Publik, rumus kategori, aturan media, dialog kelebihan, batas 12 baris, alur Pending–QR dua jam–verifikasi Amil, shift, setoran, rekonsiliasi, jurnal, dan distribusi. Menambah regresi pada `tests/muzakki-registration.test.cjs` dan memperbarui panduan transaksi, glosarium, README, UAT, serta QA.
+- Menaikkan cache service worker ke `sizisnur-shell-v9-20261204-counter-mustahik-non-zakat` agar browser mengambil implementasi terbaru.
+
+## Penyelarasan dokumentasi keputusan dan implementasi tanggungan keluarga — 3 Desember 2026
+
+- Memperbarui dokumentasi induk dan panduan terkait agar keputusan stakeholder tentang tanggungan keluarga opsional tercatat sebagai keputusan final untuk lingkup prototype, bukan lagi sebagai kebutuhan validasi yang belum diputuskan.
+- Menyelaraskan README, cakupan fitur, detail input transaksi, transaksi multi-jenis, navigasi Muzakki, login/registrasi, panduan role, glosarium, privasi, legal readiness, evaluasi Portal Publik, skenario UAT, QA, serta catatan review/support. Menambahkan `docs/KEPUTUSAN_STAKEHOLDER_TANGGUNGAN_KELUARGA.md` sebagai rujukan kanonis.
+- Memperbarui panduan penggunaan dalam aplikasi untuk Admin/Operator/Amil/Muzakki, menambahkan checklist uji Formulir Publik, dan memperjelas bahwa kebijakan kontak bersama keluarga/wali masih merupakan isu terpisah dari keputusan mode nama atau jumlah saja.
+- Changelog kini mencatat secara berurutan keputusan stakeholder, implementasi tanggungan keluarga dan sinkronisasi Fitrah, serta pembersihan jalur V3 yang tidak terpakai.
+- Menaikkan cache service worker ke `sizisnur-shell-v8-20261203-docs-family-dependents` agar panduan dalam aplikasi yang diperbarui dimuat browser.
+
+## Keputusan stakeholder — tanggungan keluarga pada identitas Muzakki — 3 Desember 2026
+
+- Stakeholder menetapkan bahwa setiap pendataan identitas Muzakki per Lembaga menyediakan input tanggungan keluarga yang bersifat opsional, dengan dua metode: nama lengkap + hubungan setiap anggota, atau jumlah saja bagi warga yang tidak ingin membuka nama keluarga.
+- Keputusan berlaku pada Data Muzakki/registrasi konter, identitas baru pada Input Transaksi Konter, dan Formulir Publik. Data menjadi bagian dari identitas person/kepala keluarga dalam Lembaga, bersama kontak, domisili, dan alamat.
+- Registrasi akun Muzakki global tetap dikecualikan karena pengelolaan keluarga sudah tersedia di Layanan Mandiri → Data keluarga tanggungan. Data mandiri tetap menjadi sumber akun dan dicerminkan ke person seluruh membership terkait.
+- Jumlah tanggungan menjadi acuan total jiwa Zakat Fitrah lintas seluruh baris Fitrah (uang dan beras). Keputusan fungsional tidak lagi dicatat sebagai validasi stakeholder yang tertunda; legal/privacy, retensi, akses petugas, dan perlindungan data produksi tetap menjadi pekerjaan pra-rilis.
+
+## Implementasi tanggungan keluarga opsional dan sinkronisasi Zakat Fitrah — 3 Desember 2026
+
+- Menambahkan komponen **Tanggungan keluarga (opsional)** pada form identitas Data Muzakki/registrasi konter, Input Transaksi Konter untuk identitas baru, dan Formulir Publik. Mode bernama mensyaratkan nama lengkap + hubungan pada setiap baris; mode jumlah hanya menyimpan angka dan tidak meminta nama anggota.
+- Menyimpan atribut `familyDependents` pada identitas `persons` per Lembaga dengan struktur mode `named` atau `count`. Direktori Data Muzakki menampilkan ringkasan jumlah serta rincian nama/hubungan bila mode bernama; mode privat hanya menampilkan jumlah.
+- Memuat kembali tanggungan person terdaftar ketika dipilih pada input konter. Data identitas publik dipertahankan selama tahapan OTP dan dipakai saat kalkulasi; tanggungan yang sudah ada tidak ditimpa oleh form yang tidak mengirim pilihan baru.
+- Menyinkronkan total jiwa seluruh baris Zakat Fitrah pada transaksi uang/beras ke jumlah tanggungan. Sistem menolak jumlah rincian Fitrah yang lebih banyak daripada target jiwa; kategori selain Fitrah tidak terpengaruh. Bila tanggungan belum diisi, transaksi memakai default satu jiwa tanpa menyimpan record keluarga.
+- Tidak menambahkan form pada registrasi akun Muzakki global. Menu Data keluarga tanggungan pada Layanan Mandiri tetap dipertahankan; perubahan keluarga akun dicerminkan ke identitas person pada seluruh membership akun tersebut dan menjadi nilai awal rencana transaksi mandiri.
+- Menambahkan regresi pada `tests/muzakki-registration.test.cjs`, `tests/public-intake.test.cjs`, dan `tests/transaction-calculator.test.cjs` untuk metode bernama/jumlah privat, pengecualian akun global, pemuatan person, sinkronisasi media campuran, serta penolakan komposisi baris yang tidak valid.
+- Dokumentasi keputusan stakeholder, struktur data, privasi, cakupan, prosedur UAT, hasil QA, panduan Muzakki, Portal Publik dan input transaksi diselaraskan. Rincian kanonis: `docs/KEPUTUSAN_STAKEHOLDER_TANGGUNGAN_KELUARGA.md`.
+
+## Audit dan pembersihan jalur V3 yang tidak terpakai — 3 Desember 2026
+
+- Menghapus handler dan komponen V3 untuk registrasi/riwayat Muzakki lama, input transaksi lama, setoran, alokasi umum, dan penyaluran yang tidak lagi menjadi entry point operasional. Alur transaksi, identitas Muzakki, setoran, persetujuan, dan distribusi aktif tetap berada pada modul V5 atau modul yang masih digunakan.
+- Menghapus helper alokasi generik `flexibleMustahiks()` dan `makeAllocItems()` yang hanya tersisa dari alur lama, serta helper `assertAllocationBudget()` yang tidak terhubung ke dispatcher aktif. Perhitungan alokasi Workbook dua tahap yang digunakan tetap dipertahankan.
+- Menghapus kontrol Workbook **Buka detail formula skor** yang tidak lagi memiliki handler. Mempertahankan modal Mustahik yang masih dipanggil V5, modal Workbook, Notifikasi, halaman Periode, Tarif/Rumus, Akun & Peran, serta hook fallback halaman yang digunakan saat bootstrap.
+- Membersihkan state/draft transaksi V3 (`lines` dan `legacyLines`), hook bridge `muzakkiModal`/`showReceipt` yang sudah tidak dipakai, serta dispatcher/listener khusus form dan input lama. Struk V5, simpan draft modal umum, dan sinkronisasi data antar-tab tetap dipertahankan.
+- Memperbarui tes arsitektur agar memastikan jalur lama tidak muncul kembali dan menguji alur V5 yang aktif. Seluruh 28 test otomatis lulus; kalkulasi transaksi, data tanggungan, OTP simulasi, kartu/QR, setoran, jurnal, Workbook, dan role tidak diubah oleh pembersihan ini.
+- Cache service worker dinaikkan ke `sizisnur-shell-v7-20261203-legacy-core-cleanup` agar browser mengambil file yang telah dibersihkan.
+
+## Penyelarasan label Sumber Input transaksi zakat — 3 Desember 2026
+
+- Menyamakan label sumber menjadi `Amil (INISIAL)`, `Konter (INISIAL)`, `Mandiri (INISIAL)`, dan `Publik (INISIAL)` berdasarkan kanal pencatatan dan nama pelaku/pemilik transaksi.
+- Menerapkan label pada struk layar/PDF, thermal, PNG, daftar transaksi, layar verifikasi, riwayat Muzakki, ringkasan/dashboard, rincian shift, serta laporan dan ekspor penerimaan.
+- Menyimpan `sourceLabel` sebagai metadata tampilan pada transaksi baru dan mempertahankan enum `source` beserta aturan izin, filter, state transaksi, dan pembatalannya. Data lama diatribusikan hanya jika enum, nomor seri, atau referensi akun memberikan bukti memadai; data yang tidak dapat ditelusuri diberi label `Sumber lama (—)`.
+- Menambahkan tes format inisial dan atribusi transaksi formulir publik, memperbarui dokumentasi alur transaksi, dan menaikkan cache service worker. Tidak mengubah kalkulasi zakat, status transaksi, QR, verifikasi, setoran, rekonsiliasi, jurnal, alokasi, atau distribusi.
+
+## Halaman error, akses ditolak, dan Offline / No Connection — 3 Desember 2026
+
+- Menambahkan halaman 400 Bad Request, 401 Unauthorized, 403 Forbidden, 404 Not Found, 429 Too Many Requests, 500 Internal Server Error, 503 Service Unavailable, serta Offline / No Connection. Desain memakai identitas hijau SiZisNur, logo brand, layout responsif, dan preferensi light/dark yang sama dengan aplikasi.
+- Menambahkan modul presentasi `js/error-pages.js`, preview melalui `?error=...`, dan API `window.__SIZISNUR_ERROR_PAGES.show(status)` untuk integrasi penanganan respons server saat backend tersedia. Status online/offline memperbarui pesan pada halaman Offline. Error runtime yang tidak tertangani menampilkan pesan 500 generik tanpa membocorkan detail exception.
+- Penolakan navigasi yang sebelumnya menampilkan toast kini menggunakan halaman 401 ketika sesi tidak ada dan 403 ketika sesi aktif tidak memiliki izin. Pemeriksaan `can()` tetap menjadi otoritas; alur login menggunakan hook logout existing agar penutupan shift Amil tetap konsisten. Draft modal disimpan sebelum error page dibuka.
+- Menambahkan tes khusus, dokumentasi pemetaan, dan file modul ke shell service worker; kegagalan offline pada URL Portal Publik yang network-only diarahkan ke halaman Offline bila shell sudah tercache. Cache dinaikkan ke `sizisnur-shell-v6-20261203-error-pages`. Tidak ada perubahan pada schema database, transaksi, kalkulator, setoran, shift, jurnal, alokasi, distribusi, tenant, atau state machine bisnis.
+- Catatan production: UI browser tidak dapat menetapkan status HTTP. Server/API/hosting tetap wajib mengembalikan status yang tepat dan menerapkan autentikasi, otorisasi, rate limit, idempotensi, serta logging di sisi server.
+
+## Tarif & Konfigurasi Perhitungan: read-only, konfirmasi, dan riwayat versi — 3 Desember 2026
+
+- Menjadikan seluruh input tarif/parameter read-only saat halaman Admin Lembaga pertama kali dibuka. Tombol **Ubah** menjadi satu-satunya cara mengaktifkan input; tombol simpan hanya ditampilkan pada mode edit.
+- Mengalihkan penyimpanan tarif dari mutasi form langsung menjadi alur dua tahap: submit menyiapkan rancangan dan modal perbandingan nilai lama/baru; nilai aktif baru berubah setelah konfirmasi eksplisit. Penerapan memeriksa tenant dan versi dasar agar rancangan dari sesi lama tidak menimpa perubahan yang lebih baru.
+- Menambahkan koleksi `db.ruleHistory` per tenant. Snapshot awal dicatat saat fitur riwayat pertama kali dibuka pada database lama; penyimpanan berikutnya membuat versi baru dengan metadata pelaku, waktu, perubahan, dan referensi versi sebelumnya. Riwayat lama tidak ditimpa.
+- Menambahkan tombol **Riwayat** di sisi kanan header, daftar versi, rincian seluruh tarif/parameter, serta alur replikasi yang memuat snapshot lama sebagai rancangan saja. Replikasi mensyaratkan Sumber/keputusan aturan dan SK wilayah terbaru sama-sama diperbarui sebelum kebijakan dapat diterapkan sebagai versi baru.
+- Mempertahankan cakupan tenant pada pembacaan dan penulisan. Aturan aktif tetap dibaca oleh kalkulator yang sudah ada; transaksi, setoran, persetujuan alokasi, dan laporan historis tidak dihitung ulang. Menambahkan tes untuk read-only, pembatalan, konfirmasi, versi append-only, replikasi, dan isolasi multi-tenant.
+- Memperbarui panduan Admin, UAT, README, dan cache service worker. Batas prototype tetap berlaku: `localStorage` dapat diedit oleh pemilik browser dan bukan arsip immutable/server-side.
+
+## Audit arsitektur dan pembersihan kode tidak terpakai — 2 Desember 2026
+
+- Mengganti isi HTML renderer lama yang sudah digantikan V5 pada 11 halaman dengan fallback pemuatan yang ringan. Renderer aktif tetap berada pada modul V5; halaman yang masih dirender oleh core tetap dipertahankan.
+- Menghapus helper `periodName()`, `countOf()`, dan alias `allCurrent` yang tidak memiliki pemanggil, fungsi no-op `openDepositBatchModalIfNeeded()`, serta variabel `legacyShowReceipt` yang tidak pernah digunakan.
+- Memperbaiki sinkronisasi antar-tab agar menerima database schema V5. Listener sebelumnya memeriksa versi 4 sehingga perubahan data dari tab lain dengan schema aktif dapat terlewat; payload versi lama tetap ditolak. Saat objek database diganti, core kini memberi notifikasi melalui hook `onDatabaseReplace` kepada renderer V5, konsol platform, portal publik, dan modul autentikasi agar tidak ada closure yang terus membaca objek lama.
+- Mempertahankan seluruh modul JavaScript, stylesheet, dan aset yang dimuat langsung, digunakan secara dinamis, dirujuk manifest PWA, atau menjadi fallback QR/offline. `js/jsqr.js` tetap diperlukan untuk pembacaan gambar QR pada browser tanpa `BarcodeDetector`; data `schedule` lama tetap dipertahankan untuk kompatibilitas arsip.
+- Menambahkan `tests/architecture-cleanup.test.cjs` untuk memeriksa penghapusan kode mati, pengikatan renderer V5, keberadaan dependensi shell/QR, sinkronisasi schema antar-tab, dan hasil render V5 setelah objek database diganti. Tidak ada aturan transaksi, verifikasi, skor/asnaf, alokasi, penyaluran, atau hak akses yang diubah.
+- Cache service worker dinaikkan ke `sizisnur-shell-v5-20261202-architecture-cleanup`.
+
+## Pembersihan renderer daftar Muzakki legacy — 2 Desember 2026
+
+- Menghapus `muzakkiPage()` dan `muzakkiTable()` dari `js/app.js`; halaman **Data Muzakki** sekarang hanya dirender oleh `muzakkiPageV5()` pada `js/revision-v5.js`. Fallback core sebelum lapisan V5 dimuat menampilkan pesan pemuatan, bukan daftar legacy.
+- Menghapus listener input `search-muzakki`, state pencarian global yang hanya dipakai renderer lama, dan hook bridge khusus renderer tersebut. Pencarian aktif tetap menggunakan `muzakki-list-search` serta filter state per Lembaga pada V5.
+- Mempertahankan `muzakkiModal()` dan alur penyimpanan identitas/domisili yang masih dipakai oleh tes serta jalur form terkait; pembersihan ini tidak menghapus business logic atau data Muzakki.
+- Menambahkan assertion regresi agar renderer dan ID pencarian legacy tidak muncul kembali. Cache service worker dinaikkan agar browser mengambil JS yang dibersihkan.
+
+## Filter direktori Muzakki dan calon/penerima Mustahik — 2 Desember 2026
+
+- Menambahkan pencarian dan filter tampilan pada **Daftar Muzakki** berdasarkan domisili Warga daerah/Non-daerah serta RW dan RT dari Master Wilayah Lembaga aktif. Pilihan RT mengikuti RW yang dipilih.
+- Menambahkan filter domisili, RW, RT, asnaf hasil klasifikasi, dan status verifikasi pada **Daftar calon / penerima Mustahik**. Opsi asnaf mencakup kategori yang tersedia pada model penilaian, Cukup Layak, serta data yang belum diklasifikasikan; status verifikasi mengikuti status record yang tersedia.
+- Filter dan pencarian diterapkan sebelum helper paginasi bersama, menyediakan aksi reset, dan menyimpan state terpisah per Lembaga. Data baris tetap dibatasi pada tenant aktif.
+- Filter bersifat presentation-only: tidak mengubah identitas/membership Muzakki, skor atau hasil asnaf Mustahik, status verifikasi, data survei, transaksi, role, alokasi, maupun penyaluran. Pencarian V5 memakai ID khusus yang terpisah dari ID legacy; handler lama kemudian dibersihkan pada entri changelog berikutnya.
+- Menambahkan tes regresi direktori yang mencakup domisili, RW/RT, asnaf, verifikasi, pencarian, reset, paginasi, dan isolasi dua tenant. Cache service worker dinaikkan.
+- Batas prototype tetap berlaku: data demo berada di `localStorage`; filter antarmuka bukan kontrol akses server dan belum menggantikan otorisasi/backend produksi.
+
+## Opsi unggah gambar untuk seluruh alur scan QR — 1 Desember 2026
+
+- Menambahkan pembaca gambar QR bersama di `js/qr-image.js`; PNG/JPG/WebP/AVIF diproses lokal dengan batas 10 MB, 8192 px per sisi, 24 megapiksel, satu QR per gambar, dan panjang payload maksimal 2048 karakter.
+- Menambahkan opsi **Unggah gambar QR** pada Portal Publik/verifikasi struk, Formulir Publik/kartu Muzakki, Input Konter/kartu Muzakki, Scan QR transaksi Amil, dan scan penerima Relawan.
+- Nilai hasil decode selalu diteruskan ke fungsi validasi domain yang sudah ada. Pemeriksaan tenant, transaksi, status Pending/kedaluwarsa, pemilik kartu, OTP publik, batch penugasan, dan pencegahan distribusi ganda tetap menjadi otoritas alur prototype.
+- File gambar tidak dikirim ke backend atau disimpan. `service-worker.js` memasukkan helper ke shell cache dan menaikkan versi cache agar modul baru tersedia saat offline.
+- Tidak mengubah state machine, kalkulator, transaksi, shift, setoran, jurnal, alokasi, distribusi, role, maupun skema data. Keterbatasan: pembacaan gambar membutuhkan dukungan `BarcodeDetector`; input manual tetap disediakan untuk browser yang belum mendukungnya.
+
+## Penguatan visual halaman Informasi SiZisNur — 1 Desember 2026
+
+- Menambahkan banner SiZisNur pada hero halaman **Tentang platform & hubungi kami** menggunakan asset `assets/sizisnur-banner.avif`.
+- Menambahkan box-logo Yayasan An-Nur dan Masjid An-Nur pada kartu kontak kelembagaan, logo SroftStudio pada kartu dukungan teknologi, serta brand SiZisNur pada kartu kanal resmi.
+- Menambahkan tautan Instagram dan X SroftStudio melalui komponen `lp-social-links`. Kartu SiZisNur ditempatkan di bawah dua kartu kontak pertama dan dipusatkan agar komposisi seimbang.
+- Memasukkan seluruh asset visual halaman informasi ke shell cache PWA dan menaikkan versi cache; tidak ada perubahan pada alur navigasi halaman, validasi formulir kontak, tiket `supportTickets`, autentikasi, transaksi, atau aturan bisnis ZIS.
+- Memperluas tes `site-contact.test.cjs` untuk memeriksa asset, tautan sosial, dan struktur kartu informasi.
+
+## Kartu Muzakki QR per Lembaga, pencarian konter, dan simulasi delivery — 1 Desember 2026
+
+- Menambahkan pencarian Muzakki terdaftar pada Input Transaksi Konter berdasarkan nama, nomor HP, email, ID Muzakki/person, dan kode kartu, tetap dibatasi pada Lembaga aktif; pilihan lama antara memilih data terdaftar atau input data baru dipertahankan.
+- Menambahkan pemindaian QR kartu melalui kamera dan input token manual pada konter serta Formulir Publik. Token kartu diverifikasi terhadap Lembaga penerbit; kartu dari Lembaga lain ditolak. Pemindaian di formulir publik tetap mengharuskan OTP.
+- Menerbitkan kartu digital khusus tenant saat identitas baru benar-benar menjadi anggota melalui input konter, OTP Formulir Publik, atau proses gabung Lembaga dari akun mandiri. Pendaftaran akun global tidak membuat person/kartu/membership lebih awal.
+- Menyediakan kartu QR untuk Admin Lembaga dan Muzakki mandiri, dengan unduhan PNG dan cetak/simpan PDF. Pendaftaran baru mencatat simulasi pesan WhatsApp dan email yang memuat pratinjau kartu/QR; tidak ada pengiriman eksternal.
+- Menambahkan validasi unik nomor HP/email person per Lembaga, pencarian identitas/kode, notifikasi simulasi dan tampilan kartu pada alur role terkait. Kontak sama pada Lembaga berbeda tetap dimungkinkan dan menghasilkan kartu tenant terpisah.
+- Memperbarui panduan in-app Admin, Muzakki, Operator, dan Amil, dokumentasi arsitektur, privasi, QA/UAT, keputusan stakeholder, dan tes regresi publik/registrasi.
+- Tidak mengubah state machine transaksi Pending/Amil, kalkulasi, setoran, jurnal, alokasi, penyaluran, serta pemisahan akun global dan membership tenant. Fitur tetap evaluasi front-end `localStorage`; provider WhatsApp/email dan validasi keamanan server belum tersedia.
+
+
+## Pengosongan workspace pada preset dataset — 30 November 2026
+
+- Mengosongkan seed workspace pada **Dataset Masjid An-Nur/Default** dan **Dataset Multi-Lembaga**: tidak ada periode aktif/draf, transaksi, setoran, alokasi, penyaluran, jadwal, shift, batch, koreksi, jurnal, tautan publik, notifikasi, audit tenant, antrean sinkronisasi, laporan periode, tiket bantuan, maupun tantangan OTP contoh.
+- Mempertahankan profil kedua lembaga sesuai preset, akun lembaga, akun Muzakki yang tersedia, data Muzakki, 129 record Mustahik sintetis, aturan/tarif, serta master wilayah RW/RT. Identitas `persons` yang terhubung dengan Muzakki/Mustahik tetap dipertahankan. Pengajuan Masjid Al-Falah contoh tidak lagi dimuat.
+- Tidak mengubah alur maupun aturan bisnis pembentukan periode, transaksi, setoran, alokasi, penyaluran, verifikasi, persetujuan, atau hak akses. Pengguna membuat dan mengaktifkan periode melalui menu **Periode Zakat** sebelum memulai operasi.
+- Menyesuaikan fixture tes agar modul operasional tetap diuji menggunakan periode dan record minimal yang dibuat khusus untuk tiap tes. Memperbarui dokumentasi pengaturan, UAT, README, dan cache service worker.
+
+## Pemisahan halaman informasi, Kebijakan Privasi, dan navbar responsif — 29 November 2026
+
+- Mempertahankan komposisi utama landing page dan CTA hijau yang sudah ada, lalu memindahkan bagian Tentang SiZisNur/Kolaborasi dan Contact & About Us ke halaman khusus **Tentang & Hubungi Kami**. Landing page tidak lagi menampilkan blok About/Contact yang panjang.
+- Menempatkan akses ke halaman Tentang & Hubungi Kami serta halaman **Kebijakan Privasi** di footer; keduanya tidak dimasukkan ke navbar atas. Halaman Kebijakan Privasi menjelaskan penyimpanan `localStorage`, keterbatasan backend/sinkronisasi, pengiriman formulir kontak, serta status pengendali/prosesor yang belum ditetapkan untuk produksi.
+- Memperbarui navbar landing mengikuti arah visual referensi: brand di kiri, empat navigasi utama di tengah, Portal Publik dan Masuk/Coba Demo di kanan, active nav state yang jelas, serta menu dropdown untuk layar mobile.
+- Mempertahankan `js/site-contact.js` dan jalur tiket `supportTickets` yang sudah ada. Pemindahan halaman tidak mengubah validasi form, penyimpanan tiket, inbox root, maupun koleksi transaksi.
+- Menambahkan `js/site-pages.js`, styling terisolasi, cache shell service worker baru, dokumentasi penempatan halaman, dan perluasan tes regresi halaman publik. Seluruh suite otomatis dijalankan setelah perubahan.
+
+## Halaman Tentang/Kolaborasi, Kontak, dan tiket publik ke Admin SiZisNur — 29 November 2026
+
+- Menambahkan bagian **Tentang/Kolaborasi** yang menjelaskan SiZisNur sebagai platform/prototype dalam pengembangan, SroftStudio sebagai Technology Partner, dan Yayasan Masjid An-Nur Villa Pesona Asri & Marbella 2 Batam sebagai stakeholder/mitra domain. Narasi tidak menyatakan badan hukum baru, kepemilikan hak cipta bersama, atau status Founder/Co-Founder yang belum disepakati.
+- Menambahkan bagian **Contact & About Us** dengan jalur kontak terpisah untuk Yayasan Masjid An-Nur (operasional/kelembagaan), SroftStudio (pengembangan/teknis), dan kanal resmi SiZisNur. Nomor telepon yayasan dan kanal sosial SiZisNur yang belum diberikan/ditetapkan ditampilkan sebagai belum tersedia, bukan dibuatkan tautan atau akun rekaan.
+- Menambahkan formulir kontak publik dengan validasi, persetujuan penggunaan data kontak, honeypot sederhana, dan peringatan agar pengunjung tidak mengirim OTP, password, NIK, data Muzakki/Mustahik, atau rekening. Pesan dibuat sebagai tiket `source: public_site` pada koleksi `supportTickets` yang sudah digunakan oleh konsol root.
+- Memperbarui **Konsol Platform → Tiket Bantuan** agar root dapat membedakan tiket situs publik dari tiket tenant, melihat kontak pengirim, membuka tautan email, membalas dan mengatur status tiket publik tanpa mengubah alur tiket tenant.
+- Menambahkan tes regresi formulir publik → inbox root → balasan root dan pemeriksaan bahwa transaksi keuangan tidak berubah. Cache service worker dinaikkan dan modul form ditambahkan ke shell PWA.
+- **Batas prototype:** data form dan percakapan hanya tersimpan di `localStorage` browser yang sama. Form belum mengirim email/notifikasi, belum mengirim tiket lintas perangkat, serta belum memiliki API, proteksi spam/rate limit server, retensi terkelola, dan otorisasi root server-side. Backend dan integrasi email wajib disiapkan sebelum form dipakai sebagai kanal operasional publik.
+
+## OTP akun, lupa password, dan halaman Akun & Keamanan — 28 November 2026
+
+- Menambahkan satu alur simulasi OTP untuk registrasi Muzakki, pengajuan lembaga, login normal saat kontak belum diverifikasi, verifikasi/perubahan kontak, ubah password, dan pemulihan password. OTP harus berhasil pada kanal yang diwajibkan sebelum aksi dilanjutkan.
+- Menerapkan kode enam digit melalui Web Crypto, masa berlaku 5 menit, maksimal 5 percobaan, maksimal 3 kirim ulang, dan cooldown 30 detik. Challenge mencatat tujuan, kanal, status, percobaan, serta waktu; kode dihapus setelah verifikasi, lockout, atau kedaluwarsa.
+- Menambahkan **Akun & Keamanan** untuk Muzakki dan role lembaga, serta mengintegrasikannya ke Profil Akun Root. Menu ini menyediakan status verifikasi kontak, ubah email/HP setelah OTP, ubah password dengan password saat ini + OTP, dan akses lupa password.
+- Menambahkan lupa password pada form Login Muzakki dan Login Panitia. Pemulihan Panitia mensyaratkan pemilihan role; root tetap dipisahkan dari Login Panitia. Reset password hanya dapat diselesaikan setelah OTP semua kanal terdaftar yang tersedia.
+- Memastikan akun Panitia baru hasil menu Akun & Peran wajib melewati verifikasi kontak pada login normal pertama. Status verifikasi pengajuan lembaga diteruskan ke akun Admin awal setelah root menyetujuinya. Akses Demo Langsung tetap merupakan jalur UAT yang terpisah.
+- Menyesuaikan profil Muzakki agar perubahan kontak hanya melalui Akun & Keamanan dan tetap menyinkronkan identitas login, akun, serta person membership yang sudah terkait; aturan pemilihan lembaga dan pembuatan membership tidak diubah.
+- Memperbarui tes otomatis, skenario UAT, panduan login, QA, deployment dan matriks implementasi. Seluruh 22 suite test serta seluruh pemeriksaan sintaks JavaScript lulus pada 28 November 2026. Cache service worker dinaikkan.
+- **Batas produksi:** kode OTP ditampilkan di browser dan data tersimpan di `localStorage`; tidak ada pengiriman provider, backend, rate limit server, anti-enumeration, atau batas sesi tepercaya. Ini simulasi alur, bukan mekanisme autentikasi produksi.
+
+## Perubahan stakeholder — hapus insentif Amil dan lacak shift otomatis — 27 November 2026
+
+- Menghapus menu/route, konfigurasi, aturan, dan panduan operasional insentif Amil dari aplikasi aktif. Properti aturan lama `monthlyIncentive` dan `method` juga dibersihkan dari penyimpanan V5 saat bootstrap dan dari cadangan saat impor. Data `schedule` lama dipertahankan hanya untuk kompatibilitas arsip; pembuatan jadwal manual tidak disediakan.
+- Menggunakan kembali `shiftSessions` dan `shiftId` yang sudah terhubung pada pengesahan transaksi Amil serta serah-terima Bendahara. Tombol **Mulai Shift** tetap menjadi satu-satunya cara membuka shift.
+- Menambahkan halaman pelacakan shift untuk Amil (data pribadi) dan Admin/Pengurus (semua shift tenant aktif), termasuk filter, sortir, detail transaksi, ringkasan tiap shift, dan ekspor CSV/XLSX.
+- Menutup semua shift Amil yang terbuka pada logout, pergantian akun, navigasi keluar area akun, serta mencoba penutupan pada `pagehide`. Penutupan tab tetap best-effort karena project menggunakan `localStorage` tanpa backend.
+- Menambahkan `tests/amil-shifts.test.cjs`; pengujian ekspor memeriksa struktur arsip XLSX/Office Open XML dan filter tanggal lokal lintas tengah malam WIB. Seluruh 22 suite dan seluruh pemeriksaan sintaks JavaScript aktif lulus. Cache service worker dinaikkan ke `sizisnur-shell-v5-20261127-amil-shift-tracking-no-incentive`.
+- Catatan produksi: otorisasi server-side, transaksi lintas perangkat, serta penutupan shift yang dijamin tetap memerlukan backend.
+
+## Penghapusan aman periode draf dan penyelarasan konfirmasi transaksi — 26 November 2026
+
+- Menambahkan aksi **Hapus draf** pada halaman Periode Zakat hanya untuk periode berstatus `draf`; periode `aktif` dan `arsip` tidak menampilkan aksi tersebut dan tetap ditolak bila aksi dipanggil langsung.
+- Penghapusan tersedia pada draf tanpa record terkait; draf yang masih terhubung ditandai **Terhubung data** dan aksi hapus tidak ditampilkan. Penghapusan memakai modal konfirmasi, pemeriksaan ulang status, dan pemeriksaan relasi `periodId` pada koleksi data agar transaksi, setoran, alokasi, distribusi, jadwal, shift, tautan publik, atau catatan lain tidak menjadi orphan. Penghapusan dicatat pada audit Lembaga.
+- Menyatukan tombol pada form input Operator/Amil, Layanan Mandiri Muzakki, dan Formulir Publik menjadi **Konfirmasi Zakat**. Keterangan kecil di bawah tombol menjelaskan pemrosesan transaksi dan penerbitan QR, sekaligus menegaskan bahwa pembayaran baru lunas setelah disahkan Amil.
+- Rumus kalkulasi, status awal `pending`, batas QR dua jam, proses verifikasi Amil, setoran Bendahara, dan renderer struk tidak diubah. Cache service worker diperbarui dan tes regresi ditambahkan.
+
+
+## Tiket Bantuan lintas Lembaga dan percakapan dengan Admin SiZisNur — 25 November 2026
+
+- Menghubungkan formulir Bantuan, Support & Feedback pada seluruh role Lembaga ke inbox **Tiket Bantuan** pada konsol Admin SiZisNur.
+- Setiap tiket membawa ID Lembaga, pelapor, role, jenis laporan, prioritas, judul, uraian, kontak opsional, dan pesan awal. Root dapat mengidentifikasi Lembaga asal serta membalas langsung dalam percakapan.
+- Menambahkan riwayat pesan dua arah, prioritas, dan status `baru`, `diproses`, `menunggu_tenant`, `menunggu_admin`, serta `selesai`. Balasan pengguna Lembaga membuka kembali tiket ke status `menunggu_admin`.
+- Admin Lembaga dapat melihat dan membalas tiket dalam tenant-nya; role lain hanya melihat tiket yang mereka buat sendiri. Admin SiZisNur dapat melihat semua tiket lintas tenant.
+- Tiket legacy yang belum memiliki `messages` tetap dibaca dari field `description`, sehingga struktur data lama tidak dibuang.
+- Mencatat balasan root pada `platformAudit`, balasan tenant pada audit Lembaga dan antrean sinkronisasi lokal. Menambah tes alur tiket dan memperbarui dokumentasi serta cache service worker.
+- Batasan: percakapan tetap tersimpan di `localStorage` browser. API backend, notifikasi, lampiran, SLA, penugasan, eskalasi keamanan, dan otorisasi server-side belum tersedia.
+
+
+## Penyesuaian survei mustahik, wilayah tenant, dan draft modal — 24 November 2026
+
+- Mengganti label dan field kolom Q dari **Jalur Mualaf** menjadi **Jalur Asnaf lain** dengan opsi Mualaf, Ibnu Sabil, Fisabilillah, Gharimin, Riqab, dan Amil. Percabangan kolom R mempertahankan posisi logika Q/P dari formula Mualaf yang terdokumentasi; pilihan Q tidak selalu menjadi status akhir karena kondisi P tetap menentukan hasil. Field Awal Mualaf hanya muncul untuk pilihan Mualaf.
+- Menyelaraskan pilihan kolom H dengan Master Daerah/RW/RT tenant aktif: kosong bernilai 0, Non-[Daerah] tenant bernilai 50, dan [Daerah] dengan RT tenant bernilai 100. Referensi disimpan sebagai ID wilayah tenant, divalidasi lintas relasi, dan dimigrasikan dari nilai lama bila dapat dipetakan secara unik. Data domisili administratif tetap terpisah.
+- Mengubah seluruh modal agar klik backdrop tidak menutup modal. Modal hanya ditutup melalui tombol X atau aksi batal/close yang eksplisit. Draft form disimpan otomatis pada setiap perubahan dan dipulihkan saat modal dibuka kembali; draft dihapus hanya setelah submit berhasil. Field password/file tidak disimpan ke draft.
+- Memperbarui dokumentasi, matriks skor dan versi cache service worker. Baseline nominal/bobot alokasi tetap tidak diubah: project tidak menyediakan dasar alokasi untuk Ibnu Sabil, Fisabilillah, Gharimin, Riqab, dan Amil.
+- Catatan sumber: berkas workbook `.xlsx` asli tidak disertakan di arsip project; pemeriksaan aturan mengikuti dokumentasi dan kode yang tersedia, bukan rekonsiliasi langsung terhadap workbook sumber.
+
+## Kebijakan verifikasi transaksi 2 jam dan penghapusan build standalone — 23 November 2026
+
+- Menetapkan satu masa berlaku untuk semua transaksi zakat `Pending`: maksimal 2 jam sejak waktu pembuatan atau sampai periode ditutup, mana yang lebih dahulu.
+- Menyamakan pembuatan tenggat pada Layanan Mandiri Muzakki, input konter Operator/Amil, dan Formulir Publik; keterangan tenggat serta instruksi menunjukkan QR ke meja Amil ditampilkan pada form, notifikasi, ringkasan dan struk.
+- Memastikan QR kedaluwarsa ditolak pada pemindaian dan pengesahan Amil, serta mengubah transaksi Pending kedaluwarsa menjadi `expired` ketika diperiksa.
+- Memigrasikan tenggat Pending lama pada data lokal, reset/preset dan backup impor dari waktu pembuatan asli menjadi 2 jam. Status dan audit transaksi yang sudah diproses tidak diubah.
+- Menghapus file HTML standalone dan skrip pembangunnya serta membersihkan dokumentasi distribusinya. Aplikasi web dan PWA tetap berjalan dari source project; mode `display: standalone` pada manifest tetap dipertahankan sebagai mode PWA.
+- Memperbarui cache service worker, dokumentasi, UAT, dan tes otomatis.
 
 ## Pembaruan Evaluasi Prototype dan Manajemen Akun — 22 November 2026
 
@@ -7,7 +331,7 @@
 - Email atau nomor HP yang sama ditolak bila akan digunakan lagi pada role yang sama dalam Lembaga yang sama. Kontak yang sama diperbolehkan pada role berbeda; Login Panitia meminta pilihan role supaya akun tidak tertukar.
 - Nama lengkap bukan kunci unik. Jika nama yang sama dipakai orang berbeda (kontak berbeda), form meminta Nama panggilan / penanda yang unik; penanda ditampilkan pada daftar akun, akses demo, dan penugasan petugas.
 - Akun Admin awal yang dibuat melalui pendaftaran/pembuatan lembaga juga memerlukan nomor HP. Registrasi dan pembaruan profil Muzakki turut menyimpan nomor HP pada identitas login, sehingga email maupun HP dapat dipakai sebagai pengenal. Status verifikasi email dan HP disimpan secara terpisah; perubahan kontak mengembalikan statusnya menjadi belum diverifikasi. Data HP pada akun demo adalah nomor sintetis.
-- Batas penting: prototype belum mengirim atau memvalidasi OTP email/HP sungguhan. Status verifikasi baru menjadi terverifikasi setelah integrasi backend dan provider email/WhatsApp/SMS. Jangan anggap field wajib sebagai bukti kepemilikan kontak.
+- Catatan pada tanggal revisi tersebut: OTP email/HP belum tersedia saat itu. Sejak 28 November 2026, flow OTP simulasi sudah ditambahkan; kode tetap hanya tampil di browser dan verifikasi provider sungguhan tetap memerlukan backend/email/WhatsApp/SMS. Jangan anggap field wajib atau OTP lokal sebagai bukti kepemilikan kontak produksi.
 - Pengujian otomatis diperluas untuk duplikasi email/HP, normalisasi nomor, nama sama, role berbeda dengan kontak sama, login role terpilih, dan jumlah 11 kartu evaluasi.
 
 ## 20 November 2026 — Input rincian pembayaran adaptif per jenis zakat
@@ -266,7 +590,7 @@ Pembaruan dilakukan dengan mempertahankan acuan workbook 1447H/2026M dan data mu
 
 ### Batas yang diketahui
 
-Login, peran, database, notifikasi, audit dan antrean sync masih simulasi browser. Tidak ada backend, OTP/MFA, isolasi lembaga server, integrasi email/WhatsApp, bank feed, sinkronisasi cloud aktif atau integrasi resmi BAZNAS. Alokasi fleksibel memakai asumsi pembagian rata dan harus disahkan stakeholder. Lihat `docs/CAKUPAN_FITUR.md` serta `docs/LEGAL_READINESS.md`.
+Pada baseline prototype 4 November 2026, login, peran, database, notifikasi, audit dan antrean sync masih simulasi browser; backend, OTP/MFA, isolasi lembaga server, integrasi email/WhatsApp, bank feed, sinkronisasi cloud aktif dan integrasi resmi BAZNAS belum tersedia. Pembaruan 28 November menambahkan simulasi OTP akun dan lupa password, tetapi batasan backend/provider produksi tetap berlaku. Alokasi fleksibel memakai asumsi pembagian rata dan harus disahkan stakeholder. Lihat `docs/CAKUPAN_FITUR.md` serta `docs/LEGAL_READINESS.md`.
 
 ## 4 November 2026 — Workbook 1447H/2026M
 

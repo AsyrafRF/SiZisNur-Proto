@@ -48,6 +48,16 @@ vm.runInContext(source, context, { timeout: 5000 });
 const app = window.__SiZisNurTest;
 const bridge = window.__SiZisNurBridge;
 
+// Operational examples are deliberately absent from the shipped dataset; build only the
+// records required by this focused regression scenario.
+bridge.db.periods.push({ id: 'PR-1447', tenantId: 'TN-ANNUR', name: 'Ramadan 1447 H / 2026 M', status: 'aktif', openedAt: '2026-03-05' });
+bridge.db.transactions.push(
+  { id: 'TR-001', tenantId: 'TN-ANNUR', periodId: 'PR-1447', serial: 'AM-000001', personId: 'PS-01', jiwa: 4, lines: [{ category: 'Zakat Fitrah', type: 'uang', value: 180000 }, { category: 'Infak/Sedekah', type: 'uang', value: 20000 }], status: 'terverifikasi', createdAt: '2026-03-10T08:00:00Z' },
+  { id: 'TR-002', tenantId: 'TN-ANNUR', periodId: 'PR-1447', serial: 'AM-000002', personId: 'PS-02', jiwa: 3, lines: [{ category: 'Zakat Fitrah', type: 'beras', value: 7.5 }], status: 'terverifikasi', createdAt: '2026-03-10T08:10:00Z' },
+  { id: 'TR-003', tenantId: 'TN-ANNUR', periodId: 'PR-1447', serial: 'AM-000003', personId: 'PS-03', jiwa: 2, lines: [{ category: 'Zakat Fitrah', type: 'uang', value: 90000 }], status: 'expired', createdAt: '2026-03-10T09:00:00Z' },
+);
+bridge.db.deposits.push({ id: 'ST-001', tenantId: 'TN-ANNUR', periodId: 'PR-1447', amilId: 'US-AML', transactionIds: ['TR-001', 'TR-002'], declaredMoney: 200000, actualMoney: 200000, declaredRice: 7.5, actualRice: 7.5, status: 'terverifikasi', createdAt: '2026-03-10T10:00:00Z' });
+
 function fireV5Action(action, id = '') {
   const button = { dataset: { v5Action: action, id } };
   const event = { target: { closest(selector) { return selector === '[data-v5-action]' ? button : null; } } };
@@ -93,13 +103,25 @@ assert.ok(!html.includes('Total Muzakki terdaftar'), 'Muzakki must not see aggre
 const muzAccount = bridge.db.accounts.find((item) => item.userId === 'US-MZK');
 const muzMembership = bridge.db.muzakkiMemberships.find((item) => item.userId === 'US-MZK' && item.tenantId === 'TN-ANNUR');
 assert.ok(muzAccount && muzMembership, 'demo Muzakki has an account and membership');
+const profilePerson = bridge.db.persons.find((item) => item.id === muzMembership.personId && item.tenantId === 'TN-ANNUR');
+assert.ok(profilePerson, 'membership resolves to the tenant person record');
+const originalCallName = profilePerson.callName;
+profilePerson.callName = 'Panggilan Uji';
+app.navigateRef('muzakki-services');
+html = app.html();
+assert.ok(html.includes(`${profilePerson.name} (Panggilan Uji)`), 'Muzakki service identity displays the nickname in parentheses');
+const legalNameField = html.match(/<label for="name">Nama lengkap<\/label><input id="name" name="name" type="text" value="([^"]*)"/);
+assert.equal(legalNameField?.[1], profilePerson.name, 'editable legal-name input keeps the stored full name, not the display label');
+profilePerson.callName = originalCallName;
+app.navigateRef('my-zis');
+html = app.html();
 const pendingSelfTx = {
   id: 'TR-MZK-PENDING-CANCEL', tenantId: 'TN-ANNUR', periodId: 'PR-1447', serial: 'MS-TEST-0001',
   personId: muzMembership.personId, accountId: muzAccount.id, accountUserId: 'US-MZK',
   source: 'self-service', jiwa: 2,
   lines: [{ category: 'Zakat Fitrah', type: 'uang', value: 90000 }],
   status: 'pending', createdAt: new Date().toISOString(),
-  expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+  expiresAt: new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString(),
   handledBy: null, operatorId: null, assignedAmilId: null,
 };
 bridge.db.transactions.push(pendingSelfTx);

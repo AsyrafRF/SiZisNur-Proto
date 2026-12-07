@@ -33,11 +33,11 @@ const createPage = new Function(
 
 const expectedMenus = {
   Admin: [
-    'Profil Lembaga & UPZ', 'Akun & Peran', 'Periode Zakat', 'Jadwal & Kehadiran', 'Tarif & Rumus',
-    'Mustahik & Kelayakan', 'Acuan Workbook 1447H', 'Evaluasi Prototype'
+    'Profil Lembaga', 'Akun & Peran', 'Periode Zakat', 'Pelacakan Shift Amil', 'Tarif & Rumus',
+    'Data Muzakki · Kartu Digital', 'Mustahik & Kelayakan', 'Acuan Workbook 1447H', 'Evaluasi Prototype'
   ],
   Muzakki: [
-    'Layanan Mandiri · Data Keluarga Tanggungan', 'Layanan Mandiri · Kalkulator Zakat',
+    'Layanan Mandiri · Kartu Muzakki', 'Layanan Mandiri · Data Keluarga Tanggungan', 'Layanan Mandiri · Kalkulator Zakat',
     'Rencana Bayar Zakat', 'Riwayat dan Bukti Transaksi', 'Evaluasi Prototype'
   ],
   Operator: [
@@ -45,13 +45,13 @@ const expectedMenus = {
     'Struk Digital dan Cetak', 'Koreksi Terkendali', 'Evaluasi Prototype'
   ],
   Amil: [
-    'Jadwal & Kehadiran', 'Penerimaan & Verifikasi · Scan QR',
+    'Pelacakan Shift Amil', 'Penerimaan & Verifikasi · Scan QR',
     'Ketentuan, Dalil, Doa dan Akad', 'Notifikasi', 'Evaluasi Prototype'
   ],
   Bendahara: [
     'Serah Terima & Rekonsiliasi', 'Jurnal dan Laporan Keuangan',
     'Koreksi Terkendali', 'Alokasi & Persetujuan', 'Batch & Penyaluran Lapangan',
-    'Laporan & Statistik', 'Insentif Amil', 'Acuan Workbook 1447H', 'Evaluasi Prototype'
+    'Laporan & Statistik', 'Acuan Workbook 1447H', 'Evaluasi Prototype'
   ],
   Relawan: [
     'Batch & Penyaluran Lapangan', 'Bila Kamera atau Jaringan Bermasalah',
@@ -60,7 +60,7 @@ const expectedMenus = {
   Pengurus: [
     'Penerimaan dan Verifikasi', 'Alokasi dan Persetujuan Program',
     'Jurnal dan Laporan Keuangan', 'Laporan & Statistik',
-    'Koreksi Terkendali', 'Insentif Amil', 'Acuan Workbook 1447H', 'Evaluasi Prototype'
+    'Koreksi Terkendali', 'Pelacakan Shift Amil', 'Acuan Workbook 1447H', 'Evaluasi Prototype'
   ]
 }
 
@@ -82,6 +82,18 @@ for (const [role, menus] of Object.entries(expectedMenus)) {
   assert.ok(visible.includes('Alur kerja'), `${role}: workflow diagram is missing`)
   assert.ok(visible.includes('Sebelum mulai menggunakan aplikasi'), `${role}: preparation checklist is missing`)
   assert.ok(visible.includes('Bantuan, dukungan dan umpan balik'), `${role}: feedback form is missing`)
+  if (role === 'Admin') {
+    assert.ok(visible.includes('Kartu Digital') && visible.includes('WhatsApp dan email'), 'Admin guide explains tenant card issue and simulated delivery')
+  }
+  if (role === 'Muzakki') {
+    assert.ok(visible.includes('Unduh kartu PNG') && visible.includes('OTP tetap wajib'), 'Muzakki guide explains card download and public OTP')
+  }
+  if (role === 'Operator') {
+    assert.ok(visible.includes('ID person/Muzakki') && visible.includes('tempel token QR'), 'Operator guide explains search keys and manual QR input')
+  }
+  if (role === 'Amil') {
+    assert.ok(visible.includes('QR kartu tidak sama dengan QR transaksi'), 'Amil guide distinguishes card QR and transaction QR')
+  }
 
   const detailCount = (html.match(/<details class="manual-module"/g) || []).length
   const stepCount = (html.match(/class="manual-step-no"/g) || []).length

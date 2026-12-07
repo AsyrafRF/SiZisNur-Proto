@@ -43,3 +43,22 @@ Rujukan di atas adalah titik awal pemeriksaan. Pengurus dan penasihat hukum perl
 ## Batas prototype saat ini
 
 Project yang disertakan adalah front-end statis. `localStorage`, pembatasan menu JavaScript dan rantai hash di browser tidak menyediakan autentikasi, enkripsi, kontrol akses kuat, isolasi lembaga, audit immutable, ataupun kepatuhan hukum. Data demo tidak boleh diganti dengan data pribadi atau transaksi sesungguhnya.
+
+## Pertimbangan tata kelola kartu Muzakki dan kontak unik — 1 Desember 2026
+
+Perubahan prototype menambahkan kartu identitas keanggotaan yang terikat pada satu Lembaga. Kartu menampilkan nama, identitas/kode Muzakki, nama lembaga, status, dan QR; ia bukan kuitansi atau bukti pembayaran. QR harus diperlakukan sebagai identifier privat karena dapat mengungkap keterkaitan person dengan suatu Lembaga ketika dipindai.
+
+Aturan prototype saat ini menolak penggunaan nomor HP atau email yang sama oleh dua person pada tenant yang sama, setelah normalisasi. Akun global dapat bergabung ke beberapa tenant dan masing-masing membership menerbitkan kartu sendiri. Pembatasan ini membantu hasil pencarian tetap deterministik, tetapi belum merupakan kebijakan legal/final untuk keluarga yang berbagi satu nomor, orang tua/wali yang mengurus anggota keluarga, pengguna tanpa HP/email pribadi, atau kontak yang berubah/hilang.
+
+Sebelum go-live, stakeholder dan penasihat hukum harus menetapkan setidaknya: dasar dan tujuan pemrosesan kontak; apakah nomor/email wajib unik atau ada exception wali/keluarga; metode verifikasi dan approval exception; perubahan kontak serta riwayatnya; masa berlaku kartu, kehilangan, cetak ulang, penonaktifan dan penerbitan ulang; data yang termuat pada QR; siapa yang boleh menerbitkan dan mengakses kartu; persetujuan kanal notifikasi; retensi pesan/gambar/QR; prosedur hak subjek data; provider WhatsApp/email; serta penanganan komplain dan insiden penyalahgunaan kartu.
+
+Implementasi lokal sekarang hanya mensimulasikan delivery pesan pada browser. Produksi perlu backend, token opaque/signed yang terikat tenant dan dapat dicabut, validasi server-side, log pemindaian yang proporsional, enkripsi, kontrol akses dan audit, provider pesan dengan status delivery yang sah, attachment kartu yang dilindungi, serta prosedur consent dan penghapusan. Jangan menggunakan kartu/QR prototype untuk verifikasi identitas atau pembayaran nyata.
+
+
+## Tanggungan keluarga pada identitas Muzakki — keputusan fungsional 3 Desember 2026
+
+Stakeholder telah memutuskan input tanggungan keluarga yang opsional pada person Muzakki per Lembaga dengan dua metode: nama lengkap + hubungan anggota, atau jumlah saja tanpa nama. Implementasi berada pada Data Muzakki/registrasi konter, Input Transaksi Konter untuk identitas baru, dan Formulir Publik. Registrasi akun Muzakki global tidak menambah input tersebut; akun mandiri tetap mengelola keluarga pada Layanan Mandiri → Data keluarga tanggungan. Jumlah tersimpan digunakan untuk menyelaraskan total jiwa Zakat Fitrah lintas rincian uang/beras.
+
+Keputusan fungsional tersebut **bukan** pengesahan legal untuk pemrosesan data keluarga dalam skala produksi. Sebelum go-live, pemilik proses dan penasihat hukum tetap perlu menetapkan tujuan dan dasar pemrosesan, pemberitahuan khusus, minimisasi data, siapa yang boleh melihat/mengubah, pencatatan akses, koreksi dan penghapusan, masa retensi, kontrol ekspor/cadangan, enkripsi, serta proses hak subjek data. Beri perhatian lebih pada mode bernama karena mencatat nama dan hubungan anggota keluarga. Mode jumlah saja mengurangi rincian identitas yang dikumpulkan, tetapi tetap merupakan data yang terhubung ke identitas person. Semua nilai di prototype saat ini berada di `localStorage`; gunakan data sintetis saja.
+
+Keputusan fitur tanggungan ini jangan disamakan dengan kebijakan **kontak keluarga bersama/wali**. Aturan unik HP/email per person pada tenant sama tetap berlaku di prototype; pengecualian kontak bersama, verifikasi wali, serta kontak alternatif masih memerlukan keputusan dan pengamanan tersendiri.

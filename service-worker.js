@@ -1,9 +1,11 @@
 /* Local-first shell cache only. Transaction sync still requires an authenticated API. */
-const CACHE_NAME = 'sizisnur-shell-v5-20261122-contact-identity-evaluation-cards'
+const CACHE_NAME = 'sizisnur-shell-v21-20261207-mustahik-registration-card'
 const SHELL = [
-  './', './index.html', './manifest.webmanifest', './css/style.css',
-  './js/app.js', './js/revision-v5.js', './js/platform-admin.js', './js/public-portal.js', './js/prototype-settings.js', './js/authentication.js', './js/public-intake.js', './js/qrcode.js',
-  './assets/favicon.png', './assets/sizisnur-logo-mark.png'
+  './', './index.html', './manifest.webmanifest', './css/style.css', './css/public-portal.css', './css/ui-enhancements.css',
+  './js/app.js', './js/revision-v5.js', './js/platform-admin.js', './js/site-contact.js', './js/public-portal.js', './js/prototype-settings.js', './js/authentication.js', './js/identity-validation.js', './js/public-intake.js', './js/site-pages.js', './js/error-pages.js', './js/ui-enhancements.js', './js/qrcode.js', './js/qr-image.js', './js/jsqr.js',
+  './assets/favicon.png', './assets/sizisnur-logo-mark.png', './assets/icon-192.png', './assets/icon-512.png',
+  './assets/sizisnur-banner.avif', './assets/yayasan-annur.avif', './assets/masjid-annur.avif',
+  './assets/sroftstudio.avif', './assets/sizisnur-brand.avif'
 ]
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting()))
@@ -15,9 +17,9 @@ self.addEventListener('fetch', (event) => {
   const request = event.request
   if (request.method !== 'GET' || new URL(request.url).origin !== self.location.origin) return
   const requestUrl = new URL(request.url)
-  // Public portal tokens are kept out of the application-shell cache. The form requires online data/service.
+  // Public portal tokens are kept out of the application-shell cache and fetched from the network only.
   if (requestUrl.searchParams.has('portal')) {
-    event.respondWith(fetch(request).catch(() => Response.error()))
+    event.respondWith(fetch(request).catch(() => Response.redirect(new URL('?error=offline', self.registration.scope).toString(), 302)))
     return
   }
   event.respondWith(caches.match(request).then((cached) => cached || fetch(request).then((response) => {

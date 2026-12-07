@@ -56,13 +56,15 @@ vm.runInContext(source, context, { timeout: 10000 })
 
 const bridge = window.__SiZisNurBridge
 window.__SiZisNurTest.loginRef('US-OPR')
+const receiptTenant = bridge.db.tenants.find((item) => item.id === 'TN-ANNUR')
+receiptTenant.logoUrl = 'https://images.example.invalid/receipt-tenant-logo.png'
 const person = bridge.db.persons.find((item) => item.tenantId === 'TN-ANNUR')
 assert.ok(person, 'the demo dataset should provide a person for receipt rendering')
 const tx = {
   id: 'TR-THERMAL-80-TEST', tenantId: 'TN-ANNUR', periodId: 'PR-1447',
   serial: 'MS-THERMAL-800001', personId: person.id, jiwa: 2,
-  source: 'operator', status: 'pending', createdAt: new Date().toISOString(),
-  expiresAt: new Date(Date.now() + 3600000).toISOString(),
+  source: 'operator', recordedBy: 'US-OPR', operatorId: 'US-OPR', status: 'pending', createdAt: new Date().toISOString(),
+  expiresAt: new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString(),
   lines: [
     { category: 'Zakat Fitrah', type: 'uang', value: 90000, quantity: 2, unitLabel: 'jiwa' },
     { category: 'Zakat Fitrah', type: 'beras', value: 2.5, quantity: 1, unitLabel: 'jiwa' },
@@ -89,8 +91,16 @@ async function clickAction(action, id) {
   assert.match(thermalHtml, /Pratinjau 80 mm · Pilih roll 80 mm di dialog cetak/, 'thermal popup should clearly identify its roll-paper preview')
   assert.match(thermalHtml, /@media print[\s\S]*thermal-screen-actions \{ display: none/, 'screen toolbar must be hidden from print output')
   assert.match(thermalHtml, /thermal-receipt/, 'thermal output must use the compact POS-style receipt renderer')
+  assert.match(thermalHtml, /receipt-tenant-logo.png/, 'thermal receipt includes the current tenant logo')
+  assert.match(thermalHtml, /opacity:\s*\.045/, 'thermal receipt uses SiZisNur only as a faint background watermark')
+  assert.doesNotMatch(thermalHtml, /tenant-brand-platform/, 'thermal header must not duplicate platform and tenant logos')
+  assert.match(thermalHtml, /thermal-header \.tenant-brand-tenant-logo/, 'thermal popup constrains the tenant logo to its intended slot')
+  assert.match(thermalHtml, /assets\/sizisnur-logo-mark\.png/, 'QR center and watermark reuse the platform mark asset')
   assert.match(thermalHtml, /DejaVu Sans Mono/, 'thermal output must use a monospace receipt font')
   assert.match(thermalHtml, /thermal-kv/, 'thermal output must align transaction metadata in compact rows')
+  assert.match(thermalHtml, /SUMBER INPUT[\s\S]*Konter \(OP\)/, 'thermal output must show the standardized source label with Operator initials')
+  assert.match(thermalHtml, /BATAS VERIFIKASI AMIL \(2 JAM\)/, 'thermal output must print the explicit two-hour Amil verification deadline')
+  assert.match(thermalHtml, /TUNJUKKAN QR INI KE MEJA AMIL\. VERIFIKASI MAKSIMAL 2 JAM SEJAK DIBUAT/, 'thermal output must instruct Muzakki to present the QR at the Amil desk within two hours')
   assert.match(thermalHtml, /==========================================/, 'thermal output must use an ASCII section separator')
   assert.match(thermalHtml, /width:\s*28mm !important/, 'thermal QR should use a compact print size')
   assert.match(thermalHtml, /Zakat Fitrah \/ UANG/, 'thermal output must include the money line item')
@@ -106,7 +116,11 @@ async function clickAction(action, id) {
   assert.equal(printDocuments.length, 2, 'PDF action should still open a second print document')
   const pdfHtml = printDocuments[1]
   assert.match(pdfHtml, /receipt-preview/, 'PDF output must use the same receipt renderer')
+  assert.match(pdfHtml, /receipt-tenant-logo.png/, 'PDF receipt includes the current tenant logo')
+  assert.doesNotMatch(pdfHtml, /tenant-brand-platform/, 'PDF receipt uses one foreground institution logo')
+  assert.match(pdfHtml, /opacity:\s*\.045/, 'PDF receipt uses a subtle SiZisNur watermark')
   assert.match(pdfHtml, /Zakat Fitrah · Beras/, 'PDF output must preserve mixed payment details')
+  assert.match(pdfHtml, /Sumber Input<\/span><b>Konter \(OP\)<\/b>/, 'PDF output must show the same source label as thermal output')
   assert.doesNotMatch(pdfHtml, /thermal-screen-actions|Pratinjau 80 mm/, 'PDF action should retain the normal page layout')
 
   console.log('PASS — thermal 80 mm no longer calls an undefined function; thermal and PDF both print the shared multi-line receipt')

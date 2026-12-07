@@ -17,6 +17,7 @@
 
   db.platformAdmins ||= []
   db.platformAudit ||= []
+  db.supportTickets ||= []
   db.platformSettings ||= {
     platformName: 'SiZisNur',
     supportEmail: 'support@sizisnur.demo',
@@ -53,8 +54,10 @@
     db = A.db
     db.platformAdmins ||= []
     db.platformAudit ||= []
+    db.supportTickets ||= []
     db.platformSettings ||= { platformName: 'SiZisNur', supportEmail: 'support@sizisnur.demo', publicRegistrationOpen: true, maintenanceMode: false, maintenanceMessage: 'Sistem sedang dalam pemeliharaan.', publicNotice: '', defaultTenantStatus: 'aktif', updatedAt: null, updatedBy: null }
   }
+  A.onDatabaseReplace(refreshDatabaseReference)
 
   function writeRootAudit(type, detail) {
     const actor = rootUser()
@@ -87,6 +90,7 @@
     const pendingApplications = db.applications.filter((item) => item.status === 'menunggu').length
     const tenantUsers = db.users.length
     const txCount = db.transactions.length
+    const ticketCounts = supportTicketCounts()
     const recent = db.platformAudit.slice(0, 6)
     return `${A.boxhead('Ringkasan Platform', 'Ruang kendali global SiZisNur. Kelola lembaga, akses lembaga, pengajuan lembaga, dan konfigurasi platform tanpa masuk ke data operasional masing-masing lembaga.')}
       <div class="alert light"><b>Lingkup root:</b> Admin SiZisNur mengelola metadata dan status lembaga serta pengaturan platform. Transaksi, tarif zakat, mustahik, dan kas tetap menjadi tanggung jawab Admin serta petugas lembaga masing-masing.</div>
@@ -107,6 +111,7 @@
       <section class="card"><div class="card-top"><h3>Kontrol cepat</h3><span class="caption">Pengelolaan tingkat platform</span></div><div class="root-quick-actions">
         <button class="btn primary" type="button" data-root-action="tenant-create">＋ Daftarkan lembaga</button>
         <button class="btn" type="button" data-root-tab="applications">Tinjau pengajuan lembaga</button>
+        <button class="btn" type="button" data-root-tab="support">Tiket Bantuan (${fmt(ticketCounts.awaitingRoot)})</button>
         <button class="btn" type="button" data-root-tab="settings">Pengaturan sistem</button>
       </div></section>`
   }
@@ -142,15 +147,15 @@
           ${A.fld('Nomor telepon','phone',tenant.phone || '','tel')}${A.fld('Wilayah / daerah','daerah',tenant.daerah || '','text')}
           ${A.fld('Kelurahan / Desa','kelurahan',tenant.kelurahan || '','text')}${A.fld('Kecamatan','kecamatan',tenant.kecamatan || '','text')}
           ${A.fld('Kota / Kabupaten','city',tenant.city || '','text')}${A.fld('Provinsi','province',tenant.province || '','text')}
-          ${A.fld('Jenis UPZ','upzType',tenant.upzType || '','text')}${A.fld('Wilayah BAZNAS tujuan','baznasArea',tenant.baznasArea || '','text')}
+          ${A.fld('URL logo lembaga','logoUrl',tenant.logoUrl || '','url','placeholder="https://contoh.id/logo-lembaga.png"')}
           ${A.textarea('Alamat','address',tenant.address || '')}
           <label class="check full"><input type="checkbox" name="publicPortalEnabled" value="yes" ${tenant.publicPortalEnabled !== false ? 'checked' : ''}> Tampilkan lembaga pada Portal Publik dan izinkan ringkasan transparansi agregat</label>
         </div><div class="form-actions"><button class="btn primary" type="submit">Simpan profil lembaga</button></div></form>
           <div class="mini-list"><div class="mini-item"><span>ID unik lembaga</span><b class="mono">${esc(tenant.publicCode || tenant.id)}</b></div><div class="mini-item"><span>Status</span>${badge(tenant.status)}</div><div class="mini-item"><span>Jumlah pengguna</span><b>${fmt(metrics.users)}</b></div><div class="mini-item"><span>Admin lembaga</span><b>${fmt(metrics.admins)}</b></div></div>
         </section>
-        <section class="card"><h3>Akun Admin lembaga</h3>${admins.length ? A.table(['Nama','Email','Status'], admins.map((user) => [esc(user.name),esc(user.email),badge(user.active?'aktif':'nonaktif')])) : '<div class="empty">Belum ada Admin lembaga.</div>'}<div class="alert light">Admin lembaga mengelola tarif, periode, akun panitia, dan operasional lembaganya. Admin SiZisNur tidak mengubah keputusan zakat maupun data transaksi.</div></section>
+        <section class="card"><h3>Akun Admin lembaga</h3>${admins.length ? A.table(['Nama','Email','Status'], admins.map((user) => [esc(A.displayName(user)),esc(user.email),badge(user.active?'aktif':'nonaktif')])) : '<div class="empty">Belum ada Admin lembaga.</div>'}<div class="alert light">Admin lembaga mengelola tarif, periode, akun panitia, dan operasional lembaganya. Admin SiZisNur tidak mengubah keputusan zakat maupun data transaksi.</div></section>
       </div>
-      <section class="card"><h3>Ringkasan pengguna lembaga</h3>${A.table(['Nama','Peran','Email','Status'], members.map((user) => [esc(user.name),badge(user.role),esc(user.email),badge(user.active?'aktif':'nonaktif')]))}</section>`
+      <section class="card"><h3>Ringkasan pengguna lembaga</h3>${A.table(['Nama','Peran','Email','Status'], members.map((user) => [esc(A.displayName(user)),badge(user.role),esc(user.email),badge(user.active?'aktif':'nonaktif')]))}</section>`
   }
 
   function platformApplications() {
@@ -165,7 +170,7 @@
 
   function platformUsers() {
     const rows = db.users.map((user) => [
-      `<b>${esc(user.name)}</b><div class="tiny mono">${esc(user.id)}</div>`, esc(tenantName(user.tenantId)), badge(user.role), esc(user.email || '—'), badge(user.active ? 'aktif' : 'nonaktif'),
+      `<b>${esc(A.displayName(user))}</b><div class="tiny mono">${esc(user.id)}</div>`, esc(tenantName(user.tenantId)), badge(user.role), esc(user.email || '—'), badge(user.active ? 'aktif' : 'nonaktif'),
       `<button class="btn sm" type="button" data-root-action="user-toggle" data-id="${esc(user.id)}">${user.active ? 'Nonaktifkan' : 'Aktifkan'}</button>`,
     ])
     return `${A.boxhead('Akun Pengguna Lembaga', 'Pantau akun di seluruh lembaga. Akun root dipisahkan dan tidak tercampur dalam daftar pengguna lembaga.')}
@@ -196,15 +201,148 @@
   }
 
   function rootAccount() {
-    const account = rootUser()
-    return `${A.boxhead('Akun Admin SiZisNur', 'Akun platform berdiri sendiri dan tidak terikat pada lembaga tertentu. Akun ini tidak dapat dikelola dari menu Akun & Peran milik lembaga.')}
-      <div class="two-col"><section class="card"><h3>Profil akun root</h3><form data-root-form="root-profile"><div class="grid-form">${A.fld('Nama tampilan','name',account.name,'text','required')}${A.fld('Email akun','email',account.email,'email','required')}</div><div class="form-actions"><button class="btn primary" type="submit">Simpan profil</button></div></form></section>
-      <section class="card"><h3>Pemisahan kewenangan</h3><div class="mini-list"><div class="mini-item"><span>ID akun</span><b class="mono">${esc(account.id)}</b></div><div class="mini-item"><span>Role</span>${badge(ROOT_ROLE)}</div><div class="mini-item"><span>Lingkup</span>${badge('Global / platform')}</div><div class="mini-item"><span>Lembaga terkait</span><b>Tidak ada</b></div></div><div class="alert warn">Akun root demo tidak dilindungi password atau MFA. Jangan gunakan kredensial/penyimpanan prototype ini untuk produksi.</div></section></div>`
+    return `${A.boxhead('Akun Admin SiZisNur', 'Akun platform berdiri sendiri dan tidak terikat pada lembaga tertentu.')}
+      ${window.__SIZISNUR_AUTH?.accountSettingsMarkup?.() || '<div class="alert warn">Modul keamanan akun belum siap. Muat ulang prototype.</div>'}
+      <section class="card"><h3>Pemisahan kewenangan</h3><div class="mini-list"><div class="mini-item"><span>ID akun</span><b class="mono">${esc(rootUser()?.id || '—')}</b></div><div class="mini-item"><span>Role</span>${badge(ROOT_ROLE)}</div><div class="mini-item"><span>Lingkup</span>${badge('Global / platform')}</div><div class="mini-item"><span>Lembaga terkait</span><b>Tidak ada</b></div></div><div class="alert warn">Akun root demo terpisah dari akun lembaga. Seluruh verifikasi dan pemulihan di sini tetap simulasi browser.</div></section>`
   }
 
   function platformAudit() {
     return `${A.boxhead('Audit Aktivitas Platform', 'Mencatat perubahan yang dilakukan melalui konsol Admin SiZisNur. Audit root dipisahkan dari audit operasional lembaga.')}
       <section class="card">${A.table(['Waktu','Aktor','Aktivitas','Rincian'], db.platformAudit.map((item) => [date(item.at),esc(item.actorName),badge(item.type),esc(item.detail)]), 'Belum ada aktivitas root.')}</section>`
+  }
+
+  const SUPPORT_STATUS_LABELS = {
+    baru: 'Baru',
+    diproses: 'Sedang ditangani',
+    menunggu_tenant: 'Menunggu jawaban Lembaga',
+    menunggu_pelapor: 'Menunggu balasan pelapor',
+    menunggu_admin: 'Menunggu Admin SiZisNur',
+    selesai: 'Selesai',
+  }
+  const SUPPORT_KIND_LABELS = {
+    help: 'Bantuan penggunaan',
+    bug: 'Laporan bug',
+    feedback: 'Saran perbaikan',
+    security: 'Dugaan masalah keamanan',
+  }
+  function supportTicketStatus(status) {
+    return SUPPORT_STATUS_LABELS[status] || status || 'Baru'
+  }
+  function supportTicketMessages(ticket) {
+    if (Array.isArray(ticket.messages) && ticket.messages.length) return ticket.messages
+    // Backward compatibility for tickets created before the conversation thread existed.
+    return [{
+      id: `LEGACY-${ticket.id}`,
+      senderId: ticket.userId || null,
+      senderName: ticket.createdByName || (() => { const requester = db.users.find((item) => item.id === ticket.userId && item.tenantId === ticket.tenantId); return requester ? A.displayName(requester) : 'Pelapor' })(),
+      senderRole: ticket.role || 'Pengguna lembaga',
+      senderScope: 'tenant',
+      body: ticket.description || '',
+      createdAt: ticket.createdAt,
+    }]
+  }
+  function supportTicketCounts() {
+    const tickets = db.supportTickets || []
+    return {
+      total: tickets.length,
+      new: tickets.filter((ticket) => (ticket.status || 'baru') === 'baru').length,
+      awaitingRoot: tickets.filter((ticket) => ['baru', 'menunggu_admin'].includes(ticket.status || 'baru')).length,
+      inProgress: tickets.filter((ticket) => ticket.status === 'diproses').length,
+      waitingTenant: tickets.filter((ticket) => ['menunggu_tenant', 'menunggu_pelapor'].includes(ticket.status)).length,
+      resolved: tickets.filter((ticket) => ticket.status === 'selesai').length,
+    }
+  }
+  function platformSupportTickets() {
+    const tickets = (db.supportTickets || []).slice().sort((a, b) =>
+      String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')))
+    const counts = supportTicketCounts()
+    const filter = state.platformTicketFilter || 'all'
+    const filters = [
+      ['all', 'Semua'], ['awaiting_root', 'Perlu ditangani'], ['diproses', 'Sedang ditangani'],
+      ['menunggu_tenant', 'Menunggu respons'], ['selesai', 'Selesai'],
+    ]
+    const matches = (ticket) => {
+      const status = ticket.status || 'baru'
+      if (filter === 'awaiting_root') return ['baru', 'menunggu_admin'].includes(status)
+      if (filter === 'all') return true
+      if (filter === 'menunggu_tenant') return ['menunggu_tenant', 'menunggu_pelapor'].includes(status)
+      return status === filter
+    }
+    const rows = tickets.filter(matches).map((ticket) => {
+      const tenant = db.tenants.find((item) => item.id === ticket.tenantId)
+      const requester = db.users.find((item) => item.id === ticket.userId && item.tenantId === ticket.tenantId)
+      const lastMessage = supportTicketMessages(ticket).slice(-1)[0]
+      const status = ticket.status || 'baru'
+      const priority = ticket.priority === 'urgent' ? 'Mendesak' : ticket.priority === 'high' ? 'Tinggi' : 'Normal'
+      const publicSource = ticket.source === 'public_site'
+      const originName = publicSource ? 'Situs publik SiZisNur' : (tenant?.name || 'Lembaga tidak ditemukan')
+      const originDetail = publicSource ? (ticket.organization || 'Kontak umum') : (ticket.tenantId || '—')
+      return [
+        `<b>${esc(ticket.subject || 'Tiket bantuan')}</b><div class="tiny mono">${esc(ticket.id)}</div><div class="tiny">${esc(SUPPORT_KIND_LABELS[ticket.kind] || ticket.kind || 'Bantuan')}</div>`,
+        `<b>${esc(originName)}</b><div class="tiny">${esc(originDetail)}</div>`,
+        `${esc((requester ? A.displayName(requester) : ticket.createdByName || 'Pelapor'))}<div class="tiny">${esc(ticket.role || requester?.role || 'Pengguna')}</div>`,
+        badge(priority),
+        `<span class="ticket-status-text ${status === 'selesai' ? 'is-done' : ['baru','menunggu_admin'].includes(status) ? 'is-pending' : ''}">${esc(supportTicketStatus(status))}</span>`,
+        date(lastMessage?.createdAt || ticket.updatedAt || ticket.createdAt),
+        `<button type="button" class="btn sm primary" data-root-action="ticket-detail" data-id="${esc(ticket.id)}">Buka tiket</button>`,
+      ]
+    })
+    return `${A.boxhead('Tiket Bantuan & Feedback', 'Kotak masuk lintas Lembaga untuk laporan bantuan, bug, saran, dan dugaan masalah keamanan. Balasan disimpan dalam satu percakapan dan ditujukan ke Lembaga asal tiket.')}
+      <div class="alert light"><b>Alur tiket:</b> Kotak masuk ini menerima laporan pengguna Lembaga dan formulir Kontak situs publik. Tiket publik menampilkan email/nomor kontak pengirim; tiket Lembaga tetap terikat pada tenant asalnya. Semua percakapan disimpan pada koleksi supportTickets yang sama.</div>
+      <div class="cards root-ticket-metrics">
+        ${A.stat('Total tiket', fmt(counts.total), 'Semua Lembaga')}
+        ${A.stat('Perlu ditangani', fmt(counts.awaitingRoot), 'Baru / menunggu Admin')}
+        ${A.stat('Sedang ditangani', fmt(counts.inProgress), 'Dalam proses root')}
+        ${A.stat('Menunggu respons', fmt(counts.waitingTenant), 'Lembaga atau pelapor publik')}
+        ${A.stat('Selesai', fmt(counts.resolved), 'Tiket ditutup')}
+      </div>
+      <section class="card">
+        <div class="card-top"><div><h3>Daftar tiket</h3><p class="caption">Terbaru ditampilkan di urutan teratas. Pilih tiket untuk membaca percakapan dan mengirim jawaban.</p></div><span class="tag info">${fmt(tickets.length)} tiket</span></div>
+        <div class="root-ticket-filters">${filters.map(([key,label]) => `<button type="button" class="btn sm ${filter === key ? 'primary' : ''}" data-root-ticket-filter="${key}">${label}${key === 'awaiting_root' ? ` (${fmt(counts.awaitingRoot)})` : ''}</button>`).join('')}</div>
+        ${A.table(['Tiket','Asal / Lembaga','Pelapor','Prioritas','Status','Aktivitas terakhir','Aksi'], rows, 'Belum ada tiket pada filter ini.')}
+      </section>
+      <div class="alert light">Catatan prototype: kotak masuk ini membaca database browser lokal yang sama. Agar Admin SiZisNur dapat menerima tiket dan membalasnya dari perangkat berbeda, tahap produksi memerlukan API tiket, otorisasi root/tenant di server, notifikasi, dan penyimpanan percakapan di backend.</div>`
+  }
+  function openSupportTicket(ticketId) {
+    const ticket = db.supportTickets.find((item) => item.id === ticketId)
+    if (!ticket) throw new Error('Tiket bantuan tidak ditemukan.')
+    const tenant = db.tenants.find((item) => item.id === ticket.tenantId)
+    const requester = db.users.find((item) => item.id === ticket.userId && item.tenantId === ticket.tenantId)
+    const messages = supportTicketMessages(ticket)
+    const publicSource = ticket.source === 'public_site'
+    const originName = publicSource ? 'Situs publik SiZisNur' : (tenant?.name || ticket.tenantId || '—')
+    const originId = publicSource ? (ticket.organization || 'Form kontak umum') : (ticket.tenantId || '—')
+    const contactEmail = String(ticket.contactEmail || '')
+    const contactPhone = String(ticket.contactPhone || '')
+    const emailAction = contactEmail ? `<a class="btn sm" href="mailto:${encodeURIComponent(contactEmail)}?subject=${encodeURIComponent('Tindak lanjut ' + (ticket.id || 'kontak SiZisNur'))}">Balas via email</a>` : ''
+    const thread = messages.map((message) => { const sender = message.senderScope === 'tenant' ? db.users.find((item) => item.id === message.senderId && item.tenantId === ticket.tenantId) : null; const senderName = sender ? A.displayName(sender) : (message.senderName || 'Pengguna'); return `<article class="ticket-message ${message.senderScope === 'platform' ? 'is-platform' : 'is-tenant'}">
+      <div class="ticket-message-head"><b>${esc(senderName)}</b><span>${esc(message.senderRole || 'Pengguna')} · ${date(message.createdAt)}</span></div>
+      <p>${esc(message.body || '').replace(/\n/g, '<br>')}</p>
+    </article>` }) .join('')
+    const defaultStatus = publicSource
+      ? (ticket.status === 'selesai' ? 'diproses' : ticket.status === 'menunggu_pelapor' ? 'menunggu_pelapor' : 'diproses')
+      : (ticket.status === 'selesai' ? 'menunggu_tenant' : ticket.status === 'menunggu_tenant' ? 'menunggu_tenant' : 'diproses')
+    const statusOptions = publicSource
+      ? [['diproses', 'Sedang ditangani'], ['menunggu_pelapor', 'Menunggu balasan pelapor'], ['selesai', 'Tandai selesai']]
+      : [['diproses', 'Sedang ditangani'], ['menunggu_tenant', 'Menunggu jawaban Lembaga'], ['selesai', 'Tandai selesai']]
+    const contactSummary = publicSource
+      ? `<div class="alert light"><b>Kontak pelapor:</b> ${contactEmail ? `<a href="mailto:${encodeURIComponent(contactEmail)}">${esc(contactEmail)}</a>` : 'Email tidak tersedia'}${contactPhone ? ` · ${esc(contactPhone)}` : ''}${ticket.organization ? `<br><b>Organisasi:</b> ${esc(ticket.organization)}` : ''}<div class="actions" style="margin-top:10px">${emailAction}</div><small>Balasan dalam prototype tersimpan lokal; tautan email membuka aplikasi email perangkat untuk pengiriman eksternal.</small></div>`
+      : ''
+    A.modal(`Tiket ${ticket.id} · ${ticket.subject || 'Bantuan'}`, `
+      <div class="ticket-detail-meta">
+        <div><span>${publicSource ? 'Asal' : 'Lembaga'}</span><b>${esc(originName)}</b><small>${esc(originId)}</small></div>
+        <div><span>Pelapor</span><b>${esc((requester ? A.displayName(requester) : ticket.createdByName || 'Pelapor'))}</b><small>${esc(ticket.role || requester?.role || 'Pengguna lembaga')}</small></div>
+        <div><span>Jenis / prioritas</span><b>${esc(SUPPORT_KIND_LABELS[ticket.kind] || ticket.kind || 'Bantuan')} · ${esc(ticket.priority || 'normal')}</b><small>${publicSource ? 'Kontak pengirim tercantum di bawah' : `Kontak: ${esc(ticket.contact || 'Tidak dicantumkan')}`}</small></div>
+        <div><span>Status sekarang</span><b>${esc(supportTicketStatus(ticket.status || 'baru'))}</b><small>Dibuat ${esc(date(ticket.createdAt))}</small></div>
+      </div>
+      ${contactSummary}
+      <section class="ticket-thread">${thread}</section>
+      <form data-root-form="ticket-reply" data-id="${esc(ticket.id)}">
+        <div class="grid-form">${A.sel('Status setelah jawaban', 'status', statusOptions, defaultStatus)}${A.sel('Prioritas tiket', 'priority', [['normal','Normal'],['high','Tinggi'],['urgent','Mendesak']], ticket.priority || 'normal')}</div>
+        ${A.textarea(publicSource ? 'Catatan balasan Admin SiZisNur' : 'Jawaban Admin SiZisNur kepada Lembaga', 'message', '')}
+        <div class="alert light">${publicSource ? 'Catatan balasan disimpan pada riwayat lokal prototype. Untuk menghubungi pengirim, gunakan alamat email di atas.' : 'Jawaban ini akan tercatat pada riwayat tiket dan terlihat oleh pengguna yang mengajukan tiket serta Admin Lembaga terkait.'}</div>
+        <div class="form-actions"><button type="submit" class="btn primary">Kirim jawaban & perbarui tiket</button></div>
+      </form>`, true)
   }
 
   function rootContent() {
@@ -216,6 +354,7 @@
         : '<section class="card"><h2>Pengaturan Prototype</h2><p>Modul pengaturan belum siap. Muat ulang halaman.</p></section>'
     }
     if (tab === 'tenants') return state.selectedPlatformTenant ? tenantDetail(state.selectedPlatformTenant) : platformTenants()
+    if (tab === 'support') return platformSupportTickets()
     if (tab === 'applications') return platformApplications()
     if (tab === 'users') return platformUsers()
     if (tab === 'settings') return platformSettings()
@@ -231,14 +370,15 @@
     document.body.classList.toggle('dark', window.localStorage.getItem('sizisnur_theme') === 'dark')
     const tabs = [
       ['overview','Ringkasan','◫'], ['tenants','Lembaga terdaftar','▦'], ['applications','Pengajuan lembaga','◷'],
-      ['users','Akun pengguna lembaga','♙'], ['settings','Pengaturan sistem','⚙'], ['audit','Audit platform','⊙'], ['account','Akun root','◎'],
+      ['users','Akun pengguna lembaga','♙'], ['support','Tiket Bantuan','✉'], ['settings','Pengaturan sistem','⚙'], ['audit','Audit platform','⊙'], ['account','Akun root','◎'],
       ['prototype-settings','Pengaturan Prototype','◇'],
     ]
     const counts = db.applications.filter((item) => item.status === 'menunggu').length
-    root.innerHTML = `<div class="root-shell"><aside class="root-side"><div class="root-brand"><img src="assets/sizisnur-logo-mark.png" alt="Logo SiZisNur"><div><b>SiZisNur</b><small>Platform Control Plane</small></div></div><div class="root-side-label">ADMINISTRASI GLOBAL</div><nav class="root-nav">${tabs.map(([key,label,icon]) => `<button type="button" class="root-nav-btn ${state.platformTab === key ? 'active' : ''}" data-root-tab="${key}"><span>${icon}</span>${label}${key === 'applications' && counts ? `<i>${counts}</i>` : ''}</button>`).join('')}</nav><div class="root-side-foot"><span class="status-dot"></span> Root scope · browser demo<br>Terpisah dari lembaga<br><small>© SiZisNur</small></div></aside><section class="root-workspace"><header class="root-topbar"><div><span class="root-eyebrow">KONSOL PLATFORM / ROOT</span><h1>${esc(tabs.find(([key]) => key === (state.platformTab || 'overview'))?.[1] || 'Ringkasan')}</h1></div><div class="root-top-actions"><span class="root-user-pill"><b>${esc(rootUser()?.name || 'Admin SiZisNur')}</b><small>${ROOT_ROLE}</small></span><button type="button" class="btn sm" data-root-action="theme">◐ Tema</button><button type="button" class="btn sm danger" data-root-action="logout">Keluar</button></div></header><main class="root-content">${rootContent()}</main><footer class="root-footer">SIMULASI LOKAL — data platform tersimpan pada browser ini. Belum ada autentikasi backend atau kontrol akses server.</footer></section></div><div id="modal-root"></div>`
+    const supportCount = supportTicketCounts().awaitingRoot
+    root.innerHTML = `<div class="root-shell"><aside class="root-side"><div class="root-brand"><img src="assets/sizisnur-logo-mark.png" alt="Logo SiZisNur"><div><b>SiZisNur</b><small>Platform Control Plane</small></div></div><div class="root-side-label">ADMINISTRASI GLOBAL</div><nav class="root-nav">${tabs.map(([key,label,icon]) => `<button type="button" class="root-nav-btn ${state.platformTab === key ? 'active' : ''}" data-root-tab="${key}"><span>${icon}</span>${label}${key === 'applications' && counts ? `<i>${counts}</i>` : ''}${key === 'support' && supportCount ? `<i>${supportCount}</i>` : ''}</button>`).join('')}</nav><div class="root-side-foot"><span class="status-dot"></span> Root scope · browser demo<br>Terpisah dari lembaga<br><small>© SiZisNur</small></div></aside><section class="root-workspace"><header class="root-topbar"><div><span class="root-eyebrow">KONSOL PLATFORM / ROOT</span><h1>${esc(tabs.find(([key]) => key === (state.platformTab || 'overview'))?.[1] || 'Ringkasan')}</h1></div><div class="root-top-actions"><span class="root-user-pill"><b>${esc(rootUser()?.name || 'Admin SiZisNur')}</b><small>${ROOT_ROLE}</small></span><button type="button" class="btn sm" data-root-action="theme">◐ Tema</button><button type="button" class="btn sm danger" data-root-action="logout">Keluar</button></div></header><main class="root-content">${rootContent()}</main><footer class="root-footer">SIMULASI LOKAL — data platform tersimpan pada browser ini. Belum ada autentikasi backend atau kontrol akses server.</footer></section></div><div id="modal-root"></div>`
     if (state.modal) {
       const modalRoot = $('modal-root')
-      if (modalRoot) modalRoot.innerHTML = `<div class="modal-backdrop" data-action="close-modal-bg"><section role="dialog" aria-modal="true" class="modal ${state.modal.large ? 'large' : ''}"><div class="modal-head"><h3>${esc(state.modal.title)}</h3><button type="button" class="close" data-action="close-modal">×</button></div>${state.modal.body}</section></div>`
+      if (modalRoot) { modalRoot.innerHTML = `<div class="modal-backdrop" data-action="close-modal-bg"><section role="dialog" aria-modal="true" class="modal ${state.modal.large ? 'large' : ''}"><div class="modal-head"><h3>${esc(state.modal.title)}</h3><button type="button" class="close" data-action="close-modal">×</button></div>${state.modal.body}</section></div>`; A.restoreModalDrafts?.(modalRoot) }
     }
   }
 
@@ -286,24 +426,26 @@
       ${A.fld('Nomor HP Admin lembaga','adminPhone','','tel','required autocomplete="tel"')}
       ${A.fld('Email Admin lembaga','adminEmail','','email','required')}${A.fld('Password awal Admin','adminPassword','','password','minlength="8" autocomplete="new-password" required')}
       ${A.fld('Ulangi password Admin','adminPasswordConfirm','','password','minlength="8" autocomplete="new-password" required')}${A.fld('Email lembaga','email','','email')}
-      ${A.fld('Nomor telepon','phone','','tel')}${A.fld('Wilayah / daerah','daerah','','text')}
+      ${A.fld('Nomor telepon','phone','','tel')}${A.fld('URL logo lembaga (opsional)','logoUrl','','url','placeholder="https://contoh.id/logo-lembaga.png"')}${A.fld('Wilayah / daerah','daerah','','text')}
       ${A.fld('Kelurahan / Desa','kelurahan','','text')}${A.fld('Kecamatan','kecamatan','','text')}
       ${A.fld('Kota / Kabupaten','city','','text')}${A.fld('Provinsi','province','','text')}
       ${A.textarea('Alamat lembaga','address','')}
     </div><div class="alert light">Sistem akan membuat akun Admin lembaga terpisah, aturan zakat awal yang dapat disesuaikan, dan satu periode berstatus draf.</div><div class="form-actions"><button type="submit" class="btn primary">Buat lembaga</button></div></form>`, true)
   }
 
-  function makeTenant({ name, email, phone, address, daerah, kelurahan = '', kecamatan = '', city = '', province = '', adminName, adminEmail, adminPhone, status = 'aktif', upzType = '', baznasArea = '' }) {
+  function makeTenant({ name, email, phone, address, daerah, kelurahan = '', kecamatan = '', city = '', province = '', logoUrl = '', adminName, adminEmail, adminPhone, status = 'aktif' }) {
     const cleanName = String(name || '').trim()
     const cleanAdminEmail = String(adminEmail || '').trim().toLowerCase()
     const cleanAdminPhone = String(adminPhone || '').trim()
     const adminPhoneDigits = cleanAdminPhone.replace(/\D/g, '')
     const normalizedAdminPhone = adminPhoneDigits.startsWith('0') ? `62${adminPhoneDigits.slice(1)}` : adminPhoneDigits.startsWith('8') ? `62${adminPhoneDigits}` : adminPhoneDigits
     if (!cleanName || !String(adminName || '').trim() || !cleanAdminEmail || !cleanAdminPhone) throw new Error('Nama lembaga, nama Admin, email Admin, dan nomor HP Admin wajib diisi.')
-    if (!/^\d{9,15}$/.test(normalizedAdminPhone)) throw new Error('Nomor HP Admin lembaga belum valid.')
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanAdminEmail)) throw new Error('Format email Admin lembaga belum valid.')
+    if (!/^\+?[0-9][0-9\s().-]*$/.test(cleanAdminPhone) || cleanAdminPhone.replace(/\D/g, '').length < 9 || cleanAdminPhone.replace(/\D/g, '').length > 15 || !/^\d{9,15}$/.test(normalizedAdminPhone)) throw new Error('Nomor HP Admin lembaga hanya boleh berisi angka dan tanda pemisah yang wajar (9–15 digit).')
     if (db.platformAdmins.some((user) => String(user.email || '').toLowerCase() === cleanAdminEmail)) throw new Error('Email Admin sudah dipakai akun Admin SiZisNur.')
     const id = A.id('TN')
-    const tenant = { id, publicCode: window.__SIZISNUR_GENERATE_TENANT_CODE ? window.__SIZISNUR_GENERATE_TENANT_CODE(cleanName) : id, name: cleanName, address: String(address || '').trim(), phone: String(phone || '').trim(), email: String(email || '').trim(), daerah: String(daerah || '').trim(), kelurahan: String(kelurahan || '').trim(), kecamatan: String(kecamatan || '').trim(), city: String(city || '').trim(), province: String(province || '').trim(), postalCode: '', latitude: '', longitude: '', gallery: [], upzType: String(upzType || 'UPZ Masjid / Lembaga'), baznasArea: String(baznasArea || ''), status, publicPortalEnabled: status === 'aktif', createdAt: A.now() }
+    const cleanLogoUrl = window.__SIZISNUR_NORMALIZE_TENANT_LOGO_URL ? window.__SIZISNUR_NORMALIZE_TENANT_LOGO_URL(logoUrl) : String(logoUrl || '').trim()
+    const tenant = { id, publicCode: window.__SIZISNUR_GENERATE_TENANT_CODE ? window.__SIZISNUR_GENERATE_TENANT_CODE(cleanName) : id, name: cleanName, address: String(address || '').trim(), phone: String(phone || '').trim(), email: String(email || '').trim(), logoUrl: cleanLogoUrl, daerah: String(daerah || '').trim(), kelurahan: String(kelurahan || '').trim(), kecamatan: String(kecamatan || '').trim(), city: String(city || '').trim(), province: String(province || '').trim(), postalCode: '', latitude: '', longitude: '', gallery: [], status, publicPortalEnabled: status === 'aktif', createdAt: A.now() }
     db.tenants.push(tenant)
     // Every newly approved/created institution receives its own administrative
     // territory root immediately. RW/RT can then be configured by its Admin.
@@ -318,7 +460,7 @@
     const template = db.rules.find((rule) => rule.tenantId === 'TN-ANNUR') || db.rules[0]
     db.rules.push(template
       ? { ...template, tenantId: id, source: 'Salinan parameter awal lembaga; Admin lembaga wajib meninjau dan mengesahkan.', weights: { ...(template.weights || {}) } }
-      : { tenantId: id, moneyRate: 50000, riceRate: 2.5, rounding: 50000, weights: { fakir: 50, miskin: 35, mualaf: 15 }, scoreThreshold: null, monthlyIncentive: 0, method: 'Belum ditetapkan', source: 'Parameter awal sistem; wajib ditinjau dan disahkan Admin lembaga.', nisabGoldGram: 85, goldPricePerGram: 0, professionNisabMonthly: 0, fidyahRate: 65000, kafaratRate: 0, kafaratMealRate: 0, zakatRate: 2.5 })
+      : { tenantId: id, moneyRate: 50000, riceRate: 2.5, rounding: 50000, weights: { fakir: 50, miskin: 35, mualaf: 15 }, scoreThreshold: null, source: 'Parameter awal sistem; wajib ditinjau dan disahkan Admin lembaga.', nisabGoldGram: 85, goldPricePerGram: 0, professionNisabMonthly: 0, fidyahRate: 65000, kafaratRate: 0, kafaratMealRate: 0, zakatRate: 2.5 })
     db.periods.push({ id: A.id('PR'), tenantId: id, name: 'Periode zakat pertama (Draf)', status: 'draf', openedAt: null, closedAt: null })
     writeRootAudit('TENANT_CREATED', `Lembaga ${tenant.name} dibuat dengan Admin awal ${adminName}. Status: ${status}.`)
     return tenant
@@ -333,6 +475,13 @@
   }
 
   function onRootClick(event) {
+    const ticketFilter = event.target.closest('[data-root-ticket-filter]')
+    if (ticketFilter) {
+      if (!rootUser()) { A.toast('Hanya Admin SiZisNur yang dapat memfilter tiket.', 'error'); return }
+      state.platformTicketFilter = ticketFilter.dataset.rootTicketFilter || 'all'
+      renderRoot()
+      return
+    }
     const tab = event.target.closest('[data-root-tab]')
     if (tab) {
       if (!rootUser()) { A.toast('Hanya Admin SiZisNur yang dapat membuka menu platform.', 'error'); return }
@@ -360,6 +509,7 @@
           renderRoot(); break
         }
         case 'application-review': reviewApplication(id); break
+        case 'ticket-detail': openSupportTicket(id); break
         case 'user-toggle': {
           const user = db.users.find((item) => item.id === id)
           if (!user) throw new Error('Akun lembaga tidak ditemukan.')
@@ -393,7 +543,8 @@
           const tenant = db.tenants.find((item) => item.id === id)
           if (!tenant) throw new Error('Lembaga tidak ditemukan.')
           if (!String(data.name || '').trim()) throw new Error('Nama lembaga wajib diisi.')
-          Object.assign(tenant, { name: data.name.trim(), email: data.email.trim(), phone: data.phone.trim(), daerah: data.daerah.trim(), kelurahan: (data.kelurahan || '').trim(), kecamatan: (data.kecamatan || '').trim(), city: (data.city || '').trim(), province: (data.province || '').trim(), upzType: data.upzType.trim(), baznasArea: data.baznasArea.trim(), address: data.address.trim(), publicPortalEnabled: data.publicPortalEnabled === 'yes' })
+          const logoUrl = window.__SIZISNUR_NORMALIZE_TENANT_LOGO_URL ? window.__SIZISNUR_NORMALIZE_TENANT_LOGO_URL(data.logoUrl) : String(data.logoUrl || '').trim()
+          Object.assign(tenant, { name: data.name.trim(), email: data.email.trim(), phone: data.phone.trim(), logoUrl, daerah: data.daerah.trim(), kelurahan: (data.kelurahan || '').trim(), kecamatan: (data.kecamatan || '').trim(), city: (data.city || '').trim(), province: (data.province || '').trim(), address: data.address.trim(), publicPortalEnabled: data.publicPortalEnabled === 'yes' })
           writeRootAudit('TENANT_PROFILE', `Metadata lembaga ${tenant.id} diperbarui. Portal publik: ${tenant.publicPortalEnabled ? 'tampil' : 'disembunyikan'}.`)
           state.modal = null; A.toast('Profil lembaga diperbarui.'); break
         }
@@ -410,6 +561,42 @@
           application.reviewedAt = A.now()
           writeRootAudit('APPLICATION_REVIEW', `Pengajuan ${application.name}: ${application.status}.`)
           state.modal = null; A.toast(`Pengajuan ${application.name}: ${application.status}.`); break
+        }
+        case 'ticket-reply': {
+          const ticket = db.supportTickets.find((item) => item.id === id)
+          const message = String(data.message || '').trim()
+          const allowedStatuses = ticket?.source === 'public_site'
+            ? ['diproses', 'menunggu_pelapor', 'selesai']
+            : ['diproses', 'menunggu_tenant', 'selesai']
+          const status = allowedStatuses.includes(data.status) ? data.status : 'diproses'
+          const priority = ['normal', 'high', 'urgent'].includes(data.priority) ? data.priority : 'normal'
+          if (!ticket) throw new Error('Tiket bantuan tidak ditemukan.')
+          if (!message) throw new Error('Jawaban Admin SiZisNur wajib diisi.')
+          const messages = supportTicketMessages(ticket).slice()
+          const repliedAt = A.now()
+          messages.push({
+            id: A.id('SM'), senderId: rootUser().id, senderName: rootUser().name, senderRole: ROOT_ROLE,
+            senderScope: 'platform', body: message, createdAt: repliedAt,
+          })
+          ticket.messages = messages
+          ticket.priority = priority
+          ticket.status = status
+          ticket.updatedAt = repliedAt
+          ticket.lastMessageAt = repliedAt
+          ticket.lastMessageBy = rootUser().name
+          if (status === 'selesai') {
+            ticket.resolvedAt = repliedAt
+            ticket.resolvedBy = rootUser().id
+          } else {
+            delete ticket.resolvedAt
+            delete ticket.resolvedBy
+          }
+          const ticketOrigin = ticket.source === 'public_site' ? 'situs publik SiZisNur' : tenantName(ticket.tenantId)
+          writeRootAudit('SUPPORT_REPLY', `Admin SiZisNur membalas tiket ${ticket.id} dari ${ticketOrigin}; status ${supportTicketStatus(status)}.`)
+          state.modal = null
+          state.platformTicketFilter = 'all'
+          A.toast(`Jawaban untuk tiket ${ticket.id} tersimpan.`)
+          break
         }
         case 'settings-save': {
           const settings = rootSetting()
@@ -435,28 +622,12 @@
         }
         default: throw new Error('Form platform tidak dikenal.')
       }
+      A.clearModalDraft?.(form)
       A.persist()
       renderRoot()
     } catch (error) { A.toast(error.message || String(error), 'error') }
   }
 
-  // A closed registration switch is enforced when a public tenant application is submitted.
-  document.addEventListener('click', (event) => {
-    const trigger = event.target.closest('[data-action="lembaga-apply"]')
-    if (trigger && rootSetting().publicRegistrationOpen === false) {
-      event.preventDefault()
-      event.stopImmediatePropagation()
-      A.toast('Pendaftaran lembaga sedang ditutup oleh Admin SiZisNur.', 'error')
-    }
-  }, true)
-  document.addEventListener('submit', (event) => {
-    const form = event.target.closest('form[data-form="lembaga-application"]')
-    if (form && rootSetting().publicRegistrationOpen === false) {
-      event.preventDefault()
-      event.stopImmediatePropagation()
-      A.toast('Pendaftaran lembaga sedang ditutup oleh Admin SiZisNur.', 'error')
-    }
-  }, true)
   document.addEventListener('click', onRootClick)
   document.addEventListener('submit', onRootSubmit)
 

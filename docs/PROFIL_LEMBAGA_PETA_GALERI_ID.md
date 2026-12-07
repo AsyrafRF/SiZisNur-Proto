@@ -1,4 +1,4 @@
-# Profil Lembaga, ID Publik, Peta Simulasi, dan Galeri Foto
+# Profil Lembaga, Logo, ID Publik, Peta Simulasi, dan Galeri Foto
 
 Pembaruan ini menambahkan informasi pembeda lembaga sebelum Muzakki mengirim pendaftaran ke sebuah lembaga. Alur pendaftaran akun Muzakki mandiri tetap terpisah: akun dibuat lebih dahulu, kemudian Muzakki memilih lembaga dari menu Layanan Mandiri.
 
@@ -16,13 +16,16 @@ Ketika Muzakki mengubah pilihan pada dropdown, pratinjau profil, peta, serta gal
 
 ## Pengelolaan profil
 
-Masuk menggunakan akun **Admin lembaga**, lalu buka menu **Kelola Lembaga & UPZ**. Form profil menyediakan:
+Masuk menggunakan akun **Admin lembaga**, lalu buka menu **Profil Lembaga**. Form profil menyediakan:
 
 1. Nama lembaga dan informasi kontak.
-2. Daerah/kawasan, kelurahan/desa, kecamatan, kota/kabupaten, provinsi, dan kode pos.
-3. Alamat jalan, nomor, dan patokan lengkap.
-4. Latitude dan longitude (opsional).
-5. Daftar URL foto lembaga, satu foto per baris.
+2. URL logo lembaga.
+3. Daerah/kawasan, kelurahan/desa, kecamatan, kota/kabupaten, provinsi, dan kode pos.
+4. Alamat jalan, nomor, dan patokan lengkap.
+5. Latitude dan longitude (opsional).
+6. Daftar URL foto lembaga, satu foto per baris.
+
+Karena prototype belum memiliki backend untuk menerima dan menyimpan file, logo lembaga menggunakan URL gambar (HTTP/HTTPS), dengan HTTPS disarankan. Logo bersanding dengan nama lembaga dan identitas SiZisNur pada halaman yang relevan. Kosongkan URL logo untuk menghapusnya.
 
 Format foto yang didukung:
 
