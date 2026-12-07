@@ -1,3 +1,13 @@
+## Perapian identitas lembaga, watermark, dan QR berlogo — 7 Desember 2026
+
+- Menyatukan hierarki branding pada Formulir Publik, kartu Muzakki, struk, dan banner: logo lembaga menjadi satu-satunya logo foreground; logo SiZisNur dipindahkan ke watermark latar beropacity rendah.
+- Memperbaiki pratinjau/cetak thermal 80 mm dengan mengunci dimensi logo di stylesheet jendela cetak, menjaga rasio gambar, dan mencegah aset logo tampil pada ukuran intrinsik.
+- Memperbaiki layout ekspor kartu Muzakki dan struk PNG: judul tidak lagi bersaing dengan logo platform di sisi kanan, logo lembaga menggunakan area yang konsisten, dan watermark digambar di belakang data.
+- Menambahkan mark SiZisNur di tengah semua QR melalui generator bersama dan menaikkan tingkat koreksi QR ke level H agar pemindaian lebih toleran terhadap mark di tengah. Ekspor Canvas menggambar ulang mark lokal setelah QR agar aset eksternal pada SVG tidak mengganggu proses render.
+- Tidak ada perubahan pada skema database, nilai `logoUrl`, tenant scope, identitas/token QR, transaksi, kalkulasi, status workflow, autentikasi, atau matriks role.
+- Menambahkan uji regresi branding dan QR. Logo eksternal tetap memerlukan izin CORS dari host-nya untuk disertakan di Canvas PNG; jika host tidak mengizinkan CORS, tampilan layar tetap dapat memuat logo tetapi ekspor memakai monogram aman sebagai fallback. Hosting logo dengan `Access-Control-Allow-Origin` yang sesuai diperlukan untuk menjamin logo asli dapat disematkan pada PNG.
+- Cache Service Worker dinaikkan ke v20 agar CSS, generator QR, dan renderer terbaru dimuat.
+
 # Changelog SiZisNur Prototype
 
 ## Penyelarasan ikon Iconify dan animasi landing page — 7 Desember 2026

@@ -180,3 +180,59 @@ body.dark .pi-verified-banner small { color: var(--alert-ok-text); }
   .territory-rw .card-top { align-items: flex-start; }
   .territory-rw .card-top .actions { justify-content: flex-start; width: 100%; }
 }
+
+
+/* Tenant identity is the foreground brand; SiZisNur stays as a subtle document watermark. */
+.tenant-brand-id { display: block; color: var(--muted, #61736a); font-size: 10px; font-weight: 650; line-height: 1.2; }
+.pi-public-brand .tenant-brand-lockup { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 12px; }
+.pi-public-brand .tenant-brand-copy { display: block; min-width: 0; }
+.pi-public-brand .tenant-brand-name { font-size: 16px; line-height: 1.25; }
+.pi-public-card { position: relative; isolation: isolate; }
+.pi-public-card::before {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  inset: 115px 0 62px;
+  pointer-events: none;
+  background: url("../assets/sizisnur-logo-mark.png") center 115px / 270px 270px no-repeat;
+  opacity: .035;
+}
+.pi-public-card > * { position: relative; z-index: 1; }
+
+.receipt-preview.sizisnur-watermarked {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.receipt-preview.sizisnur-watermarked::before {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  inset: 70px 0 auto;
+  height: 290px;
+  pointer-events: none;
+  background: url("../assets/sizisnur-logo-mark.png") center / 230px 230px no-repeat;
+  opacity: .04;
+}
+.receipt-preview.sizisnur-watermarked > * { position: relative; z-index: 1; }
+
+.muzakki-id-card.sizisnur-watermarked {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.muzakki-id-card.sizisnur-watermarked::before {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  pointer-events: none;
+  background: url("../assets/sizisnur-logo-mark.png") center 58% / 270px 270px no-repeat;
+  opacity: .04;
+}
+.muzakki-id-card.sizisnur-watermarked > * { position: relative; z-index: 1; }
+
+@media (max-width: 680px) {
+  .pi-public-brand .tenant-brand-lockup { align-items: center; }
+  .pi-public-brand .tenant-brand-tenant-slot { flex-basis: 44px; width: 44px; height: 44px; }
+}

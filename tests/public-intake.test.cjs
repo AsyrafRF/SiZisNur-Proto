@@ -10,7 +10,7 @@ const atob = (value) => Buffer.from(value, 'base64').toString('binary')
 const root = path.resolve(__dirname, '..')
 let source = fs.readFileSync(path.join(root, 'js/app.js'), 'utf8')
 source = source.replace('render();\n})();', 'window.__SiZisNurTest={html:()=>elements.app.innerHTML};\nrender();\n})();')
-for (const file of ['js/revision-v5.js', 'js/authentication.js', 'js/identity-validation.js', 'js/public-intake.js']) {
+for (const file of ['js/qrcode.js', 'js/revision-v5.js', 'js/authentication.js', 'js/identity-validation.js', 'js/public-intake.js']) {
   source += `\n;\n${fs.readFileSync(path.join(root, file), 'utf8')}`
 }
 
@@ -86,7 +86,8 @@ const bannerClick = { target: { closest(selector) { return selector === '[data-p
 for (const listener of listeners.click || []) listener(bannerClick)
 assert.equal(printedDocuments.length, 1, 'printing the QR banner opens a print document')
 assert.ok(printedDocuments[0].includes('banner-tenant-logo.png'), 'QR banner includes the matching institution logo')
-assert.ok(printedDocuments[0].includes('assets/sizisnur-logo-mark.png'), 'QR banner keeps SiZisNur beside the institution logo')
+assert.ok(printedDocuments[0].includes('assets/sizisnur-logo-mark.png'), 'QR banner uses the SiZisNur mark in the center of its QR')
+assert.match(printedDocuments[0], /opacity:\s*\.045|opacity:\s*\.04/, 'QR banner uses the SiZisNur mark as a subtle background watermark')
 setUser('US-OPR')
 assert.equal(A.can('public-intake-manager'), true, 'Operator may manage tenant links')
 setUser('US-AML')
@@ -103,7 +104,8 @@ A.state.page = 'public-intake'
 A.render()
 assert.ok(elements.app.innerHTML.includes('Isi data diri Anda'))
 assert.ok(elements.app.innerHTML.includes('public-form-logo.png'), 'public form header shows the tenant logo URL')
-assert.ok(elements.app.innerHTML.includes('assets/sizisnur-logo-mark.png'), 'public form identity keeps the SiZisNur logo')
+assert.doesNotMatch(elements.app.innerHTML, /tenant-brand-platform/, 'public form header should not place a second platform logo beside the institution')
+assert.match(fs.readFileSync(path.join(__dirname, '..', 'css', 'style.css'), 'utf8'), /pi-public-card::before/, 'public form uses the platform mark as a low-opacity watermark')
 assert.ok(elements.app.innerHTML.includes('Tanggungan keluarga (opsional)'), 'public identity form should expose optional family dependent fields')
 assert.ok(elements.app.innerHTML.includes('jumlah saja (privasi nama keluarga)'), 'public form should offer count-only input for privacy')
 assert.ok(elements.app.innerHTML.includes('data-require-contact="email-or-phone"'), 'public form enforces one contact as a minimum')
@@ -154,7 +156,8 @@ assert.ok(session.cardDelivery?.cardId === publicCard.id, 'new public card opens
 const cardNotice = A.db.notifications.find((item) => item.personId === publicPerson.id && item.status === 'simulasi-terkirim' && item.cardImageMarkup?.includes('muzakki-id-card-qr'))
 assert.ok(cardNotice, 'public registration creates a simulated message containing the QR card image')
 assert.ok(cardNotice.cardImageMarkup.includes('public-form-logo.png'), 'notification card image includes the matching institution logo')
-assert.ok(cardNotice.cardImageMarkup.includes('assets/sizisnur-logo-mark.png'), 'notification card image retains SiZisNur beside the institution logo')
+assert.match(cardNotice.cardImageMarkup, /<image[^>]+assets\/sizisnur-logo-mark\.png/, 'notification card image uses the platform mark in the center of its QR')
+assert.doesNotMatch(cardNotice.cardImageMarkup, /tenant-brand-platform/, 'notification card keeps only the institution as the foreground brand')
 assert.ok(elements.app.innerHTML.includes('pi-card-delivery-overlay'), 'public card delivery simulation appears as an in-browser popup')
 
 // Public identity accepts either contact independently, but verifies every contact that is supplied.

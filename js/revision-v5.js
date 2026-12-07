@@ -60,7 +60,7 @@
     const allowedVariants = new Set(['default', 'topbar', 'profile', 'receipt', 'thermal', 'card', 'public', 'banner', 'notification'])
     const size = allowedVariants.has(variant) ? variant : 'default'
     const id = String(tenant?.publicCode || tenant?.id || '')
-    return `<div class="tenant-brand-lockup tenant-brand-${size}"><span class="tenant-brand-tenant-slot"><span class="tenant-brand-monogram" aria-hidden="true">${esc(initials)}</span>${logo ? `<img class="tenant-brand-tenant-logo" src="${esc(logo)}" alt="Logo ${esc(name)}" onerror="this.style.display='none'">` : ''}</span><span class="tenant-brand-copy"><b class="tenant-brand-name">${esc(name)}</b><span class="tenant-brand-platform"><img src="assets/sizisnur-logo-mark.png" alt="Logo SiZisNur"><span>SiZisNur</span>${id && size === 'profile' ? `<small>· ${esc(id)}</small>` : ''}</span></span></div>`
+    return `<div class="tenant-brand-lockup tenant-brand-${size}"><span class="tenant-brand-tenant-slot"><span class="tenant-brand-monogram" aria-hidden="true">${esc(initials)}</span>${logo ? `<img class="tenant-brand-tenant-logo" src="${esc(logo)}" alt="Logo ${esc(name)}" onerror="this.style.display='none'">` : ''}</span><span class="tenant-brand-copy"><b class="tenant-brand-name">${esc(name)}</b>${id && size === 'profile' ? `<small class="tenant-brand-id">· ${esc(id)}</small>` : ''}</span></div>`
   }
   window.__SIZISNUR_TENANT_BRAND_MARKUP = tenantBrandMarkup
   window.__SIZISNUR_NORMALIZE_TENANT_LOGO_URL = normalizeTenantLogoUrl
@@ -84,19 +84,76 @@
     const title = String(tenant?.name || 'Lembaga')
     const remoteLogo = tenantLogoUrl(tenant)
     const image = remoteLogo ? await loadCanvasImage(remoteLogo, true) : null
-    if (image) ctx.drawImage(image, x, y, logoSize, logoSize)
-    else {
+    ctx.save()
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect(x, y, logoSize, logoSize)
+    if (image) {
+      const scale = Math.min(logoSize / image.width, logoSize / image.height)
+      const width = image.width * scale
+      const height = image.height * scale
+      ctx.drawImage(image, x + (logoSize - width) / 2, y + (logoSize - height) / 2, width, height)
+    } else {
       const initials = title.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase() || 'L'
       ctx.fillStyle = '#e8f3ec'; ctx.fillRect(x, y, logoSize, logoSize)
       ctx.fillStyle = '#145b43'; ctx.font = `bold ${Math.max(18, Math.round(logoSize * .34))}px Arial`; ctx.textAlign = 'center'
       ctx.fillText(initials, x + logoSize / 2, y + logoSize * .62)
     }
+    const textX = x + logoSize + 18
+    const maxTextWidth = Math.max(120, Number(options.canvasWidth ?? ctx.canvas?.width ?? 900) - textX - Number(options.rightPadding ?? 70))
     ctx.fillStyle = '#163d31'; ctx.font = `bold ${titleSize}px Arial`; ctx.textAlign = 'left'
-    ctx.fillText(title.slice(0, 42), x + logoSize + 18, y + Math.round(logoSize * .65), 560)
-    const platform = await loadCanvasImage('assets/sizisnur-logo-mark.png')
-    if (platform) ctx.drawImage(platform, 790, y + 8, 38, 38)
-    ctx.fillStyle = '#52685d'; ctx.font = 'bold 18px Arial'; ctx.textAlign = 'left'
-    ctx.fillText('SiZisNur', 835, y + 34)
+    ctx.fillText(title.slice(0, 56), textX, y + Math.round(logoSize * .65), maxTextWidth)
+    ctx.restore()
+  }
+  async function drawPlatformWatermarkCanvas(ctx, options = {}) {
+    const image = await loadCanvasImage('assets/sizisnur-logo-mark.png')
+    if (!image) return false
+    const size = Number(options.size ?? 300)
+    const x = Number(options.x ?? ((ctx.canvas.width - size) / 2))
+    const y = Number(options.y ?? ((ctx.canvas.height - size) / 2))
+    ctx.save()
+    ctx.globalAlpha = Number(options.opacity ?? 0.045)
+    ctx.drawImage(image, x, y, size, size)
+    ctx.restore()
+    return true
+  }
+  function qrCanvasMarkup(svg) {
+    const imageTag = String(svg || '').match(/<image\b[^>]*>/i)?.[0] || ''
+    const attr = (name) => {
+      const match = imageTag.match(new RegExp(`\\b${name}=["']([^"']+)["']`, 'i'))
+      return match ? Number(match[1]) : NaN
+    }
+    const viewBox = String(svg || '').match(/viewBox=["']0 0 ([\d.]+) ([\d.]+)["']/i)
+    return {
+      cleanSvg: String(svg || '').replace(/<image\b[^>]*\/\s*>/gi, ''),
+      imageBox: imageTag ? { x: attr('x'), y: attr('y'), width: attr('width'), height: attr('height') } : null,
+      viewWidth: viewBox ? Number(viewBox[1]) : 0,
+      viewHeight: viewBox ? Number(viewBox[2]) : 0,
+    }
+  }
+  async function drawQrCanvas(ctx, svg, x, y, pixelSize) {
+    const qr = qrCanvasMarkup(svg)
+    if (!qr.cleanSvg.includes('<svg')) throw new Error('QR tidak dapat disiapkan untuk gambar')
+    const blob = new Blob([qr.cleanSvg], { type: 'image/svg+xml;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    try {
+      const image = await loadCanvasImage(url)
+      if (!image) throw new Error('QR gagal dimuat untuk gambar')
+      ctx.drawImage(image, x, y, pixelSize, pixelSize)
+      if (qr.imageBox && qr.viewWidth > 0 && qr.viewHeight > 0) {
+        const mark = await loadCanvasImage('assets/sizisnur-logo-mark.png')
+        if (mark) {
+          const scaleX = pixelSize / qr.viewWidth
+          const scaleY = pixelSize / qr.viewHeight
+          ctx.drawImage(mark,
+            x + qr.imageBox.x * scaleX,
+            y + qr.imageBox.y * scaleY,
+            qr.imageBox.width * scaleX,
+            qr.imageBox.height * scaleY)
+        }
+      }
+    } finally {
+      URL.revokeObjectURL(url)
+    }
   }
 
   function transactionExpiryFrom(createdAt) {
@@ -1394,10 +1451,10 @@
     const token = transactionToken(tx)
     const qr = inactive ? '<div class="alert danger">QR tidak aktif dan tidak dapat dipindai untuk verifikasi transaksi.</div>' : `<div class="receipt-qr">${A.qr(token)}</div><div class="mono receipt-token">${esc(token)}</div>`
     const rejectionNote = tx.status === 'ditolak' ? `<div class="alert danger"><b>Alasan penolakan:</b> ${esc(tx.rejectionReason || 'Tidak dicatat')}</div>` : ''
-    return `<div class="receipt-preview"><div class="receipt-brand">${tenantBrandMarkup(institution, 'receipt')}<small>${heading}</small></div><div class="receipt-data"><div><span>Nomor transaksi</span><b>${esc(tx.serial || tx.id)}</b></div><div><span>ID transaksi</span><b class="mono">${esc(tx.id)}</b></div><div><span>Tanggal</span><b>${esc(tx.createdAt ? new Date(tx.createdAt).toLocaleString('id-ID') : '—')}</b></div><div><span>Nama ${esc(payerLabel)}</span><b>${esc(A.displayName(person))}</b></div><div><span>Jumlah / satuan</span><b>${esc(quantitySummary)}</b></div><div><span>Sumber Input</span><b>${esc(source)}</b></div><div><span>Status</span>${statusPill(tx.status, 'transaction')}</div><div><span>Batas verifikasi Amil (2 jam)</span><b>${tx.expiresAt ? esc(new Date(tx.expiresAt).toLocaleString('id-ID')) : '—'}</b></div></div>${rejectionNote}<div class="receipt-lines"><b>Rincian pembayaran</b><div class="mini-list">${itemRows || '<div class="mini-item"><span>Rincian tidak tersedia</span><b>—</b></div>'}</div></div><div class="receipt-totals"><div class="mini-item"><b>Total uang</b><b>${money(totals.money)}</b></div><div class="mini-item"><b>Total beras</b><b>${kilos(totals.rice)}</b></div></div>${qr}<p class="receipt-thanks">${inactive ? `Catatan arsip transaksi berstatus ${esc(tx.status)}. QR tidak berlaku.` : paid ? `Pembayaran telah disahkan Amil pada ${esc(institution?.name || 'lembaga')}.` : `Rencana pembayaran tercatat pada ${esc(institution?.name || 'lembaga')}. Segera tunjukkan QR ini kepada Amil. Verifikasi harus selesai paling lambat 2 jam sejak transaksi dibuat, yaitu ${tx.expiresAt ? esc(new Date(tx.expiresAt).toLocaleString('id-ID')) : '—'}. Setelah itu QR tidak berlaku.`}</p></div>`
+    return `<div class="receipt-preview sizisnur-watermarked"><div class="receipt-brand">${tenantBrandMarkup(institution, 'receipt')}<small>${heading}</small></div><div class="receipt-data"><div><span>Nomor transaksi</span><b>${esc(tx.serial || tx.id)}</b></div><div><span>ID transaksi</span><b class="mono">${esc(tx.id)}</b></div><div><span>Tanggal</span><b>${esc(tx.createdAt ? new Date(tx.createdAt).toLocaleString('id-ID') : '—')}</b></div><div><span>Nama ${esc(payerLabel)}</span><b>${esc(A.displayName(person))}</b></div><div><span>Jumlah / satuan</span><b>${esc(quantitySummary)}</b></div><div><span>Sumber Input</span><b>${esc(source)}</b></div><div><span>Status</span>${statusPill(tx.status, 'transaction')}</div><div><span>Batas verifikasi Amil (2 jam)</span><b>${tx.expiresAt ? esc(new Date(tx.expiresAt).toLocaleString('id-ID')) : '—'}</b></div></div>${rejectionNote}<div class="receipt-lines"><b>Rincian pembayaran</b><div class="mini-list">${itemRows || '<div class="mini-item"><span>Rincian tidak tersedia</span><b>—</b></div>'}</div></div><div class="receipt-totals"><div class="mini-item"><b>Total uang</b><b>${money(totals.money)}</b></div><div class="mini-item"><b>Total beras</b><b>${kilos(totals.rice)}</b></div></div>${qr}<p class="receipt-thanks">${inactive ? `Catatan arsip transaksi berstatus ${esc(tx.status)}. QR tidak berlaku.` : paid ? `Pembayaran telah disahkan Amil pada ${esc(institution?.name || 'lembaga')}.` : `Rencana pembayaran tercatat pada ${esc(institution?.name || 'lembaga')}. Segera tunjukkan QR ini kepada Amil. Verifikasi harus selesai paling lambat 2 jam sejak transaksi dibuat, yaitu ${tx.expiresAt ? esc(new Date(tx.expiresAt).toLocaleString('id-ID')) : '—'}. Setelah itu QR tidak berlaku.`}</p></div>`
   }
   function receiptPrintHtmlV5(tx) {
-    return `<style>.receipt{font-family:Arial,sans-serif;max-width:680px;margin:0 auto;padding:24px;color:#182b25}.receipt-preview{border:1px solid #ccd9d3;border-radius:12px;padding:22px}.receipt-brand{text-align:center;border-bottom:1px solid #ccd9d3;padding-bottom:14px;margin-bottom:14px}.receipt-brand>small{display:block;margin-top:8px;font-weight:700}.receipt-data>div,.receipt .mini-item{display:flex;justify-content:space-between;gap:20px;padding:7px 0;border-bottom:1px solid #e6ece9}.receipt-data span,.receipt .mini-item span{color:#52635c}.receipt-lines{margin-top:16px}.receipt-lines>.mini-list{margin-top:6px}.receipt-totals{border-top:2px solid #52635c;margin-top:14px;padding-top:8px}.receipt-qr{text-align:center;margin:18px auto 8px}.receipt-qr svg{width:180px;height:180px}.receipt-token{font-size:10px;overflow-wrap:anywhere;text-align:center}.receipt-thanks{text-align:center;margin-top:18px}.receipt-preview>small{display:block;text-align:center;color:#64746e;margin-top:12px}.tenant-brand-lockup{display:flex;align-items:center;justify-content:center;gap:12px;min-width:0}.tenant-brand-tenant-slot{position:relative;display:grid;place-items:center;flex:0 0 48px;width:48px;height:48px;overflow:hidden;border-radius:10px;background:#e8f3ec}.tenant-brand-tenant-logo{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#fff}.tenant-brand-monogram{font-weight:900;color:#145b43}.tenant-brand-copy{display:grid;gap:4px;min-width:0;text-align:left}.tenant-brand-name{font-size:18px;overflow-wrap:anywhere}.tenant-brand-platform{display:flex;align-items:center;gap:5px;font-size:11px;font-weight:800;color:#486657}.tenant-brand-platform img{width:18px;height:18px;object-fit:contain}.tenant-brand-receipt{max-width:100%;margin:0 auto 4px}.tenant-brand-receipt .tenant-brand-tenant-slot{width:42px;height:42px;flex-basis:42px}.tenant-brand-receipt .tenant-brand-name{font-size:17px}</style><div class="receipt">${receiptMarkupV5(tx)}</div>`
+    return `<style>.receipt{font-family:Arial,sans-serif;max-width:680px;margin:0 auto;padding:24px;color:#182b25}.receipt-preview{position:relative;isolation:isolate;overflow:hidden;border:1px solid #ccd9d3;border-radius:12px;padding:22px}.receipt-preview::before{content:"";position:absolute;z-index:0;inset:90px 0 auto;height:310px;background:url("assets/sizisnur-logo-mark.png") center 50%/250px 250px no-repeat;opacity:.045;pointer-events:none}.receipt-preview>*{position:relative;z-index:1}.receipt-brand{text-align:center;border-bottom:1px solid #ccd9d3;padding-bottom:14px;margin-bottom:14px}.receipt-brand>small{display:block;margin-top:8px;font-weight:700}.receipt-data>div,.receipt .mini-item{display:flex;justify-content:space-between;gap:20px;padding:7px 0;border-bottom:1px solid #e6ece9}.receipt-data span,.receipt .mini-item span{color:#52635c}.receipt-lines{margin-top:16px}.receipt-lines>.mini-list{margin-top:6px}.receipt-totals{border-top:2px solid #52635c;margin-top:14px;padding-top:8px}.receipt-qr{text-align:center;margin:18px auto 8px}.receipt-qr svg{width:180px;height:180px}.receipt-token{font-size:10px;overflow-wrap:anywhere;text-align:center}.receipt-thanks{text-align:center;margin-top:18px}.receipt-preview>small{display:block;text-align:center;color:#64746e;margin-top:12px}.tenant-brand-lockup{display:flex;align-items:center;justify-content:center;gap:12px;min-width:0}.tenant-brand-tenant-slot{position:relative;display:grid;place-items:center;flex:0 0 48px;width:48px;height:48px;overflow:hidden;border-radius:10px;background:#e8f3ec}.tenant-brand-tenant-logo{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#fff}.tenant-brand-monogram{font-weight:900;color:#145b43}.tenant-brand-copy{display:grid;gap:4px;min-width:0;text-align:left}.tenant-brand-name{font-size:18px;overflow-wrap:anywhere}.tenant-brand-receipt{max-width:100%;margin:0 auto 4px}.tenant-brand-receipt .tenant-brand-tenant-slot{width:42px;height:42px;flex-basis:42px}.tenant-brand-receipt .tenant-brand-name{font-size:17px}</style><div class="receipt">${receiptMarkupV5(tx)}</div>`
   }
   // POS-style receipt for 80 mm thermal printers. It reuses the exact same
   // transaction data, totals, status rules and QR token as the digital/PDF receipt,
@@ -1476,10 +1533,17 @@
       .thermal-screen-actions { width: 74mm; max-width: 74mm; margin: 0 auto 10px; display: flex; align-items: center; justify-content: space-between; gap: 6px; font: 10px Arial, sans-serif; color: #33443c; }
       .thermal-screen-actions button { border: 0; border-radius: 6px; background: #126344; color: #fff; padding: 8px 12px; font-weight: 700; cursor: pointer; }
       .thermal-screen-actions span { text-align: right; }
-      .thermal-receipt { width: 74mm; max-width: 74mm; margin: 0 auto; padding: 2mm 1mm 3mm; color: #000; background: #fff; font-family: inherit; font-size: 8.5pt; line-height: 1.32; }
+      .thermal-receipt { position: relative; isolation: isolate; width: 74mm; max-width: 74mm; margin: 0 auto; padding: 2mm 1mm 3mm; color: #000; background: #fff; font-family: inherit; font-size: 8.5pt; line-height: 1.32; }
+      .thermal-receipt::before { content: ""; position: absolute; z-index: 0; pointer-events: none; left: 50%; top: 34mm; width: 38mm; height: 38mm; transform: translateX(-50%); background: url("assets/sizisnur-logo-mark.png") center / contain no-repeat; opacity: .045; }\n      .thermal-receipt > * { position: relative; z-index: 1; }
       .thermal-header { text-align: center; padding: 0 0 1.8mm; }
+      .thermal-header .tenant-brand-lockup { display: flex; align-items: center; justify-content: center; gap: 2mm; max-width: 100%; min-width: 0; margin: 0 auto 1.2mm; }
+      .thermal-header .tenant-brand-tenant-slot { position: relative; display: grid; place-items: center; flex: 0 0 11mm; width: 11mm; height: 11mm; overflow: hidden; border: .2mm solid #dce7e0; border-radius: 1mm; background: #eef5f0; }
+      .thermal-header .tenant-brand-tenant-logo { display: block; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #fff; }
+      .thermal-header .tenant-brand-monogram { color: #145b43; font: 800 8pt Arial, sans-serif; }
+      .thermal-header .tenant-brand-copy { display: block; min-width: 0; max-width: 58mm; text-align: left; }
+      .thermal-header .tenant-brand-name { display: block; color: #000; font: 800 9pt Arial, sans-serif; line-height: 1.15; overflow-wrap: anywhere; }
       .thermal-header b { display: block; font-size: 13pt; line-height: 1.2; font-weight: 900; text-transform: uppercase; overflow-wrap: anywhere; }
-      .thermal-header span { display: block; margin-top: 1mm; font-size: 8.5pt; font-weight: 800; }
+      .thermal-header > span { display: block; margin-top: 1mm; font-size: 8.5pt; font-weight: 800; }
       .thermal-header small { display: block; margin-top: .7mm; font-size: 7.2pt; letter-spacing: .25mm; }
       .thermal-rule { white-space: nowrap; overflow: hidden; font-size: 7.5pt; line-height: 1.2; letter-spacing: -.12mm; text-align: center; }
       .thermal-meta { padding: 1.2mm 0; }
@@ -1545,7 +1609,8 @@
     if (!ctx) throw new Error('Browser tidak menyediakan Canvas untuk membuat bukti PNG')
     ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, canvas.width, canvas.height)
     const institution = db.tenants.find((x) => x.id === tx.tenantId)
-    await drawTenantBrandCanvas(ctx, institution, { x: 70, y: 18, logoSize: 58, titleSize: 34 })
+    await drawPlatformWatermarkCanvas(ctx, { x: 310, y: 330, size: 280, opacity: 0.045 })
+    await drawTenantBrandCanvas(ctx, institution, { x: 70, y: 18, logoSize: 58, titleSize: 34, canvasWidth: canvas.width, rightPadding: 70 })
     ctx.fillStyle = '#333333'; ctx.font = 'bold 24px Arial'; ctx.textAlign = 'center'
     const paid = ['paid', 'disetor', 'kas_diterima', 'terverifikasi'].includes(tx.status)
     const payerLabel = transactionPayerLabel(tx)
@@ -1589,17 +1654,8 @@
       y += 48
     }
     if (!inactive) {
-      const svg = A.qr(transactionToken(tx))
-      const qrSvg = svg.match(/<svg[\s\S]*?<\/svg>/i)?.[0]
-      if (qrSvg) {
-        const blob = new Blob([qrSvg], { type: 'image/svg+xml;charset=utf-8' })
-        const url = URL.createObjectURL(blob)
-        try {
-          const img = new Image()
-          await new Promise((resolve, reject) => { img.onload = resolve; img.onerror = reject; img.src = url })
-          ctx.drawImage(img, 320, y + 18, 260, 260)
-        } finally { URL.revokeObjectURL(url) }
-      }
+      const svg = A.qr(transactionToken(tx)).match(/<svg[\s\S]*?<\/svg>/i)?.[0]
+      if (svg) await drawQrCanvas(ctx, svg, 320, y + 18, 260)
       y += 300
       ctx.font = '15px Arial'; ctx.textAlign = 'center'; ctx.fillText(transactionToken(tx), 450, y, 780)
       y += 42
@@ -1694,7 +1750,7 @@
   function muzakkiCardMarkup(person, card, compact = false) {
     const tenant = db.tenants.find((item) => item.id === card.tenantId)
     const token = muzakkiCardToken(card)
-    return `<article class="muzakki-id-card ${compact ? 'compact' : ''}"><div class="muzakki-id-card-head">${tenantBrandMarkup(tenant, 'card')}<span class="eyebrow">KARTU MUZAKKI DIGITAL · ${esc(tenant?.publicCode || tenant?.id || card.tenantId)}</span></div><div class="muzakki-id-card-body"><div class="muzakki-id-card-info"><span>Nama Muzakki</span><b>${esc(A.displayName(person))}</b><span>ID / Kode Muzakki</span><b class="mono">${esc(card.cardCode)}</b><span>Status kartu</span><b>${card.active === false ? 'Tidak aktif' : 'Aktif'}</b></div><div class="muzakki-id-card-qr">${A.qr(token)}<small>PINDAI QR KARTU</small></div></div><div class="muzakki-id-card-foot"><span>Berlaku hanya di ${esc(tenant?.name || card.tenantId)}</span><span>SIMULASI PROTOTYPE</span></div></article>`
+    return `<article class="muzakki-id-card sizisnur-watermarked ${compact ? 'compact' : ''}"><div class="muzakki-id-card-head">${tenantBrandMarkup(tenant, 'card')}<span class="eyebrow">KARTU MUZAKKI DIGITAL · ${esc(tenant?.publicCode || tenant?.id || card.tenantId)}</span></div><div class="muzakki-id-card-body"><div class="muzakki-id-card-info"><span>Nama Muzakki</span><b>${esc(A.displayName(person))}</b><span>ID / Kode Muzakki</span><b class="mono">${esc(card.cardCode)}</b><span>Status kartu</span><b>${card.active === false ? 'Tidak aktif' : 'Aktif'}</b></div><div class="muzakki-id-card-qr">${A.qr(token)}<small>PINDAI QR KARTU</small></div></div><div class="muzakki-id-card-foot"><span>Berlaku hanya di ${esc(tenant?.name || card.tenantId)}</span><span>SIMULASI PROTOTYPE</span></div></article>`
   }
   function cardDeliveryMarkup(person, card, newlyIssued = false) {
     const channels = card.deliverySimulationChannels || []
@@ -1712,7 +1768,7 @@
     A.modal(`Kartu Muzakki · ${A.displayName(person)}`, cardDeliveryMarkup(person, result.card, newlyIssued || result.created), true)
   }
   function cardPrintHtml(person, card) {
-    return `<main class="muzakki-card-print">${muzakkiCardMarkup(person, card)}<p class="muzakki-card-print-note">Kartu identitas Muzakki untuk ${esc(db.tenants.find((item) => item.id === card.tenantId)?.name || card.tenantId)} saja. QR tidak berlaku pada lembaga lain. Dokumen ini merupakan simulasi prototype.</p></main><style>body{font-family:Arial,sans-serif;background:#f5f7f5;margin:0;padding:24px}.muzakki-card-print{max-width:820px;margin:0 auto}.muzakki-id-card{background:#fff;border:2px solid #145b43;border-radius:22px;padding:30px;color:#173b30;box-shadow:0 12px 32px #1232}.muzakki-id-card-head{display:flex;justify-content:space-between;align-items:center;gap:18px;border-bottom:1px solid #d5e2db;padding-bottom:18px}.muzakki-id-card-head .tenant-brand-lockup{justify-content:flex-start;flex:1}.muzakki-id-card-head .tenant-brand-tenant-slot{width:58px;height:58px;flex-basis:58px}.muzakki-id-card-head .tenant-brand-name{font-size:22px}.muzakki-id-card-head .tenant-brand-platform img{width:20px;height:20px}.muzakki-id-card-head>.eyebrow{flex:0 0 auto}.tenant-brand-lockup{display:flex;align-items:center;gap:10px;min-width:0}.tenant-brand-tenant-slot{position:relative;display:grid;place-items:center;flex:0 0 48px;width:48px;height:48px;overflow:hidden;border-radius:10px;background:#e8f3ec}.tenant-brand-tenant-logo{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#fff}.tenant-brand-monogram{font-weight:900;color:#145b43}.tenant-brand-copy{display:grid;gap:4px;min-width:0}.tenant-brand-name{font-size:18px;overflow-wrap:anywhere}.tenant-brand-platform{display:flex;align-items:center;gap:5px;font-size:11px;font-weight:800;color:#486657}.tenant-brand-platform img{width:18px;height:18px;object-fit:contain}.muzakki-id-card-body{display:flex;justify-content:space-between;align-items:center;gap:24px;padding:24px 0}.muzakki-id-card-info{display:grid;gap:6px}.muzakki-id-card-info span,.muzakki-id-card-qr small{font-size:11px;color:#557}.muzakki-id-card-info b{font-size:19px;margin-bottom:10px}.muzakki-id-card-qr{width:230px;text-align:center}.muzakki-id-card-qr svg{width:210px;height:210px;display:block;margin:auto}.muzakki-id-card-foot{display:flex;justify-content:space-between;gap:12px;border-top:1px solid #d5e2db;padding-top:14px;font-size:11px;font-weight:bold}.muzakki-card-print-note{text-align:center;color:#667;font-size:12px}@media print{body{background:#fff;padding:0}.muzakki-id-card{box-shadow:none;break-inside:avoid}}</style>`
+    return `<main class="muzakki-card-print">${muzakkiCardMarkup(person, card)}<p class="muzakki-card-print-note">Kartu identitas Muzakki untuk ${esc(db.tenants.find((item) => item.id === card.tenantId)?.name || card.tenantId)} saja. QR tidak berlaku pada lembaga lain. Dokumen ini merupakan simulasi prototype.</p></main><style>body{font-family:Arial,sans-serif;background:#f5f7f5;margin:0;padding:24px}.muzakki-card-print{max-width:820px;margin:0 auto}.muzakki-id-card{position:relative;isolation:isolate;overflow:hidden;background:#fff;border:2px solid #145b43;border-radius:22px;padding:30px;color:#173b30;box-shadow:0 12px 32px #1232}.muzakki-id-card::before{content:"";position:absolute;z-index:0;inset:0;background:url("assets/sizisnur-logo-mark.png") center 58%/300px 300px no-repeat;opacity:.045;pointer-events:none}.muzakki-id-card>*{position:relative;z-index:1}.muzakki-id-card-head{display:flex;justify-content:space-between;align-items:center;gap:18px;border-bottom:1px solid #d5e2db;padding-bottom:18px}.muzakki-id-card-head .tenant-brand-lockup{justify-content:flex-start;flex:1}.muzakki-id-card-head .tenant-brand-tenant-slot{width:58px;height:58px;flex-basis:58px}.muzakki-id-card-head .tenant-brand-name{font-size:22px}.muzakki-id-card-head>.eyebrow{flex:0 0 auto}.tenant-brand-lockup{display:flex;align-items:center;gap:10px;min-width:0}.tenant-brand-tenant-slot{position:relative;display:grid;place-items:center;flex:0 0 48px;width:48px;height:48px;overflow:hidden;border-radius:10px;background:#e8f3ec}.tenant-brand-tenant-logo{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#fff}.tenant-brand-monogram{font-weight:900;color:#145b43}.tenant-brand-copy{display:grid;gap:4px;min-width:0}.tenant-brand-name{font-size:18px;overflow-wrap:anywhere}.muzakki-id-card-body{display:flex;justify-content:space-between;align-items:center;gap:24px;padding:24px 0}.muzakki-id-card-info{display:grid;gap:6px}.muzakki-id-card-info span,.muzakki-id-card-qr small{font-size:11px;color:#557}.muzakki-id-card-info b{font-size:19px;margin-bottom:10px}.muzakki-id-card-qr{width:230px;text-align:center}.muzakki-id-card-qr svg{width:210px;height:210px;display:block;margin:auto}.muzakki-id-card-foot{display:flex;justify-content:space-between;gap:12px;border-top:1px solid #d5e2db;padding-top:14px;font-size:11px;font-weight:bold}.muzakki-card-print-note{text-align:center;color:#667;font-size:12px}@media print{body{background:#fff;padding:0}.muzakki-id-card{box-shadow:none;break-inside:avoid}}</style>`
   }
   async function downloadMuzakkiCardPng(personId, tenantId = currentTenantId()) {
     const person = db.persons.find((item) => item.id === personId && item.tenantId === tenantId)
@@ -1725,7 +1781,8 @@
     ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, canvas.width, canvas.height)
     ctx.fillStyle = '#145b43'; ctx.fillRect(0, 0, canvas.width, 18)
     const tenant = db.tenants.find((item) => item.id === card.tenantId)
-    await drawTenantBrandCanvas(ctx, tenant, { x: 70, y: 32, logoSize: 68, titleSize: 42 })
+    await drawPlatformWatermarkCanvas(ctx, { x: 410, y: 220, size: 380, opacity: 0.045 })
+    await drawTenantBrandCanvas(ctx, tenant, { x: 70, y: 32, logoSize: 68, titleSize: 42, canvasWidth: canvas.width, rightPadding: 70 })
     ctx.fillStyle = '#61736b'; ctx.font = '22px Arial'; ctx.textAlign = 'left'; ctx.fillText('KARTU MUZAKKI DIGITAL · IDENTITAS LEMBAGA', 70, 145)
     ctx.fillStyle = '#233'; ctx.font = 'bold 32px Arial'; ctx.fillText('Nama Muzakki', 70, 245)
     ctx.font = 'bold 40px Arial'; ctx.fillText(String(A.displayName(person) || '').slice(0, 35), 70, 300)
@@ -1735,11 +1792,8 @@
     ctx.fillText('SIMULASI PROTOTYPE · QR KARTU', 70, 650)
     const svg = A.qr(muzakkiCardToken(card)).match(/<svg[\s\S]*?<\/svg>/i)?.[0]
     if (!svg) throw new Error('QR kartu tidak dapat dibuat')
-    const ImageCtor = window.Image || Image
-    const image = new ImageCtor()
-    const qrUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
-    await new Promise((resolve, reject) => { image.onload = resolve; image.onerror = () => reject(new Error('QR kartu gagal dimuat untuk PNG')); image.src = qrUrl })
-    ctx.fillStyle = '#ffffff'; ctx.fillRect(790, 190, 340, 340); ctx.drawImage(image, 810, 210, 300, 300)
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(790, 190, 340, 340)
+    await drawQrCanvas(ctx, svg, 810, 210, 300)
     ctx.strokeStyle = '#d5e2db'; ctx.lineWidth = 3; ctx.strokeRect(790, 190, 340, 340)
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'))
     if (!blob) throw new Error('Browser tidak dapat membuat gambar kartu')
@@ -3174,7 +3228,7 @@
         modules: [
           { menu: 'Data Muzakki · Kartu Digital', goal: 'Memeriksa identitas Muzakki lembaga aktif, menerbitkan kartu QR, dan menyiapkan simulasi pengiriman kartu.', steps: ['Buka Data Muzakki. Pastikan nama lembaga pada bagian atas aplikasi adalah lembaga yang akan menerbitkan kartu.', 'Cari warga melalui nama, nomor HP, email, ID person, atau kode kartu. Periksa kecocokan sebelum membuat data baru.', 'Untuk data yang sudah terdaftar, tekan Kartu QR. Admin dapat meninjau kartu yang aktif dan menyiapkan unduhan PNG atau Cetak / Simpan PDF.', 'Bila kartu belum ada pada data legacy, gunakan tindakan penerbitan kartu yang tersedia. Kartu memiliki kode dan QR yang mengikat satu person pada satu tenant.', 'Saat pendaftaran baru melalui konter, Portal Publik setelah OTP, atau Muzakki mandiri bergabung ke lembaga, kartu dibuat otomatis. Simulasi pesan ditampilkan untuk kanal kontak yang tersedia; tanpa kontak, kartu tetap terbit tanpa tujuan pengiriman.', 'Periksa simulasi kanal WhatsApp dan email yang memiliki kontak tujuan. Pesan berisi pratinjau kartu dan QR; tombol PNG mengunduh gambar, sedangkan PDF menggunakan dialog cetak browser.'], preview: [['Lingkup', 'Lembaga aktif saja'], ['Pencarian', 'Nama · HP · Email · ID · Kode kartu'], ['Kartu', 'QR · PNG · Cetak / Simpan PDF'], ['Pesan', 'Simulasi WhatsApp dan email'], ['Status', 'Prototype · tidak mengirim eksternal']], result: 'Admin dapat memastikan setiap identitas pada lembaga aktif memiliki kartu QR yang tepat dan tersedia untuk disimpan atau dicetak.', caution: 'Kontak HP/email yang diisi harus unik di dalam satu lembaga. Jangan menyamakan akun global dengan kartu lembaga. Pengiriman pesan eksternal belum tersedia; QR lokal bukan bukti keamanan produksi.' },
           { menu: 'Ringkasan', goal: 'Melihat kondisi umum lembaga sebelum memulai pekerjaan.', steps: ['Setelah masuk, halaman Ringkasan tampil sebagai halaman awal. Perhatikan nama lembaga dan periode yang tertulis di bagian atas agar tidak bekerja pada lembaga yang keliru.', 'Baca empat kartu angka. Uang dan beras ditampilkan terpisah. Angka penerimaan belum tentu sama dengan kas yang sudah selesai direkonsiliasi.', 'Pada bagian grafik, gunakan pilihan kategori untuk menyaring penerimaan. Pilih Semua kategori bila ingin melihat seluruh kategori zakat.', 'Gunakan bagian alur operasional untuk memahami posisi proses. Untuk pekerjaan Admin, lanjutkan ke menu yang sesuai di sidebar.'], preview: [['Lembaga', 'Masjid An-Nur'], ['Periode', 'Periode aktif atau belum dibuka'], ['Kartu ringkasan', 'Uang · Beras · Verifikasi · Distribusi'], ['Filter grafik', 'Semua kategori'], ['Tombol berikutnya', 'Buka menu Mustahik']], result: 'Anda mengetahui periode yang aktif, jumlah penerimaan yang tercatat, dan bagian pekerjaan yang masih menunggu role lain.', caution: 'Jangan menyamakan angka transaksi tercatat dengan uang yang sudah diterima Bendahara. Status setiap proses perlu diperiksa pada menu masing-masing.' },
-          { menu: 'Profil Lembaga', goal: 'Memastikan identitas dan informasi publik lembaga aktif sudah benar sebelum layanan digunakan.', steps: ['Buka Profil Lembaga pada kelompok menu Manajemen & Sistem.', 'Pada bagian Identitas lembaga, periksa Nama lembaga dan Daerah.', 'Lengkapi kontak, alamat, serta URL logo lembaga. URL logo menggunakan tautan gambar http:// atau https:// karena prototype belum menyediakan backend upload.', 'Periksa ulang ejaan nama dan logo. Keduanya akan tampil bersama identitas SiZisNur pada header, struk, kartu, banner QR, formulir, dan portal publik lembaga.', 'Tekan Simpan identitas, logo, lokasi & galeri. Kosongkan URL logo dan simpan untuk menghapus logo lembaga.'], preview: [['Nama lembaga', 'Masjid An-Nur'], ['Logo lembaga', 'URL gambar dari sumber yang Anda kelola'], ['Identitas aplikasi', 'Logo lembaga + SiZisNur'], ['Cakupan', 'Lembaga aktif saja'], ['Tombol', 'Simpan identitas, logo, lokasi & galeri']], result: 'Nama dan logo lembaga tampil konsisten pada halaman dan dokumen yang berasal dari lembaga tersebut.', caution: 'Gunakan URL gambar yang stabil dan dapat diakses publik. Logo eksternal mungkin tidak ikut ke unduhan PNG apabila server gambar tidak mengizinkan pemuatan lintas origin.' },
+          { menu: 'Profil Lembaga', goal: 'Memastikan identitas dan informasi publik lembaga aktif sudah benar sebelum layanan digunakan.', steps: ['Buka Profil Lembaga pada kelompok menu Manajemen & Sistem.', 'Pada bagian Identitas lembaga, periksa Nama lembaga dan Daerah.', 'Lengkapi kontak, alamat, serta URL logo lembaga. URL logo menggunakan tautan gambar http:// atau https:// karena prototype belum menyediakan backend upload.', 'Periksa ulang ejaan nama dan logo. Logo lembaga menjadi identitas utama; mark SiZisNur tampil sebagai watermark samar pada area dokumen dan di tengah QR.', 'Tekan Simpan identitas, logo, lokasi & galeri. Kosongkan URL logo dan simpan untuk menghapus logo lembaga.'], preview: [['Nama lembaga', 'Masjid An-Nur'], ['Logo lembaga', 'URL gambar dari sumber yang Anda kelola'], ['Identitas aplikasi', 'Logo lembaga + watermark SiZisNur'], ['Cakupan', 'Lembaga aktif saja'], ['Tombol', 'Simpan identitas, logo, lokasi & galeri']], result: 'Nama dan logo lembaga tampil konsisten pada halaman dan dokumen yang berasal dari lembaga tersebut.', caution: 'Gunakan URL gambar yang stabil dan dapat diakses publik. Logo eksternal mungkin tidak ikut ke unduhan PNG apabila server gambar tidak mengizinkan pemuatan lintas origin.' },
           { menu: 'Akun & Peran', goal: 'Membuat akun panitia dan memberikan akses sesuai pekerjaan masing-masing.', steps: ['Buka Akun & Peran, lalu tekan Tambah pengguna.', 'Isi Nama lengkap dan Alamat email. Gunakan alamat yang benar agar akun mudah dikenali.', 'Pilih satu role yang sesuai. Admin mengelola sistem, Operator menginput transaksi, Amil memverifikasi pembayaran, Bendahara mengelola kas, Relawan menjalankan distribusi, dan Pengurus melakukan pengawasan serta persetujuan.', 'Tekan Simpan. Periksa nama, email, role, dan status akun pada daftar pengguna.', 'Untuk menonaktifkan akses akun yang tidak lagi bertugas, gunakan tombol Nonaktifkan pada baris pengguna tersebut. Jangan menonaktifkan akun sendiri.'], preview: [['Nama lengkap', 'Nama petugas'], ['Alamat email', 'petugas@contoh.id'], ['Password awal', 'Minimal 8 karakter; dibagikan Admin secara aman'], ['Peran', 'Pilih role Panitia (bukan Muzakki)'], ['Status', 'Aktif / Nonaktif'], ['Tombol', 'Tambah pengguna · Edit · Nonaktifkan']], result: 'Setiap panitia memiliki role yang sesuai dan menu yang tampil akan mengikuti role tersebut.', caution: 'Password pada prototype di-hash dengan PBKDF2 pada browser, tetapi akun tetap tersimpan di localStorage dan tidak dilindungi server. Jangan gunakan password penting atau data pribadi asli.' },
           { menu: 'Periode Zakat', goal: 'Membuka periode kerja baru dan mengarsipkan periode yang sudah selesai.', steps: ['Buka Periode Zakat pada sidebar.', 'Tekan Buat periode baru dan tulis nama periode secara jelas, misalnya Ramadan 1448 H / 2027 M.', 'Simpan periode. Periode baru akan berstatus Draf dan belum dipakai untuk transaksi.', 'Pada baris periode yang benar, tekan Aktifkan. Pastikan hanya periode yang dimaksud yang berstatus Aktif.', 'Setelah seluruh penerimaan, rekonsiliasi, dan penyaluran selesai, gunakan Tutup & arsipkan untuk menutup periode. Baca pesan sistem sebelum melanjutkan.'], preview: [['Nama periode', 'Ramadan 1448 H / 2027 M'], ['Status awal', 'Draf'], ['Aksi pada draf', 'Aktifkan'], ['Aksi periode aktif', 'Tutup & arsipkan'], ['Aturan', 'Satu periode aktif per lembaga']], result: 'Periode yang benar tampil sebagai Aktif dan transaksi baru mengikuti periode tersebut.', caution: 'Jangan menutup periode ketika masih ada serah terima kas yang belum diverifikasi atau rencana alokasi yang menunggu keputusan. Sistem akan menolak penutupan tersebut.' },
           { menu: 'Pelacakan Shift Amil', goal: 'Meninjau aktivitas pelayanan Amil dari shift yang tercatat otomatis, tanpa membuat jadwal manual.', steps: ['Buka Pelacakan Shift Amil pada kelompok Manajemen & Sistem.', 'Periksa waktu mulai, waktu selesai, durasi, status, jumlah transaksi, total uang, dan total beras per shift.', 'Gunakan filter Amil, rentang tanggal, dan status untuk mempersempit riwayat. Urutkan berdasarkan waktu, durasi, atau jumlah/total transaksi.', 'Buka Detail transaksi untuk memeriksa transaksi yang terhubung ke shift terpilih.', 'Gunakan Unduh CSV atau Unduh XLSX untuk menyimpan laporan sesuai filter aktif.'], preview: [['Cakupan', 'Seluruh Amil pada lembaga aktif'], ['Filter', 'Amil · Tanggal · Status'], ['Pengurutan', 'Waktu · Durasi · Jumlah · Total'], ['Ekspor', 'CSV dan XLSX'], ['Input manual', 'Tidak tersedia']], result: 'Admin dapat melacak aktivitas pelayanan setiap Amil dan mengunduh laporan shift.', caution: 'Shift dibuat melalui tombol Mulai Shift pada akun Amil. Data transaksi terhubung ketika Amil mengesahkan pembayaran; penutupan berlangsung saat Amil menutup shift, logout, berganti akun, atau meninggalkan halaman.' },
@@ -3378,7 +3432,7 @@
       ${A.fld('Latitude (opsional)', 'latitude', t.latitude ?? '', 'number', 'step="any" placeholder="Contoh: -1.123456"')}
       ${A.fld('Longitude (opsional)', 'longitude', t.longitude ?? '', 'number', 'step="any" placeholder="Contoh: 104.123456"')}
       ${A.textarea('URL foto lembaga (satu foto per baris)', 'galleryUrls', galleryUrls)}
-    </div><p class="caption">URL logo: tempel tautan gambar lembaga (HTTPS disarankan). Karena prototype belum memiliki backend, file tidak diunggah; logo ditampilkan dari URL yang Anda masukkan. Kosongkan URL untuk menghapus logo. Format galeri: tempel URL gambar HTTPS pada setiap baris. Keterangan opsional dapat ditulis setelah tanda |, misalnya https://contoh.id/foto-masjid.jpg | Tampak depan. Gunakan foto yang memang dimiliki atau diizinkan oleh lembaga.</p><div class="alert light">Koordinat hanya diperlukan untuk membuat tautan peta luar menuju titik tertentu. Peta ilustrasi di bawah tetap tampil sebagai simulasi jika koordinat belum diisi. ID unik tidak berubah saat nama lembaga diedit.</div>${formButton('Simpan identitas, logo, lokasi & galeri')}</form></section><section class="card"><h3>Pratinjau informasi publik</h3><div class="mini-list"><div class="mini-item"><span>ID lembaga</span><b class="mono">${esc(t.publicCode || t.id)}</b></div><div class="mini-item"><span>Daerah</span><b>${esc(area?.name || 'Belum ditetapkan')}</b></div><div class="mini-item"><span>Jumlah RW</span><b>${rwsFor(t.id, area?.id).length}</b></div><div class="mini-item"><span>Jumlah RT</span><b>${db.rts.filter((x) => x.tenantId === t.id && x.active !== false).length}</b></div></div>${tenantMapMarkup(t)}${tenantGalleryMarkup(t)}<div class="alert light">Informasi ini akan ditampilkan pada pilihan lembaga di akun Muzakki. Periksa kembali nama, ID unik dan alamat agar Muzakki dapat membedakan lembaga yang namanya mirip.</div><div class="alert warn">Prototype masih menyimpan data di browser. Otorisasi pengelolaan galeri dan profil harus ditegakkan kembali pada API/server sebelum produksi.</div></section></div>${territoryTreeHtml(t.id, true)}${territoryRecapHtml()}`
+    </div><p class="caption">URL logo: tempel tautan gambar lembaga (HTTPS disarankan). Karena prototype belum memiliki backend, file tidak diunggah; logo ditampilkan dari URL yang Anda masukkan. Untuk ikut tersimpan pada PNG, server gambar harus mengizinkan CORS dari alamat aplikasi. Tanpa izin tersebut, logo dapat terlihat di halaman tetapi browser membatasi penyematannya ke PNG. Kosongkan URL untuk menghapus logo. Format galeri: tempel URL gambar HTTPS pada setiap baris. Keterangan opsional dapat ditulis setelah tanda |, misalnya https://contoh.id/foto-masjid.jpg | Tampak depan. Gunakan foto yang memang dimiliki atau diizinkan oleh lembaga.</p><div class="alert light">Koordinat hanya diperlukan untuk membuat tautan peta luar menuju titik tertentu. Peta ilustrasi di bawah tetap tampil sebagai simulasi jika koordinat belum diisi. ID unik tidak berubah saat nama lembaga diedit.</div>${formButton('Simpan identitas, logo, lokasi & galeri')}</form></section><section class="card"><h3>Pratinjau informasi publik</h3><div class="mini-list"><div class="mini-item"><span>ID lembaga</span><b class="mono">${esc(t.publicCode || t.id)}</b></div><div class="mini-item"><span>Daerah</span><b>${esc(area?.name || 'Belum ditetapkan')}</b></div><div class="mini-item"><span>Jumlah RW</span><b>${rwsFor(t.id, area?.id).length}</b></div><div class="mini-item"><span>Jumlah RT</span><b>${db.rts.filter((x) => x.tenantId === t.id && x.active !== false).length}</b></div></div>${tenantMapMarkup(t)}${tenantGalleryMarkup(t)}<div class="alert light">Informasi ini akan ditampilkan pada pilihan lembaga di akun Muzakki. Periksa kembali nama, ID unik dan alamat agar Muzakki dapat membedakan lembaga yang namanya mirip.</div><div class="alert warn">Prototype masih menyimpan data di browser. Otorisasi pengelolaan galeri dan profil harus ditegakkan kembali pada API/server sebelum produksi.</div></section></div>${territoryTreeHtml(t.id, true)}${territoryRecapHtml()}`
   }
   // Directory filters are presentation-only. They read tenant-scoped identities and
   // master territory references without mutating survey, eligibility, or transaction data.
