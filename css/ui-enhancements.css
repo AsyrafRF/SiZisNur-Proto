@@ -134,3 +134,5 @@ details[open] > summary .sn-details-toggle-icons [data-sizisnur-details-toggle="
   .landing-page .lp-float-two { animation: none !important; }
   .landing-page .lp-screen-step { transition: none !important; }
 }
+
+html.sn-aos-fallback .landing-page [data-aos="fade"] { transform: none; }

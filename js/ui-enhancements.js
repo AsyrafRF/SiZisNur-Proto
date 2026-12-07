@@ -170,66 +170,50 @@
   }
 
   function observeAOSFallback(root = document) {
-    if (aosReady) return
     const elements = []
     if (root.matches?.('[data-aos]')) elements.push(root)
     root.querySelectorAll?.('[data-aos]').forEach((element) => elements.push(element))
     if (!elements.length) return
+
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      document.documentElement.classList.add('sn-reduced-motion')
+      elements.forEach((el) => el.classList.add('aos-animate'))
+      return
+    }
+
     document.documentElement.classList.add('sn-aos-fallback')
+
+    // Terapkan data-aos-delay jika ada (misal data-aos-delay="120")
+    elements.forEach((el) => {
+      const delay = el.getAttribute('data-aos-delay')
+      if (delay) el.style.transitionDelay = `${delay}ms`
+    })
+
     if (!('IntersectionObserver' in window)) {
       elements.forEach((element) => element.classList.add('aos-animate'))
       return
     }
+
     if (!fallbackObserver) {
       fallbackObserver = new IntersectionObserver((entries) => {
         entries.forEach((entry) => {
           if (!entry.isIntersecting) return
-          entry.target.classList.add('aos-animate')
+          // Gunakan requestAnimationFrame agar browser sempat merender state awal (opacity: 0)
+          requestAnimationFrame(() => {
+            entry.target.classList.add('aos-animate')
+          })
           fallbackObserver.unobserve(entry.target)
         })
       }, { threshold: 0.12, rootMargin: '0px 0px -35px 0px' })
     }
+
     elements.forEach((element) => {
       if (!element.classList.contains('aos-animate')) fallbackObserver.observe(element)
     })
   }
 
   function initializeAOS() {
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-      document.documentElement.classList.add('sn-reduced-motion')
-      document.querySelectorAll('[data-aos]').forEach((element) => element.classList.add('aos-animate'))
-      return
-    }
-    if (window.AOS?.init) {
-      if (!aosReady) {
-        window.AOS.init({ duration: 680, easing: 'ease-out-cubic', once: true, offset: 72, mirror: false })
-        aosReady = true
-      } else {
-        window.AOS.refreshHard?.()
-      }
-      document.documentElement.classList.remove('sn-aos-fallback')
-      fallbackObserver?.disconnect()
-      fallbackObserver = null
-      return
-    }
     observeAOSFallback(document)
-    if (aosRequested) return
-    aosRequested = true
-    const script = document.createElement('script')
-    script.src = 'https://unpkg.com/aos@2.3.4/dist/aos.js'
-    script.async = true
-    script.crossOrigin = 'anonymous'
-    script.onload = () => {
-      if (window.AOS?.init && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-        window.AOS.init({ duration: 680, easing: 'ease-out-cubic', once: true, offset: 72, mirror: false })
-        aosReady = true
-        document.documentElement.classList.remove('sn-aos-fallback')
-        fallbackObserver?.disconnect()
-        fallbackObserver = null
-      }
-    }
-    script.onerror = () => document.documentElement.classList.add('sn-aos-fallback')
-    document.head.appendChild(script)
   }
 
   function demoNodes() {
@@ -361,7 +345,6 @@
   syncLanding(document.body)
   observer.observe(document.body, { childList: true, subtree: true, characterData: true })
 
-  window.addEventListener('resize', () => window.AOS?.refresh?.())
   window.addEventListener('pageshow', () => {
     upgradeLegacyIcons(document.body)
     syncLanding(document.body)
