@@ -1,5 +1,11 @@
 # Hasil Pemeriksaan SiZisNur V5
 
+## Ekspor arsip periode XLSX — 8 Desember 2026
+
+- `node tests/period-archive-export.test.cjs` — Lulus: workbook multi-sheet untuk periode arsip, koleksi dengan `periodId`, catatan turunan melalui relasi transaksi/shift/koreksi/jurnal/antrean, baseline dan perubahan riwayat aturan, audit/notifikasi dalam rentang tanggal, referensi identitas, isolasi tenant, penolakan periode aktif/lintas tenant/non-Admin, serta tidak ada mutasi data saat ekspor.
+- Berkas XLSX uji dibuka kembali menggunakan pembaca XLSX untuk memverifikasi struktur workbook, daftar sheet, dan lembar ringkasan.
+
+
 Tanggal pembaruan: 6 Desember 2026
 
 ## Pemeriksaan statis

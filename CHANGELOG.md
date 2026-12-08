@@ -1,3 +1,11 @@
+## Ekspor arsip periode ke workbook XLSX — 8 Desember 2026
+
+- Menambahkan tombol **Unduh arsip XLSX** pada baris periode berstatus `arsip` di menu Periode Zakat akun Admin Lembaga. Periode aktif dan draf tidak menampilkan aksi ini.
+- Workbook terdiri dari lembar Ringkasan, koleksi operasional yang memiliki `periodId` periode tersebut, rincian baris transaksi/item alokasi/relasi setoran, serta data identitas Muzakki, Mustahik, person, keluarga, dan petugas yang dirujuk.
+- Pemeriksaan saat unduh membatasi akses pada role Admin dan `tenantId` lembaga aktif serta memastikan periode masih berstatus `arsip`. Ekspor bersifat baca-saja dan tidak mengubah data maupun alur penutupan periode.
+- Lembar data memakai header berformat, filter kolom, baris judul yang dibekukan, lebar kolom yang disesuaikan, dan nilai bertipe numerik untuk angka. Catatan turunan tanpa `periodId` dihubungkan melalui relasi `shiftId`, `transactionId`, referensi jurnal, atau ID payload antrean; audit dan notifikasi identitas difilter berdasarkan rentang tanggal periode. Riwayat aturan menyertakan versi terakhir sebelum periode sebagai baseline serta perubahan selama periode jika tersedia; konfigurasi aktif saat ini tidak dianggap snapshot historis. Cache shell Service Worker dinaikkan ke v22 agar perubahan UI dimuat ulang.
+- Menambahkan `tests/period-archive-export.test.cjs` untuk cakupan workbook multi-sheet, tenant isolation, status arsip, pembatasan role, referensi identitas, dan jaminan bahwa ekspor tidak memutasi data.
+
 ## ID Pendaftaran otomatis dan Kartu Mustahik — 7 Desember 2026
 
 - Menambahkan **ID Pendaftaran** otomatis pada data survei Mustahik dengan format `DDMMYY` + nomor urut minimal empat digit. Nilai ditampilkan pada form sebagai read-only; penyimpanan tidak mempercayai nilai ID dari input pengguna.

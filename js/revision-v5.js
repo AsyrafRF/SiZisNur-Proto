@@ -4374,20 +4374,41 @@
   function u32(n) { return [n & 255, (n >>> 8) & 255, (n >>> 16) & 255, (n >>> 24) & 255] }
   function zipStored(files) {
     const encoder = new TextEncoder()
-    const local = [], central = []
-    let offset = 0
+    const localRecords = [], centralRecords = []
+    let localSize = 0, centralSize = 0
     files.forEach(([name, content]) => {
       const filename = encoder.encode(name)
       const bytes = encoder.encode(content)
       const crc = crc32(bytes)
-      const header = [...u32(0x04034b50), ...u16(20), ...u16(0), ...u16(0), ...u16(0), ...u16(0), ...u32(crc), ...u32(bytes.length), ...u32(bytes.length), ...u16(filename.length), ...u16(0), ...filename]
-      local.push(...header, ...bytes)
-      const c = [...u32(0x02014b50), ...u16(20), ...u16(20), ...u16(0), ...u16(0), ...u16(0), ...u16(0), ...u32(crc), ...u32(bytes.length), ...u32(bytes.length), ...u16(filename.length), ...u16(0), ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(offset), ...filename]
-      central.push(...c)
-      offset += header.length + bytes.length
+      const header = Uint8Array.from([
+        ...u32(0x04034b50), ...u16(20), ...u16(0), ...u16(0), ...u16(0), ...u16(0),
+        ...u32(crc), ...u32(bytes.length), ...u32(bytes.length), ...u16(filename.length), ...u16(0), ...filename,
+      ])
+      // Assemble by typed-array copies instead of spreading large worksheet payloads
+      // into Function arguments; archive workbooks can exceed the argument-count limit.
+      const localRecord = new Uint8Array(header.length + bytes.length)
+      localRecord.set(header, 0)
+      localRecord.set(bytes, header.length)
+      localRecords.push(localRecord)
+      const centralRecord = Uint8Array.from([
+        ...u32(0x02014b50), ...u16(20), ...u16(20), ...u16(0), ...u16(0), ...u16(0), ...u16(0),
+        ...u32(crc), ...u32(bytes.length), ...u32(bytes.length), ...u16(filename.length), ...u16(0),
+        ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(localSize), ...filename,
+      ])
+      centralRecords.push(centralRecord)
+      localSize += localRecord.length
+      centralSize += centralRecord.length
     })
-    const end = [...u32(0x06054b50), ...u16(0), ...u16(0), ...u16(files.length), ...u16(files.length), ...u32(central.length), ...u32(offset), ...u16(0)]
-    return new Uint8Array([...local, ...central, ...end])
+    const end = Uint8Array.from([
+      ...u32(0x06054b50), ...u16(0), ...u16(0), ...u16(files.length), ...u16(files.length),
+      ...u32(centralSize), ...u32(localSize), ...u16(0),
+    ])
+    const result = new Uint8Array(localSize + centralSize + end.length)
+    let cursor = 0
+    for (const record of localRecords) { result.set(record, cursor); cursor += record.length }
+    for (const record of centralRecords) { result.set(record, cursor); cursor += record.length }
+    result.set(end, cursor)
+    return result
   }
   function makeXlsx(rows, sheetName = 'Rekap SiZisNur') {
     const xml = (s) => String(s ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&apos;')
@@ -4410,6 +4431,401 @@
     const blob = new Blob([makeXlsx(rows, sheet)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a'); link.href = url; link.download = filename; link.click(); URL.revokeObjectURL(url)
+  }
+
+  const PERIOD_ARCHIVE_COLLECTION_LABELS = Object.freeze({
+    transactions: 'Penerimaan',
+    deposits: 'Setoran',
+    ruleHistory: 'Riwayat Aturan',
+    shiftSessions: 'Shift Amil',
+    corrections: 'Koreksi',
+    journalEntries: 'Jurnal',
+    allocations: 'Alokasi',
+    distributions: 'Penyaluran',
+    batches: 'Batch Relawan',
+    schedule: 'Jadwal',
+    periodReports: 'Laporan Periode',
+    publicIntakeLinks: 'Formulir Publik',
+    notifications: 'Notifikasi',
+    supportTickets: 'Tiket Bantuan',
+    syncQueue: 'Antrean Sinkronisasi',
+    audit: 'Audit Periode',
+  })
+  const PERIOD_ARCHIVE_EXCLUDED_COLLECTIONS = new Set([
+    'periods', 'tenants', 'users', 'platformAdmins', 'platformAudit', 'platformSettings',
+    'applications', 'authOtpChallenges',
+  ])
+  const PERIOD_ARCHIVE_KEY_LABELS = Object.freeze({
+    id: 'ID',
+    tenantId: 'ID Lembaga',
+    periodId: 'ID Periode',
+    personId: 'ID Person',
+    mustahikId: 'ID Mustahik',
+    transactionId: 'ID Transaksi',
+    allocationId: 'ID Alokasi',
+    depositId: 'ID Setoran',
+    batchId: 'ID Batch',
+    shiftId: 'ID Shift',
+    amilId: 'ID Amil',
+    operatorId: 'ID Operator',
+    handledBy: 'Ditangani Oleh',
+    verifiedBy: 'Diverifikasi Oleh',
+    recordedBy: 'Dicatat Oleh',
+    createdBy: 'Dibuat Oleh',
+    approvedBy: 'Disetujui Oleh',
+    deliveredBy: 'Diserahkan Oleh',
+    createdAt: 'Waktu Dibuat',
+    updatedAt: 'Waktu Diperbarui',
+    openedAt: 'Waktu Dibuka',
+    closedAt: 'Waktu Ditutup',
+    verifiedAt: 'Waktu Verifikasi',
+    deliveredAt: 'Waktu Disalurkan',
+  })
+
+  function archiveCellValue(value) {
+    if (value === null || value === undefined) return ''
+    if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') return value
+    try { return JSON.stringify(value) } catch { return String(value) }
+  }
+
+  function archiveColumnLabel(key) {
+    if (PERIOD_ARCHIVE_KEY_LABELS[key]) return PERIOD_ARCHIVE_KEY_LABELS[key]
+    return String(key).replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/^./, (letter) => letter.toUpperCase())
+  }
+
+  function archiveDataSheet(name, records) {
+    const preferred = ['id', 'tenantId', 'periodId', 'serial', 'name', 'personId', 'status', 'createdAt', 'updatedAt']
+    const keySet = new Set()
+    records.forEach((record) => Object.keys(record || {}).forEach((key) => keySet.add(key)))
+    const keys = [
+      ...preferred.filter((key) => keySet.has(key)),
+      ...[...keySet].filter((key) => !preferred.includes(key)).sort((a, b) => a.localeCompare(b, 'id')),
+    ]
+    const maxRows = 1048575
+    const selectedRecords = records.slice(0, maxRows)
+    const rows = [
+      keys.map(archiveColumnLabel),
+      ...selectedRecords.map((record) => keys.map((key) => archiveCellValue(record?.[key]))),
+    ]
+    const widths = keys.map((key, index) => {
+      const longest = Math.max(
+        archiveColumnLabel(key).length,
+        ...selectedRecords.slice(0, 100).map((record) => String(archiveCellValue(record?.[key])).slice(0, 72).length),
+      )
+      return Math.min(48, Math.max(14, longest + 2))
+    })
+    return { name, rows, widths, truncated: records.length - selectedRecords.length }
+  }
+
+  function archiveColumnName(zeroBasedIndex) {
+    let value = zeroBasedIndex + 1
+    let label = ''
+    while (value > 0) {
+      const remainder = (value - 1) % 26
+      label = String.fromCharCode(65 + remainder) + label
+      value = Math.floor((value - 1) / 26)
+    }
+    return label
+  }
+
+  function makeMultiSheetXlsx(sheets) {
+    const xml = (value) => String(value ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&apos;')
+    const uniqueSheetName = (value, used) => {
+      const base = String(value || 'Data').replace(/[\[\]:*?/\\]/g, ' ').trim().slice(0, 31) || 'Data'
+      let candidate = base
+      let suffix = 2
+      while (used.has(candidate.toLowerCase())) {
+        const ending = ` ${suffix++}`
+        candidate = `${base.slice(0, 31 - ending.length)}${ending}`
+      }
+      used.add(candidate.toLowerCase())
+      return candidate
+    }
+    const usedNames = new Set()
+    const prepared = sheets.map((sheet) => ({
+      name: uniqueSheetName(sheet.name, usedNames),
+      rows: Array.isArray(sheet.rows) && sheet.rows.length ? sheet.rows : [['Tidak ada data']],
+      widths: Array.isArray(sheet.widths) ? sheet.widths : [],
+    }))
+    const contentTypes = prepared.map((_, index) => `<Override PartName="/xl/worksheets/sheet${index + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')
+    const workbookSheets = prepared.map((sheet, index) => `<sheet name="${xml(sheet.name)}" sheetId="${index + 1}" r:id="rId${index + 1}"/>`).join('')
+    const workbookRelationships = [
+      ...prepared.map((_, index) => `<Relationship Id="rId${index + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${index + 1}.xml"/>`),
+      `<Relationship Id="rId${prepared.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>`,
+    ].join('')
+    const files = [
+      ['[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${contentTypes}</Types>`],
+      ['_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+      ['xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView xWindow="0" yWindow="0" windowWidth="18000" windowHeight="9000" activeTab="0"/></bookViews><sheets>${workbookSheets}</sheets><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`],
+      ['xl/_rels/workbook.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${workbookRelationships}</Relationships>`],
+      ['xl/styles.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="10"/><name val="Aptos"/></font><font><b/><color rgb="FFFFFFFF"/><sz val="10"/><name val="Aptos"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF145B43"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FFE1E9E4"/></left><right style="thin"><color rgb="FFE1E9E4"/></right><top style="thin"><color rgb="FFE1E9E4"/></top><bottom style="thin"><color rgb="FFE1E9E4"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'],
+    ]
+    prepared.forEach((sheet, sheetIndex) => {
+      const columnCount = Math.max(1, ...sheet.rows.map((row) => row.length))
+      const columns = Array.from({ length: columnCount }, (_, index) => {
+        const width = Math.min(60, Math.max(12, Number(sheet.widths[index]) || 18))
+        return `<col min="${index + 1}" max="${index + 1}" width="${width}" customWidth="1"/>`
+      }).join('')
+      const rowXml = sheet.rows.map((row, rowIndex) => {
+        const height = rowIndex === 0 ? ' ht="26" customHeight="1"' : ''
+        const cells = row.map((value, columnIndex) => {
+          const ref = `${archiveColumnName(columnIndex)}${rowIndex + 1}`
+          const style = rowIndex === 0 ? ' s="1"' : ' s="2"'
+          if (typeof value === 'number' && Number.isFinite(value)) return `<c r="${ref}"${style}><v>${value}</v></c>`
+          if (typeof value === 'boolean') return `<c r="${ref}" t="b"${style}><v>${value ? 1 : 0}</v></c>`
+          return `<c r="${ref}" t="inlineStr"${style}><is><t xml:space="preserve">${xml(value)}</t></is></c>`
+        }).join('')
+        return `<row r="${rowIndex + 1}"${height}>${cells}</row>`
+      }).join('')
+      const endColumn = archiveColumnName(columnCount - 1)
+      const lastRow = Math.max(1, sheet.rows.length)
+      const worksheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0" showGridLines="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="18"/><cols>${columns}</cols><sheetData>${rowXml}</sheetData><autoFilter ref="A1:${endColumn}${lastRow}"/></worksheet>`
+      files.push([`xl/worksheets/sheet${sheetIndex + 1}.xml`, worksheet])
+    })
+    return zipStored(files)
+  }
+
+  function collectArchiveReferences(value, fieldNames, output) {
+    if (Array.isArray(value)) {
+      value.forEach((item) => collectArchiveReferences(item, fieldNames, output))
+      return
+    }
+    if (!value || typeof value !== 'object') return
+    Object.entries(value).forEach(([key, item]) => {
+      if (fieldNames.has(key)) {
+        const values = Array.isArray(item) ? item : [item]
+        values.forEach((entry) => {
+          if (typeof entry === 'string' && entry.trim()) output.add(entry)
+        })
+      }
+      collectArchiveReferences(item, fieldNames, output)
+    })
+  }
+
+  function periodArchiveSheets(period) {
+    const tenant = db.tenants.find((item) => item.id === period.tenantId) || null
+    const periodCollections = new Map()
+    Object.entries(db).forEach(([collection, records]) => {
+      if (!Array.isArray(records) || PERIOD_ARCHIVE_EXCLUDED_COLLECTIONS.has(collection)) return
+      const selected = records.filter((record) => record && record.tenantId === period.tenantId && record.periodId === period.id)
+      if (selected.length) periodCollections.set(collection, selected)
+    })
+
+    const addRelatedCollection = (collection, predicate) => {
+      const candidates = (db[collection] || []).filter((record) => record
+        && record.tenantId === period.tenantId
+        && (!record.periodId || record.periodId === period.id)
+        && predicate(record))
+      if (!candidates.length) return
+      const existing = periodCollections.get(collection) || []
+      const existingIds = new Set(existing.map((record) => record.id).filter(Boolean))
+      const additions = candidates.filter((record) => !record.id || !existingIds.has(record.id))
+      if (additions.length) periodCollections.set(collection, [...existing, ...additions])
+    }
+    const periodStart = Date.parse(period.openedAt || '')
+    const periodEndText = String(period.closedAt || '')
+    const periodEnd = /^\d{4}-\d{2}-\d{2}$/.test(periodEndText)
+      ? Date.parse(`${periodEndText}T23:59:59.999Z`)
+      : Date.parse(periodEndText)
+    const withinPeriodWindow = (value) => {
+      const date = Date.parse(value || '')
+      return Number.isFinite(date) && Number.isFinite(periodStart) && Number.isFinite(periodEnd)
+        && date >= periodStart && date <= periodEnd
+    }
+
+    // Preserve the rule version in force at period opening, followed by rule changes
+    // made during the period. The current live rules are deliberately not treated as
+    // historical evidence because they may have changed after this period closed.
+    const tenantRuleHistory = (db.ruleHistory || []).filter((record) => record
+      && record.tenantId === period.tenantId
+      && (!record.periodId || record.periodId === period.id))
+    const ruleHistoryTime = (record) => Date.parse(record?.appliedAt || record?.capturedAt || '')
+    const priorRuleHistory = tenantRuleHistory
+      .filter((record) => Number.isFinite(periodStart) && Number.isFinite(ruleHistoryTime(record))
+        && ruleHistoryTime(record) < periodStart)
+      .sort((a, b) => ruleHistoryTime(b) - ruleHistoryTime(a))[0]
+    addRelatedCollection('ruleHistory', (record) => record.id === priorRuleHistory?.id
+      || withinPeriodWindow(record.appliedAt || record.capturedAt))
+
+    // Legacy transactions and their children can be linked without copying periodId
+    // into every dependent collection. Keep the relationship tenant-scoped.
+    const initiallySelectedRecords = [...periodCollections.values()].flat()
+    const referencedTransactionIds = new Set()
+    collectArchiveReferences(initiallySelectedRecords, new Set(['transactionId', 'transactionIds']), referencedTransactionIds)
+    addRelatedCollection('transactions', (record) => referencedTransactionIds.has(record.id)
+      || (!record.periodId && withinPeriodWindow(record.createdAt)))
+    const transactionRecords = periodCollections.get('transactions') || []
+    const transactionIds = new Set(transactionRecords.map((record) => record.id).filter(Boolean))
+
+    const shiftIds = new Set([
+      ...transactionRecords.map((record) => record.shiftId),
+      ...(periodCollections.get('deposits') || []).map((record) => record.shiftId),
+    ].filter(Boolean))
+    addRelatedCollection('shiftSessions', (record) => shiftIds.has(record.id)
+      || (!record.periodId && withinPeriodWindow(record.openedAt)))
+    addRelatedCollection('corrections', (record) => transactionIds.has(record.transactionId))
+
+    const allocationReferences = new Set()
+    collectArchiveReferences(initiallySelectedRecords, new Set(['allocationId', 'allocationIds']), allocationReferences)
+    addRelatedCollection('allocations', (record) => allocationReferences.has(record.id))
+    const allocationIds = new Set((periodCollections.get('allocations') || []).map((record) => record.id).filter(Boolean))
+
+    const batchReferences = new Set()
+    collectArchiveReferences(initiallySelectedRecords, new Set(['batchId', 'batchIds']), batchReferences)
+    addRelatedCollection('batches', (record) => batchReferences.has(record.id) || allocationIds.has(record.allocationId))
+    const batchIds = new Set((periodCollections.get('batches') || []).map((record) => record.id).filter(Boolean))
+    addRelatedCollection('distributions', (record) => allocationIds.has(record.allocationId) || batchIds.has(record.batchId))
+
+    const allPeriodRecordIds = new Set([...periodCollections.values()].flat().map((record) => record.id).filter(Boolean))
+    const journalReferenceIds = new Set(allPeriodRecordIds)
+    addRelatedCollection('journalEntries', (record) => {
+      const reference = String(record.reference || '')
+      const tokens = new Set(reference.match(/[A-Za-z0-9_-]+/g) || [])
+      return journalReferenceIds.has(reference) || [...tokens].some((token) => journalReferenceIds.has(token))
+    })
+
+    const syncReferenceFields = new Set([
+      'transactionId', 'transactionIds', 'depositId', 'shiftId', 'correctionId',
+      'allocationId', 'distributionId', 'batchId', 'periodId',
+    ])
+    addRelatedCollection('syncQueue', (record) => {
+      const references = new Set()
+      collectArchiveReferences(record, syncReferenceFields, references)
+      return references.has(period.id) || [...references].some((reference) => allPeriodRecordIds.has(reference))
+    })
+
+    // Audit has no mandatory periodId in the prototype; include records explicitly
+    // referencing an exported record, plus audit events timestamped within period dates.
+    addRelatedCollection('audit', (record) => {
+      const tokens = new Set(String(record.detail || '').match(/[A-Za-z0-9_-]+/g) || [])
+      return [...tokens].some((token) => allPeriodRecordIds.has(token)) || withinPeriodWindow(record.at)
+    })
+
+    const periodRecords = [...periodCollections.values()].flat()
+    const allocationRecords = periodCollections.get('allocations') || []
+    const distributionRecords = periodCollections.get('distributions') || []
+    const mustahikIds = new Set()
+    const personIds = new Set()
+    collectArchiveReferences(periodRecords, new Set(['mustahikId', 'mustahikIds', 'itemIds']), mustahikIds)
+    collectArchiveReferences(periodRecords, new Set(['personId', 'personIds']), personIds)
+    addRelatedCollection('notifications', (record) => personIds.has(record.personId) && withinPeriodWindow(record.date || record.createdAt))
+
+    const relatedMustahiks = (db.mustahiks || []).filter((item) => item?.tenantId === period.tenantId && mustahikIds.has(item.id))
+    relatedMustahiks.forEach((item) => { if (item.personId) personIds.add(item.personId) })
+    const relatedPersons = (db.persons || []).filter((item) => item?.tenantId === period.tenantId && personIds.has(item.id))
+    const relatedMuzakki = (db.muzakki || []).filter((item) => item?.tenantId === period.tenantId && personIds.has(item.personId))
+    const relatedMemberships = (db.muzakkiMemberships || []).filter((item) => item?.tenantId === period.tenantId && personIds.has(item.personId))
+    const householdIds = new Set(relatedPersons.map((item) => item.householdId).filter(Boolean))
+    const relatedHouseholds = (db.households || []).filter((item) => item?.tenantId === period.tenantId && householdIds.has(item.id))
+
+    const userIds = new Set((db.users || []).filter((item) => item?.tenantId === period.tenantId).map((item) => item.id))
+    const referencedUserIds = new Set()
+    periodRecords.forEach((record) => collectArchiveReferences(record, new Set(Object.keys(record || {}).filter((key) => /(?:By|Id)$/i.test(key))), referencedUserIds))
+    const relatedUsers = (db.users || [])
+      .filter((item) => item?.tenantId === period.tenantId && userIds.has(item.id) && referencedUserIds.has(item.id))
+      .map((item) => ({ id: item.id, name: item.name, role: item.role, active: item.active }))
+
+    const detailSheets = []
+    const transactionLines = transactionRecords.flatMap((transaction) => (Array.isArray(transaction.lines) ? transaction.lines : []).map((line, index) => ({
+      transactionId: transaction.id,
+      serial: transaction.serial || '',
+      createdAt: transaction.createdAt || '',
+      personId: transaction.personId || '',
+      status: transaction.status || '',
+      lineNumber: index + 1,
+      ...line,
+    })))
+    if (transactionLines.length) detailSheets.push(archiveDataSheet('Rincian Penerimaan', transactionLines))
+
+    const allocationItems = allocationRecords.flatMap((allocation) => (Array.isArray(allocation.items) ? allocation.items : []).map((item, index) => ({
+      allocationId: allocation.id,
+      allocationName: allocation.name || '',
+      status: allocation.status || '',
+      itemNumber: index + 1,
+      ...item,
+    })))
+    if (allocationItems.length) detailSheets.push(archiveDataSheet('Item Alokasi', allocationItems))
+
+    const depositLinks = (periodCollections.get('deposits') || []).flatMap((deposit) => (Array.isArray(deposit.transactionIds) ? deposit.transactionIds : []).map((transactionId) => ({
+      depositId: deposit.id,
+      createdAt: deposit.createdAt || '',
+      status: deposit.status || '',
+      transactionId,
+    })))
+    if (depositLinks.length) detailSheets.push(archiveDataSheet('Relasi Setoran', depositLinks))
+
+    const infoRows = [
+      ['Informasi Arsip Periode', 'Nilai'],
+      ['Nama Lembaga', tenant?.name || period.tenantId],
+      ['ID Lembaga', period.tenantId],
+      ['Nama Periode', period.name || period.id],
+      ['ID Periode', period.id],
+      ['Status', period.status],
+      ['Tanggal Dibuka', period.openedAt || ''],
+      ['Tanggal Diarsipkan', period.closedAt || ''],
+      ['Waktu Ekspor', timestamp()],
+      ['Jumlah Koleksi Dalam Arsip', periodCollections.size],
+      ['Catatan cakupan', 'Record periode diambil dari tenant yang sama melalui periodId dan relasi langsung transaksi, shift, koreksi, jurnal, antrean sinkronisasi, serta audit dalam rentang tanggal periode.'],
+      ['Catatan identitas', 'Identitas Muzakki, Mustahik, person, keluarga, dan petugas hanya disertakan bila dirujuk oleh record periode.'],
+      ['Catatan audit', 'Audit dalam rentang tanggal periode disertakan; audit di luar rentang hanya disertakan bila detailnya merujuk ID record periode. Notifikasi terkait identitas disaring dengan cara yang sama berdasarkan tanggal.'],
+      ['Catatan aturan', 'Riwayat aturan mencakup versi terakhir sebelum periode sebagai baseline dan perubahan dalam rentang periode, jika tersedia. Konfigurasi tarif aktif saat ini tidak dianggap sebagai snapshot historis.'],
+      ['Catatan prototype', 'File berasal dari database lokal browser pada prototype; bukan salinan server/cloud atau dokumen keuangan yang diaudit.'],
+    ]
+    const countRows = [
+      ['Koleksi', 'Jumlah Record'],
+      ...[...periodCollections.entries()]
+        .sort(([a], [b]) => a.localeCompare(b, 'id'))
+        .map(([collection, records]) => [PERIOD_ARCHIVE_COLLECTION_LABELS[collection] || collection, records.length]),
+      ['Identitas Mustahik terkait', relatedMustahiks.length],
+      ['Identitas Muzakki terkait', relatedMuzakki.length],
+      ['Data person terkait', relatedPersons.length],
+      ['Keanggotaan Muzakki terkait', relatedMemberships.length],
+      ['Petugas terkait', relatedUsers.length],
+      ['Data keluarga terkait', relatedHouseholds.length],
+    ]
+    const sheets = [{ name: 'Ringkasan', rows: [...infoRows, [], ...countRows], widths: [34, 88] }]
+
+    ;[...periodCollections.entries()]
+      .sort(([a], [b]) => {
+        const order = Object.keys(PERIOD_ARCHIVE_COLLECTION_LABELS)
+        const ai = order.indexOf(a), bi = order.indexOf(b)
+        if (ai >= 0 && bi >= 0) return ai - bi
+        if (ai >= 0) return -1
+        if (bi >= 0) return 1
+        return a.localeCompare(b, 'id')
+      })
+      .forEach(([collection, records]) => {
+        sheets.push(archiveDataSheet(PERIOD_ARCHIVE_COLLECTION_LABELS[collection] || collection, records))
+      })
+
+    if (relatedMuzakki.length) {
+      sheets.push(archiveDataSheet('Muzakki Terkait', relatedMuzakki))
+    }
+    if (relatedMustahiks.length) sheets.push(archiveDataSheet('Mustahik Terkait', relatedMustahiks))
+    if (relatedPersons.length) sheets.push(archiveDataSheet('Identitas Person', relatedPersons))
+    if (relatedMemberships.length) sheets.push(archiveDataSheet('Membership Muzakki', relatedMemberships))
+    if (relatedHouseholds.length) sheets.push(archiveDataSheet('Keluarga Terkait', relatedHouseholds))
+    if (relatedUsers.length) sheets.push(archiveDataSheet('Petugas Terkait', relatedUsers))
+    sheets.push(...detailSheets)
+
+    const truncations = sheets.filter((sheet) => sheet.truncated > 0)
+    if (truncations.length) {
+      const summary = sheets.find((sheet) => sheet.name === 'Ringkasan')
+      summary.rows.push([], ['Peringatan Batas Baris', 'Sebagian koleksi melebihi batas maksimal baris satu lembar Excel.'])
+      truncations.forEach((sheet) => summary.rows.push([sheet.name, `${sheet.truncated} record tidak dimasukkan pada lembar ini.`]))
+    }
+    return sheets
+  }
+
+  function exportPeriodArchiveXlsx(period) {
+    const sheets = periodArchiveSheets(period)
+    const blob = new Blob([makeMultiSheetXlsx(sheets)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `SiZisNur-Arsip-${String(period.id).replace(/[^a-z0-9_-]/gi, '-')}-${dateToday()}.xlsx`
+    link.click()
+    URL.revokeObjectURL(url)
   }
 
   // QR kartu Muzakki memakai kamera terpisah dari QR transaksi dan QR Mustahik.
@@ -4684,6 +5100,14 @@
         case 'export-shifts-xlsx': {
           const records = shiftTrackingRecordsV5()
           exportXlsx(`SiZisNur-Shift-Amil-${dateToday()}.xlsx`, shiftReportRowsV5(records), 'Shift Amil')
+          break
+        }
+        case 'period-archive-export': {
+          if (activeUser()?.role !== 'Admin') throw new Error('Hanya Admin Lembaga yang dapat mengunduh arsip periode')
+          const period = (db.periods || []).find((item) => item.id === id && item.tenantId === currentTenantId())
+          if (!period || period.status !== 'arsip') throw new Error('Ekspor hanya tersedia untuk periode berstatus Arsip pada lembaga aktif')
+          exportPeriodArchiveXlsx(period)
+          A.toast('Workbook arsip periode berhasil diunduh')
           break
         }
         case 'receipt-open': { const tx = db.transactions.find((x) => x.id === id); if (!tx || (activeUser()?.role === 'Muzakki' ? !isPersonalTransaction(tx) : !canViewTransaction(tx))) throw new Error('Struk tidak ditemukan atau bukan milik akun ini'); showReceiptV5(tx); break }
