@@ -4256,7 +4256,7 @@
 
   function landingV5() {
     return `<div class="landing-page">
-  <header class="lp-nav" id="beranda"><div class="lp-container lp-nav-inner">
+  <header class="lp-nav"><div class="lp-container lp-nav-inner">
     <a class="lp-brand" href="#beranda" aria-label="SiZisNur — kembali ke beranda"><img src="assets/sizisnur-logo-mark.png" alt="Logo SiZisNur"><span>SiZis<span class="lp-brand-accent">Nur</span><small>Platform Zakat, Infak & Sedekah</small></span></a>
     <nav class="lp-menu" id="lp-primary-nav" aria-label="Navigasi halaman depan">
       <a href="#fitur" class="active" aria-current="location">Fitur</a><a href="#alur">Cara kerja</a><a href="#pengguna">Aktor layanan</a><a href="#platform">Tentang platform</a>
@@ -4266,7 +4266,7 @@
     <button class="lp-menu-toggle" type="button" aria-label="Buka menu navigasi" aria-controls="lp-primary-nav" aria-expanded="false" data-mobile-nav-toggle><iconify-icon icon="mdi:menu" data-menu-icon data-fallback="☰" aria-hidden="true"></iconify-icon></button>
   </div></header>
   <main>
-   <section class="lp-hero"><div class="lp-container lp-hero-grid">
+   <section class="lp-hero" id="beranda"><div class="lp-container lp-hero-grid">
      <div class="lp-hero-copy" data-aos="fade-up"><span class="lp-eyebrow"><span class="lp-live-dot"></span> Layanan ZIS terintegrasi untuk masjid dan komunitas</span>
        <h1>Amanah zakat, <span>lebih tertata.</span> Dari keluarga hingga penerima.</h1>
        <p>SiZisNur menyatukan layanan mandiri Muzakki, pencatatan konter, verifikasi pembayaran oleh Amil, pengelolaan kas, hingga penyaluran bantuan. Semua berlangsung dalam alur yang saling terhubung sesuai tanggung jawab setiap peran.</p>
