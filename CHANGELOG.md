@@ -1,3 +1,5 @@
+# Changelog SiZisNur Prototype
+
 ## Penguatan password progresif dan ikon provider sosial — 9 Desember 2026
 
 - Menyatukan kebijakan password baru pada registrasi Muzakki, pembuatan/edit akun Panitia, pembuatan Admin awal, penggantian password pertama, perubahan password dari Akun & Keamanan, dan pemulihan password: minimal 12 karakter serta wajib mengandung huruf besar, huruf kecil, angka, dan simbol.
@@ -33,8 +35,6 @@
 - Tidak ada perubahan pada skema database, nilai `logoUrl`, tenant scope, identitas/token QR, transaksi, kalkulasi, status workflow, autentikasi, atau matriks role.
 - Menambahkan uji regresi branding dan QR. Logo eksternal tetap memerlukan izin CORS dari host-nya untuk disertakan di Canvas PNG; jika host tidak mengizinkan CORS, tampilan layar tetap dapat memuat logo tetapi ekspor memakai monogram aman sebagai fallback. Hosting logo dengan `Access-Control-Allow-Origin` yang sesuai diperlukan untuk menjamin logo asli dapat disematkan pada PNG.
 - Cache Service Worker dinaikkan ke v20 agar CSS, generator QR, dan renderer terbaru dimuat.
-
-# Changelog SiZisNur Prototype
 
 ## Penyelarasan ikon Iconify dan animasi landing page — 7 Desember 2026
 

@@ -15,17 +15,32 @@
     ['number', 'Minimal 1 angka (0–9)', value => /[0-9]/.test(value)],
     ['symbol', 'Minimal 1 simbol (!@#$ dan lainnya)', value => /[^A-Za-z0-9]/.test(value)]
   ]
+
+  const processedInputs = new Set()
+
   function ensureUI(input) {
     if (!input || input.dataset.passwordUxReady === 'true') return
+    if (processedInputs.has(input)) return
+
+    processedInputs.add(input)
     input.dataset.passwordUxReady = 'true'
+
     const field = input.closest('.field') || input.parentElement
     if (!field) return
+
+    // Bungkus input agar tombol mata bisa diposisikan di dalam kotak input
+    const wrapper = document.createElement('div')
+    wrapper.className = 'sn-input-wrap'
+    input.parentNode.insertBefore(wrapper, input)
+    wrapper.appendChild(input)
+
     const toggle = document.createElement('button')
     toggle.type = 'button'
     toggle.className = 'sn-password-toggle'
     toggle.setAttribute('aria-label', 'Tampilkan password')
     toggle.innerHTML = '<iconify-icon icon="mdi:eye-outline" aria-hidden="true"></iconify-icon>'
-    input.insertAdjacentElement('afterend', toggle)
+    wrapper.appendChild(toggle)
+
     if (isNewPassword(input) && input.name !== 'passwordConfirm' && input.name !== 'adminPasswordConfirm') {
       const panel = document.createElement('section')
       panel.className = 'sn-password-guide'
@@ -35,6 +50,7 @@
         '</ul><p class="sn-password-hint">Gunakan kombinasi yang unik dan tidak mudah ditebak.</p></section>'
       field.appendChild(panel)
     }
+
     if (input.name === 'passwordConfirm' || input.name === 'adminPasswordConfirm') {
       const match = document.createElement('p')
       match.className = 'sn-password-match'
@@ -44,11 +60,12 @@
     }
     refresh(input)
   }
+
   function refresh(input) {
     if (!input) return
     const form = input.closest('form')
     const password = form?.querySelector('input[name="password"],input[name="adminPassword"]')
-    const guide = password?.parentElement?.querySelector('.sn-password-guide')
+    const guide = password?.closest('.field')?.querySelector('.sn-password-guide')
     if (guide) {
       const value = password.value
       const passed = rules.filter(([, , test]) => test(value)).length
@@ -63,7 +80,7 @@
       })
     }
     const confirm = form?.querySelector('input[name="passwordConfirm"],input[name="adminPasswordConfirm"]')
-    const match = confirm?.parentElement?.querySelector('.sn-password-match')
+    const match = confirm?.closest('.field')?.querySelector('.sn-password-match')
     if (match) {
       const ok = Boolean(confirm.value) && confirm.value === password?.value
       match.textContent = !confirm.value ? 'Konfirmasi akan diperiksa saat Anda mengetik.' : ok ? '✓ Password cocok' : 'Password belum cocok'
@@ -71,28 +88,52 @@
       match.classList.toggle('is-invalid', Boolean(confirm.value) && !ok)
     }
   }
+
   function scan(root = document) {
+    if (!root) return
+    processedInputs.forEach(input => {
+      if (!document.body.contains(input)) processedInputs.delete(input)
+    })
+
     root.querySelectorAll?.(passwordSelector).forEach(ensureUI)
-    root.querySelectorAll?.(passwordSelector).forEach(refresh)
+    root.querySelectorAll?.('input[data-password-ux-ready="true"]').forEach(refresh)
   }
+
   document.addEventListener('input', event => {
-    if (event.target.matches?.(passwordSelector)) {
-      ensureUI(event.target)
+    if (event.target.matches?.('input[data-password-ux-ready="true"]')) {
       refresh(event.target)
     }
   })
+
   document.addEventListener('click', event => {
     const button = event.target.closest?.('.sn-password-toggle')
     if (!button) return
-    const input = button.previousElementSibling
-    if (!input || !input.matches(passwordSelector)) return
-    const visible = input.type === 'password'
-    input.type = visible ? 'text' : 'password'
-    button.setAttribute('aria-label', visible ? 'Sembunyikan password' : 'Tampilkan password')
-    button.innerHTML = `<iconify-icon icon="${visible ? 'mdi:eye-off-outline' : 'mdi:eye-outline'}" aria-hidden="true"></iconify-icon>`
+    // Cari elemen input di dalam wrapper yang sama, abaikan perubahan type="text"
+    const input = button.closest('.sn-input-wrap')?.querySelector('input')
+    if (!input) return
+
+    const isHidden = input.type === 'password'
+    input.type = isHidden ? 'text' : 'password'
+    button.setAttribute('aria-label', isHidden ? 'Sembunyikan password' : 'Tampilkan password')
+    button.innerHTML = `<iconify-icon icon="${isHidden ? 'mdi:eye-off-outline' : 'mdi:eye-outline'}" aria-hidden="true"></iconify-icon>`
   })
-  const observer = new MutationObserver(() => scan())
+
+  let nominationTimeout
+  const observer = new MutationObserver((mutations) => {
+    const hasAddedNodes = mutations.some(m => m.addedNodes.length > 0)
+    if (hasAddedNodes) {
+      if (nominationTimeout) cancelAnimationFrame(nominationTimeout)
+      nominationTimeout = requestAnimationFrame(() => {
+        scan()
+      })
+    }
+  })
+
   observer.observe(document.documentElement, { childList: true, subtree: true })
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => scan(), { once: true })
-  else scan()
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => scan(), { once: true })
+  } else {
+    scan()
+  }
 })()
