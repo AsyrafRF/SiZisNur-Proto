@@ -202,7 +202,7 @@ Bendahara menyiapkan alokasi dari saldo yang sudah direkonsiliasi, atau dari per
 
 ### E. Pelaporan dan audit
 
-Dashboard menyediakan grafik penerimaan per kategori dengan filter media Uang/Beras dan status Diterima (disahkan Amil), Terverifikasi (rekonsiliasi Bendahara), serta Tersalurkan, disertai ringkasan uang/beras. Laporan dapat difilter menurut periode dan jenis laporan serta diekspor ke CSV, XLSX, atau PDF melalui fungsi cetak browser. Laporan operasional umum dapat diekspor ke CSV, XLSX, atau PDF untuk pemeriksaan internal lembaga. Log audit demo memakai rantai hash SHA-256 untuk membantu mendeteksi perubahan yang tidak konsisten.
+Dashboard menyediakan grafik penerimaan per kategori dengan filter media Uang/Beras dan status Diterima (disahkan Amil), Terverifikasi (rekonsiliasi Bendahara), serta Tersalurkan, disertai ringkasan uang/beras. Laporan dapat difilter menurut periode dan jenis laporan serta diekspor ke CSV, XLSX, atau PDF melalui fungsi cetak browser. Laporan operasional umum dapat diekspor ke CSV, XLSX, atau PDF untuk pemeriksaan internal lembaga. Log audit demo memakai rantai hash SHA-256 untuk membantu mendeteksi perubahan yang tidak konsisten. Periode yang sudah berstatus `arsip` juga menyediakan **Unduh arsip XLSX** dari menu Periode Zakat Admin Lembaga. Workbook berisi koleksi yang terhubung melalui `periodId`, relasi shift/koreksi/jurnal/antrean sinkronisasi yang eksplisit, rincian transaksi/alokasi/setoran, riwayat aturan (baseline terakhir sebelum periode dan perubahan selama periode), serta identitas referensi dalam tenant yang sama. Log audit dan notifikasi identitas disaring menurut rentang tanggal periode. Proses unduh tidak mengubah data. File merupakan ekspor penyimpanan lokal prototype, bukan backup cloud atau laporan yang telah diaudit.
 
 ## 12. Modul tambahan
 
@@ -368,3 +368,8 @@ Pada **Data Muzakki**, Admin/Operator/Amil dapat mencatat warga walk-in; pada **
 Jika transaksi konter mengubah data **Muzakki terdaftar**, aplikasi menampilkan konfirmasi tambahan yang merangkum perubahan data dan meminta petugas memastikan koreksi telah dikonfirmasi langsung kepada warga. Membatalkan dialog menghentikan simpan transaksi dan perubahan identitas. Gerbang ini hanya pada jalur konter dan tidak mengubah hak akses per role.
 
 Sebaliknya, **registrasi akun Muzakki mandiri** dan **Formulir Publik** tetap mewajibkan minimal satu kontak pribadi yang aktif dan valid: email atau nomor HP. Mengisi keduanya tidak diwajibkan, tetapi semua kontak yang diisi harus lolos validasi format dan menyelesaikan OTP simulasi masing-masing sebelum akun/person dibuat. OTP tetap simulasi lokal yang tampil pada browser dan bukan pengiriman/verifikasi provider sungguhan. Lihat `docs/LOGIN_REGISTER_DAN_AKSES_DEMO.md`, `docs/INPUT_TRANSAKSI_TERPADU.md`, serta `docs/PORTAL_ZAKAT_PUBLIK_EVALUASI.md`.
+
+
+## Kebijakan password dan login sosial
+
+Password baru pada seluruh alur pembuatan, penggantian, dan pemulihan wajib minimal 12 karakter serta mengandung huruf besar, huruf kecil, angka, dan simbol. Form menyediakan indikator kekuatan progresif dan pemeriksaan konfirmasi. Ikon Google, Facebook, dan Microsoft memakai Iconify; provider tetap simulasi lokal, bukan OAuth. Lihat [`docs/PASSWORD_DAN_LOGIN_SOSIAL.md`](docs/PASSWORD_DAN_LOGIN_SOSIAL.md).

@@ -72,6 +72,13 @@ async function completeOtpFlow() {
 ;(async () => {
   await auth.ready
   assert.ok(bridge.db.users.every((user) => user.passwordAuth?.algorithm === 'PBKDF2-SHA256'))
+  assert.equal(auth.validateStrongPassword('GoodPassword#2026'), true)
+  assert.equal(auth.validateStrongPassword('short#A1'), false)
+  assert.equal(auth.validateStrongPassword('alllowercase#2026'), false)
+  assert.equal(auth.validateStrongPassword('ALLUPPERCASE#2026'), false)
+  assert.equal(auth.validateStrongPassword('NoDigitsPassword!'), false)
+  assert.equal(auth.validateStrongPassword('NoSymbolPassword2026'), false)
+
   const seedMuzakki = bridge.db.users.find((user) => user.email === 'muzakki01@demo.invalid')
   const seedAdmin = bridge.db.users.find((user) => user.email === 'admin.annur@demo.invalid')
   assert.equal(await auth.verifyPassword('Muzakki#2026', seedMuzakki.passwordAuth), true)
@@ -136,7 +143,7 @@ async function completeOtpFlow() {
   const beforeAccounts = bridge.db.accounts.length
   await submitAuthForm('register-muzakki', {
     name: 'Muzakki Uji Login', phone: '081299991111', email: 'muzakki.auth@example.invalid',
-    address: 'Alamat Uji Login, Batam', password: 'MuzakkiTest#1', passwordConfirm: 'MuzakkiTest#1',
+    address: 'Alamat Uji Login, Batam', password: 'MuzakkiStrong#2026!', passwordConfirm: 'MuzakkiStrong#2026!',
   })
   assert.equal(bridge.state.authFlow.purpose, 'register-muzakki')
   assert.equal(auth.getOtpChallenges().map((item) => item.channel).sort().join(','), 'email,phone')
@@ -151,7 +158,7 @@ async function completeOtpFlow() {
   assert.equal(bridge.db.accounts.length, beforeAccounts + 1)
   assert.equal(bridge.db.persons.some((person) => person.email === registered.email), false)
   assert.equal(bridge.db.muzakkiMemberships.some((membership) => membership.userId === registered.id), false)
-  assert.equal(await auth.verifyPassword('MuzakkiTest#1', registered.passwordAuth), true)
+  assert.equal(await auth.verifyPassword('MuzakkiStrong#2026!', registered.passwordAuth), true)
   assert.equal(bridge.session.userId, registered.id)
 
   // Self-registration requires one valid contact, not both. OTP is issued only for populated channels.
@@ -160,7 +167,7 @@ async function completeOtpFlow() {
   const beforeSingleContactUsers = bridge.db.users.length;
   await submitAuthForm('register-muzakki', {
     name: 'Muzakki Hanya Nomor', phone: '081299991121', email: '', address: 'Alamat Phone Only',
-    password: 'PhoneOnly#1', passwordConfirm: 'PhoneOnly#1',
+    password: 'PhoneOnlyStrong#2026!', passwordConfirm: 'PhoneOnlyStrong#2026!',
   });
   assert.equal(auth.getOtpChallenges().map((item) => item.channel).join(','), 'phone');
   await completeOtpFlow();
@@ -171,7 +178,7 @@ async function completeOtpFlow() {
 
   await submitAuthForm('register-muzakki', {
     name: 'Muzakki Hanya Email', phone: '', email: 'email.only@example.invalid', address: 'Alamat Email Only',
-    password: 'EmailOnly#1', passwordConfirm: 'EmailOnly#1',
+    password: 'EmailOnlyStrong#2026!', passwordConfirm: 'EmailOnlyStrong#2026!',
   });
   assert.equal(auth.getOtpChallenges().map((item) => item.channel).join(','), 'email');
   await completeOtpFlow();
@@ -185,16 +192,16 @@ async function completeOtpFlow() {
     password: 'InvalidContact#1', passwordConfirm: 'InvalidContact#1',
   });
   assert.equal(bridge.db.users.length, beforeInvalidRegistration, 'alphabetic characters are rejected in phone-only account registration');
-  await assertRejected(auth.authenticate('0812ABCD1234', 'PhoneOnly#1', 'muzakki'), /nomor HP/);
+  await assertRejected(auth.authenticate('0812ABCD1234', 'PhoneOnlyStrong#2026!', 'muzakki'), /nomor HP/);
 
   bridge.logout()
   bridge.state.page = 'login'
   bridge.state.authView = 'login-muzakki'
   bridge.render()
-  await auth.authenticate('muzakki.auth@example.invalid', 'MuzakkiTest#1', 'muzakki')
+  await auth.authenticate('muzakki.auth@example.invalid', 'MuzakkiStrong#2026!', 'muzakki')
   assert.equal(bridge.session.userId, registered.id)
   bridge.logout()
-  await auth.authenticate('081299991111', 'MuzakkiTest#1', 'muzakki')
+  await auth.authenticate('081299991111', 'MuzakkiStrong#2026!', 'muzakki')
   assert.equal(bridge.session.userId, registered.id, 'Muzakki can sign in using the phone saved on the account identity')
 
   bridge.logout()
@@ -267,7 +274,7 @@ async function completeOtpFlow() {
   const beforeDuplicate = bridge.db.users.length
   const duplicateEmailForm = {
     dataset: { id: '', form: 'user' },
-    data: { name: 'Petugas Duplikat Email', email: 'petugas.auth@example.invalid', phone: '081299998099', callName: '', role: 'Operator', password: 'Duplicate#1', passwordConfirm: 'Duplicate#1' },
+    data: { name: 'Petugas Duplikat Email', email: 'petugas.auth@example.invalid', phone: '081299998099', callName: '', role: 'Operator', password: 'DuplicateStrong#2026!A', passwordConfirm: 'DuplicateStrong#2026!A' },
     querySelector() { return { disabled: false } },
   }
   await authSubmit(makeSubmitEvent(duplicateEmailForm))
@@ -276,7 +283,7 @@ async function completeOtpFlow() {
 
   const duplicatePhoneForm = {
     dataset: { id: '', form: 'user' },
-    data: { name: 'Petugas Duplikat HP', email: 'petugas.hp@example.invalid', phone: '+62 812-9999-8001', callName: '', role: 'Operator', password: 'Duplicate#2', passwordConfirm: 'Duplicate#2' },
+    data: { name: 'Petugas Duplikat HP', email: 'petugas.hp@example.invalid', phone: '+62 812-9999-8001', callName: '', role: 'Operator', password: 'DuplicateStrong#2026!B', passwordConfirm: 'DuplicateStrong#2026!B' },
     querySelector() { return { disabled: false } },
   }
   await authSubmit(makeSubmitEvent(duplicatePhoneForm))
@@ -286,7 +293,7 @@ async function completeOtpFlow() {
   // A matching full name is not used as a uniqueness key, but a call-name is required for different people.
   const sameNameNoCallName = {
     dataset: { id: '', form: 'user' },
-    data: { name: 'Petugas Login Test', email: 'petugas.lain@example.invalid', phone: '081299998002', callName: '', role: 'Operator', password: 'Another#1', passwordConfirm: 'Another#1' },
+    data: { name: 'Petugas Login Test', email: 'petugas.lain@example.invalid', phone: '081299998002', callName: '', role: 'Operator', password: 'AnotherStrong#2026!A', passwordConfirm: 'AnotherStrong#2026!A' },
     querySelector() { return { disabled: false } },
   }
   await authSubmit(makeSubmitEvent(sameNameNoCallName))

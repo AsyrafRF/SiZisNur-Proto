@@ -1,3 +1,21 @@
+# Changelog SiZisNur Prototype
+
+## Penguatan password progresif dan ikon provider sosial — 9 Desember 2026
+
+- Menyatukan kebijakan password baru pada registrasi Muzakki, pembuatan/edit akun Panitia, pembuatan Admin awal, penggantian password pertama, perubahan password dari Akun & Keamanan, dan pemulihan password: minimal 12 karakter serta wajib mengandung huruf besar, huruf kecil, angka, dan simbol.
+- Menambahkan panduan kekuatan password yang reaktif pada form password baru, indikator tiap kriteria, meter progres, validasi kecocokan konfirmasi saat mengetik, serta kontrol tampil/sembunyikan password. Password login dan password saat ini tidak diberi indikator pembuatan password.
+- Validasi tetap diperiksa kembali pada handler proses sebelum OTP atau penyimpanan kredensial; atribut HTML `minlength` juga diselaraskan. Hash PBKDF2, alur OTP, role, pemisahan tenant, struktur database, dan workflow bisnis yang ada tidak diubah.
+- Tombol login sosial dan daftar akun tertaut memakai ikon brand Iconify untuk Google, Facebook, dan Microsoft. Status provider tetap `local-simulation`; tidak menambahkan OAuth atau mengubah proses OTP.
+- Menambahkan `docs/PASSWORD_DAN_LOGIN_SOSIAL.md`, memperbarui dokumentasi login/keamanan, dan menaikkan cache shell Service Worker agar aset UI baru terambil.
+
+## Ekspor arsip periode ke workbook XLSX — 8 Desember 2026
+
+- Menambahkan tombol **Unduh arsip XLSX** pada baris periode berstatus `arsip` di menu Periode Zakat akun Admin Lembaga. Periode aktif dan draf tidak menampilkan aksi ini.
+- Workbook terdiri dari lembar Ringkasan, koleksi operasional yang memiliki `periodId` periode tersebut, rincian baris transaksi/item alokasi/relasi setoran, serta data identitas Muzakki, Mustahik, person, keluarga, dan petugas yang dirujuk.
+- Pemeriksaan saat unduh membatasi akses pada role Admin dan `tenantId` lembaga aktif serta memastikan periode masih berstatus `arsip`. Ekspor bersifat baca-saja dan tidak mengubah data maupun alur penutupan periode.
+- Lembar data memakai header berformat, filter kolom, baris judul yang dibekukan, lebar kolom yang disesuaikan, dan nilai bertipe numerik untuk angka. Catatan turunan tanpa `periodId` dihubungkan melalui relasi `shiftId`, `transactionId`, referensi jurnal, atau ID payload antrean; audit dan notifikasi identitas difilter berdasarkan rentang tanggal periode. Riwayat aturan menyertakan versi terakhir sebelum periode sebagai baseline serta perubahan selama periode jika tersedia; konfigurasi aktif saat ini tidak dianggap snapshot historis. Cache shell Service Worker dinaikkan ke v22 agar perubahan UI dimuat ulang.
+- Menambahkan `tests/period-archive-export.test.cjs` untuk cakupan workbook multi-sheet, tenant isolation, status arsip, pembatasan role, referensi identitas, dan jaminan bahwa ekspor tidak memutasi data.
+
 ## ID Pendaftaran otomatis dan Kartu Mustahik — 7 Desember 2026
 
 - Menambahkan **ID Pendaftaran** otomatis pada data survei Mustahik dengan format `DDMMYY` + nomor urut minimal empat digit. Nilai ditampilkan pada form sebagai read-only; penyimpanan tidak mempercayai nilai ID dari input pengguna.
@@ -17,8 +35,6 @@
 - Tidak ada perubahan pada skema database, nilai `logoUrl`, tenant scope, identitas/token QR, transaksi, kalkulasi, status workflow, autentikasi, atau matriks role.
 - Menambahkan uji regresi branding dan QR. Logo eksternal tetap memerlukan izin CORS dari host-nya untuk disertakan di Canvas PNG; jika host tidak mengizinkan CORS, tampilan layar tetap dapat memuat logo tetapi ekspor memakai monogram aman sebagai fallback. Hosting logo dengan `Access-Control-Allow-Origin` yang sesuai diperlukan untuk menjamin logo asli dapat disematkan pada PNG.
 - Cache Service Worker dinaikkan ke v20 agar CSS, generator QR, dan renderer terbaru dimuat.
-
-# Changelog SiZisNur Prototype
 
 ## Penyelarasan ikon Iconify dan animasi landing page — 7 Desember 2026
 
