@@ -30,7 +30,11 @@
   }
   const validEmailInput = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fmtEmail(value))
   const fmtName = (value) => String(value || '').trim().toLocaleLowerCase('id-ID').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ')
-  const passwordRules = 'minimal 8 karakter'
+  const passwordRules = 'minimal 12 karakter, huruf besar, huruf kecil, angka, dan simbol'
+  function validateStrongPassword(value) {
+    const password = String(value || '')
+    return password.length >= 12 && /[A-Z]/.test(password) && /[a-z]/.test(password) && /[0-9]/.test(password) && /[^A-Za-z0-9]/.test(password)
+  }
 
   function base64(bytes) {
     let binary = ''
@@ -47,7 +51,7 @@
   }
   async function hashPassword(password) {
     const raw = String(password || '')
-    if (raw.length < 8) throw new Error(`Password harus minimal 8 karakter (${passwordRules}).`)
+    if (raw.length < 8) throw new Error('Password hash input tidak valid.')
     const api = cryptoApi()
     const salt = new Uint8Array(16)
     api.getRandomValues(salt)
@@ -105,9 +109,13 @@
 
   function temporaryPassword() {
     const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%'
-    const bytes = new Uint8Array(16)
-    cryptoApi().getRandomValues(bytes)
-    return Array.from(bytes, (value) => alphabet[value % alphabet.length]).join('')
+    let generated = ''
+    do {
+      const bytes = new Uint8Array(20)
+      cryptoApi().getRandomValues(bytes)
+      generated = Array.from(bytes, (value) => alphabet[value % alphabet.length]).join('')
+    } while (!validateStrongPassword(generated))
+    return generated
   }
 
   // OTP is intentionally browser-local and visible only to exercise the UX in this prototype.
@@ -272,7 +280,7 @@
     return `<section class="card auth-security-flow"><h2>${title}</h2><p>Verifikasi diperlukan untuk melanjutkan perubahan akun.</p>${body}</section>`
   }
   function resetPasswordMarkup() {
-    const body = `<form class="auth-form" data-auth-form="reset-password"><div class="field"><label>Password baru</label><input name="password" type="password" minlength="8" autocomplete="new-password" required></div><div class="field"><label>Ulangi password baru</label><input name="passwordConfirm" type="password" minlength="8" autocomplete="new-password" required></div><div class="form-actions"><button type="submit" class="btn primary">Simpan password baru</button></div></form>`
+    const body = `<form class="auth-form" data-auth-form="reset-password"><div class="field"><label>Password baru</label><input name="password" type="password" minlength="12" autocomplete="new-password" required></div><div class="field"><label>Ulangi password baru</label><input name="passwordConfirm" type="password" minlength="12" autocomplete="new-password" required></div><div class="form-actions"><button type="submit" class="btn primary">Simpan password baru</button></div></form>`
     if (state.page === 'login' && !A.user()) return authShell('Buat password baru', 'Kode OTP sudah diverifikasi. Buat password baru untuk akun Anda.', body)
     return `<section class="card"><h2>Buat password baru</h2><p>Kode OTP sudah diverifikasi. Buat password baru untuk akun Anda.</p>${body}</section>`
   }
@@ -288,14 +296,14 @@
     const linkedProviders = user.socialAccounts || []
     const socialMarkup = socialProviders.map((provider) => {
       const linked = linkedProviders.find((item) => item.provider === provider)
-      return `<div class="mini-item"><div class="provider-info"><b>${provider}</b><span class="status-badge ${linked ? 'is-linked' : 'is-unlinked'}">${linked   ? `✓ Tertaut · ${esc(new Date(linked.linkedAt || Date.now()).toLocaleDateString('id-ID'))}`   : 'Belum ditautkan'}</span></div><button type="button" class="btn sm" data-auth-link-provider="${provider}" ${linked ? 'disabled' : ''}>${linked ? 'Tertaut' : 'Hubungkan'}</button></div>`;
+      return `<div class="mini-item"><div class="provider-info"><b class="provider-brand"><iconify-icon icon="${provider === 'Google' ? 'logos:google-icon' : provider === 'Facebook' ? 'logos:facebook' : 'logos:microsoft-icon'}" aria-hidden="true"></iconify-icon>${provider}</b><span class="status-badge ${linked ? 'is-linked' : 'is-unlinked'}">${linked   ? `✓ Tertaut · ${esc(new Date(linked.linkedAt || Date.now()).toLocaleDateString('id-ID'))}`   : 'Belum ditautkan'}</span></div><button type="button" class="btn sm" data-auth-link-provider="${provider}" ${linked ? 'disabled' : ''}>${linked ? 'Tertaut' : 'Hubungkan'}</button></div>`;
     }).join('')
     return `<section class="card"><div class="card-top"><div><h2>Profil dan kontak akun</h2><p class="caption">Setiap perubahan username, nama lengkap, kontak, atau alamat wajib dikonfirmasi melalui OTP pada kontak akun yang sudah terdaftar.</p></div><span class="tag info">${esc(user.role || 'Admin SiZisNur')}</span></div>
       <form data-auth-form="account-profile" ${user.role === 'Muzakki' ? 'data-require-contact="email-or-phone"' : ''}><div class="grid-form">${A.fld('Username *','username',user.username || '','text','required minlength="3" maxlength="30" pattern="[A-Za-z0-9._-]{3,30}" autocomplete="username"')}${A.fld('Nama lengkap *','name',user.name || account?.displayName || '','text','required autocomplete="name"')}${A.fld('Email akun'+(user.role === 'Muzakki' ? ' (opsional)' : ' *'),'email',user.email || account?.email || '','email',user.role === 'Muzakki' ? 'autocomplete="email"' : 'required autocomplete="email"')}${A.fld('Nomor HP'+(user.scope === 'platform' || user.role === 'Muzakki' ? ' (opsional)' : ' *'),'phone',user.phone || account?.phone || '','tel',user.scope === 'platform' || user.role === 'Muzakki' ? 'autocomplete="tel"' : 'required autocomplete="tel"')}${A.textarea('Alamat lengkap *','address',user.address || account?.address || '')}</div><div class="alert light">Username hanya boleh berisi huruf, angka, titik, garis bawah, atau tanda hubung (3–30 karakter) dan harus unik secara global. Minimal salah satu kontak aktif (email atau nomor HP) wajib tersedia bagi Muzakki. Email dan nomor HP wajib diisi bagi Panitia.</div><div class="form-actions"><button class="btn primary" type="submit">Simpan profil · verifikasi OTP</button></div></form>
       <h3>Status verifikasi kontak</h3><div class="mini-list"><div class="mini-item"><span>Email · ${esc(maskContact(user.email, 'email'))}</span><b>${emailVerified ? '<span class="tag ok">Terverifikasi</span>' : '<span class="tag warn">Belum diverifikasi</span>'}</b></div><div class="mini-item"><span>Nomor HP · ${esc(maskContact(user.phone, 'phone'))}</span><b>${user.phone ? (phoneVerified ? '<span class="tag ok">Terverifikasi</span>' : '<span class="tag warn">Belum diverifikasi</span>') : '<span class="tag muted">Belum diisi</span>'}</b></div></div>
       ${((user.email && !emailVerified) || (user.phone && !phoneVerified)) ? '<div class="form-actions"><button type="button" class="btn" data-auth-action="verify-account-contacts">Verifikasi kontak sekarang</button></div>' : ''}</section>
       <section class="card"><h2>Akun tertaut & login cepat</h2><p class="caption">Tautkan akun eksternal untuk simulasi MFA dan sign-in. Verifikasi OTP ke kontak SiZisNur tetap diperlukan pada prototype ini.</p><div class="mini-list">${socialMarkup}</div><div class="alert warn">Koneksi OAuth Google, Facebook, dan Microsoft belum tersedia pada prototype browser. Status tautan di bawah hanya simulasi lokal dan belum membuktikan kepemilikan akun provider.</div></section>
-      <section class="card"><h2>Keamanan password</h2><p class="caption">Perubahan password memerlukan password saat ini dan verifikasi OTP pada semua kontak akun yang tersedia.</p><form data-auth-form="change-password"><div class="grid-form">${A.fld('Password saat ini *','currentPassword','','password','required autocomplete="current-password"')}${A.fld('Password baru *','password','','password','required minlength="8" autocomplete="new-password"')}${A.fld('Ulangi password baru *','passwordConfirm','','password','required minlength="8" autocomplete="new-password"')}</div><div class="form-actions"><button class="btn primary" type="submit">Ubah password</button><button class="btn ghost" type="button" data-auth-action="forgot-from-account">Lupa password?</button></div></form></section>
+      <section class="card"><h2>Keamanan password</h2><p class="caption">Perubahan password memerlukan password saat ini dan verifikasi OTP pada semua kontak akun yang tersedia.</p><form data-auth-form="change-password"><div class="grid-form">${A.fld('Password saat ini *','currentPassword','','password','required autocomplete="current-password"')}${A.fld('Password baru *','password','','password','required minlength="12" autocomplete="new-password"')}${A.fld('Ulangi password baru *','passwordConfirm','','password','required minlength="12" autocomplete="new-password"')}</div><div class="form-actions"><button class="btn primary" type="submit">Ubah password</button><button class="btn ghost" type="button" data-auth-action="forgot-from-account">Lupa password?</button></div></form></section>
       <div class="alert light">SiZisNur masih berupa prototype browser. OTP demo terlihat pada layar dan data tersimpan di perangkat ini; jangan gunakan data atau password pribadi yang sebenarnya.</div>`
   }
   function authShell(title, description, body) {
@@ -323,9 +331,9 @@
   function socialButtons() {
     return `<div class="auth-divider"><span>atau masuk dengan</span></div>
       <div class="auth-social-grid">
-        <button type="button" class="auth-social" data-auth-social="Google"><b class="social-google">G</b>Google</button>
-        <button type="button" class="auth-social" data-auth-social="Facebook"><b class="social-facebook">f</b>Facebook</button>
-        <button type="button" class="auth-social" data-auth-social="Microsoft"><b class="social-microsoft">M</b>Microsoft</button>
+        <button type="button" class="auth-social" data-auth-social="Google"><iconify-icon icon="logos:google-icon" aria-hidden="true"></iconify-icon>Google</button>
+        <button type="button" class="auth-social" data-auth-social="Facebook"><iconify-icon icon="logos:facebook" aria-hidden="true"></iconify-icon>Facebook</button>
+        <button type="button" class="auth-social" data-auth-social="Microsoft"><iconify-icon icon="logos:microsoft-icon" aria-hidden="true"></iconify-icon>Microsoft</button>
       </div><p class="caption">Login sosial tersedia sebagai simulasi alur. OAuth sebenarnya tetap memerlukan konfigurasi provider dan backend.</p>`
   }
   function loginMarkup(role) {
@@ -378,8 +386,8 @@
           ${A.fld('Nomor HP (opsional)','phone','','tel','autocomplete="tel"')}
           ${A.fld('Email (opsional)','email','','email','autocomplete="email"')}
           ${A.textarea('Alamat lengkap *','address','').replace('<textarea ', '<textarea required ')}
-          ${A.fld('Buat password *','password','','password','required minlength="8" autocomplete="new-password"')}
-          ${A.fld('Ulangi password *','passwordConfirm','','password','required minlength="8" autocomplete="new-password"')}
+          ${A.fld('Buat password *','password','','password','required minlength="12" autocomplete="new-password"')}
+          ${A.fld('Ulangi password *','passwordConfirm','','password','required minlength="12" autocomplete="new-password"')}
         </div>
         <div class="alert light">Email dan nomor HP tidak harus diisi keduanya. Minimal satu kontak pribadi yang aktif dan valid wajib diisi; setiap kontak yang dimasukkan akan diverifikasi melalui OTP simulasi sebelum akun dibuat.</div>
         <div class="form-actions"><button class="btn primary auth-submit" type="submit">Buat akun Muzakki</button></div>
@@ -404,8 +412,8 @@
   function firstPasswordMarkup() {
     return authShell('Buat password baru', 'Akun Admin lembaga ini baru saja diaktifkan. Ganti password sementara sebelum masuk ke ruang kerja lembaga.',
       `<form class="auth-form" data-auth-form="first-password">
-        <div class="field"><label>Password baru</label><input name="password" type="password" minlength="8" autocomplete="new-password" required></div>
-        <div class="field"><label>Ulangi password baru</label><input name="passwordConfirm" type="password" minlength="8" autocomplete="new-password" required></div>
+        <div class="field"><label>Password baru</label><input name="password" type="password" minlength="12" autocomplete="new-password" required></div>
+        <div class="field"><label>Ulangi password baru</label><input name="passwordConfirm" type="password" minlength="12" autocomplete="new-password" required></div>
         <div class="form-actions"><button class="btn primary auth-submit" type="submit">Simpan password dan lanjutkan</button></div>
       </form>`)
   }
@@ -688,7 +696,7 @@
     if (!name || (!phone && !email) || !address) throw new Error('Nama, alamat, dan minimal satu kontak aktif (email atau nomor HP) wajib diisi.')
     if (email && !validEmailInput(email)) throw new Error('Format email belum valid.')
     if (phone && !validPhoneInput(phone)) throw new Error('Nomor HP hanya boleh berisi angka dan tanda pemisah yang wajar (9–15 digit).')
-    if (password.length < 8) throw new Error('Password harus minimal 8 karakter.')
+    if (!validateStrongPassword(password)) throw new Error(`Password belum memenuhi ketentuan: ${passwordRules}.`)
     if (password !== String(data.passwordConfirm || '')) throw new Error('Konfirmasi password tidak sama.')
     const phoneKey = fmtPhone(phone)
     if (db.accounts.some((account) => (email && fmtEmail(account.email) === email) || (phoneKey && fmtPhone(account.phone) === phoneKey)) || db.users.some((user) => user.role === 'Muzakki' && ((email && fmtEmail(user.email) === email) || (phoneKey && fmtPhone(user.phone || db.accounts.find((account) => account.userId === user.id)?.phone) === phoneKey)))) {
@@ -780,7 +788,7 @@
     if (!user) throw new Error('Sesi akun tidak ditemukan.')
     if (!await verifyPassword(data.currentPassword, user.passwordAuth)) throw new Error('Password saat ini tidak sesuai.')
     const password = String(data.password || '')
-    if (password.length < 8) throw new Error('Password baru harus minimal 8 karakter.')
+    if (!validateStrongPassword(password)) throw new Error(`Password baru belum memenuhi ketentuan: ${passwordRules}.`)
     if (password !== String(data.passwordConfirm || '')) throw new Error('Konfirmasi password baru tidak sama.')
     startOtpFlow({ purpose: 'password-change', user, channels: contactChannels(user, false), data: { password }, origin: 'account' })
     A.toast('Verifikasi OTP diperlukan sebelum password dapat diubah.', 'success')
@@ -789,7 +797,7 @@
     const user = db.users.find((item) => item.id === state.pendingAuthUserId && item.active)
     if (!user || !user.mustChangePassword) throw new Error('Sesi penggantian password tidak tersedia. Silakan login kembali.')
     const password = String(data.password || '')
-    if (password.length < 8) throw new Error('Password baru harus minimal 8 karakter.')
+    if (!validateStrongPassword(password)) throw new Error(`Password baru belum memenuhi ketentuan: ${passwordRules}.`)
     if (password !== String(data.passwordConfirm || '')) throw new Error('Konfirmasi password tidak sama.')
     user.passwordAuth = await hashPassword(password)
     user.mustChangePassword = false
@@ -842,8 +850,8 @@
     }
     const password = String(data.password || '')
     const confirm = String(data.passwordConfirm || '')
-    if (!user && password.length < 8) throw new Error('Password awal wajib diisi minimal 8 karakter.')
-    if (password && password.length < 8) throw new Error('Password harus minimal 8 karakter.')
+    if (!user && !validateStrongPassword(password)) throw new Error(`Password awal wajib memenuhi ketentuan: ${passwordRules}.`)
+    if (password && !validateStrongPassword(password)) throw new Error(`Password harus memenuhi ketentuan: ${passwordRules}.`)
     if (password && password !== confirm) throw new Error('Konfirmasi password tidak sama.')
     const credential = password ? await hashPassword(password) : null
     const isNew = !user
@@ -928,7 +936,7 @@
     const platform = window.__SIZISNUR_PLATFORM_ADMIN
     if (!platform?.rootUser?.()) throw new Error('Hanya Admin SiZisNur yang dapat membuat lembaga.')
     const password = String(data.adminPassword || '')
-    if (password.length < 8 || password !== String(data.adminPasswordConfirm || '')) throw new Error('Password Admin awal minimal 8 karakter dan konfirmasinya harus sama.')
+    if (!validateStrongPassword(password) || password !== String(data.adminPasswordConfirm || '')) throw new Error(`Password Admin awal harus memenuhi ketentuan (${passwordRules}) dan konfirmasinya harus sama.`)
     const credential = await hashPassword(password)
     const tenant = platform.makeTenant({ ...data, status: db.platformSettings?.defaultTenantStatus || 'aktif' })
     const adminEmail = fmtEmail(data.adminEmail)
@@ -1043,7 +1051,7 @@
         const user = allAccounts().find((item) => item.id === state.authResetUserId && item.active !== false)
         if (!user) throw new Error('Sesi pemulihan tidak ditemukan. Mulai ulang dari halaman login atau pengaturan akun.')
         const password = String(data.password || '')
-        if (password.length < 8) throw new Error('Password baru minimal 8 karakter.')
+        if (!validateStrongPassword(password)) throw new Error(`Password baru belum memenuhi ketentuan: ${passwordRules}.`)
         if (password !== String(data.passwordConfirm || '')) throw new Error('Konfirmasi password tidak sama.')
         user.passwordAuth = await hashPassword(password)
         user.mustChangePassword = false
@@ -1069,7 +1077,7 @@
   }, true)
 
   window.__SIZISNUR_AUTH = {
-    hashPassword, verifyPassword, authenticate, authMarkup, initializeCredentials,
+    hashPassword, verifyPassword, validateStrongPassword, authenticate, authMarkup, initializeCredentials,
     accountSettingsMarkup, contactChannels, startOtpFlow, completeOtpFlow, resendOtpFlow, getOtpChallenges: () => findFlowChallenges(),
     get ready() { return authReady }, defaultPassword,
   }

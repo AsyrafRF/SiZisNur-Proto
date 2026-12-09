@@ -98,3 +98,10 @@ Sebelum produksi:
 4. Implementasikan OAuth/OIDC nyata untuk provider terpilih dan MFA berbasis faktor yang diverifikasi server; jangan menganggap penanda `local-simulation` sebagai tautan eksternal.
 5. Tinjau ambang kemiripan nama dengan data sintetis yang beragam dan UAT stakeholder. Ambang ini hanya heuristic untuk mengundang konfirmasi; jangan pernah menolak/menyatukan orang secara otomatis atas dasar skor nama.
 6. Lakukan tinjauan privasi dan minimisasi tampilan data. Alamat/kontak yang disamarkan tetap merupakan data personal; batasi kepada petugas berwenang dan catat aksesnya.
+
+
+## 7. Kebijakan password dan UI progresif
+
+Semua password baru pada registrasi Muzakki, akun Panitia, Admin awal, penggantian password pertama, perubahan password akun, dan pemulihan password wajib minimal 12 karakter serta memiliki huruf besar, huruf kecil, angka, dan simbol. UI menampilkan progres kriteria, meter kekuatan, kecocokan konfirmasi, dan kontrol tampil/sembunyikan password. Handler proses memvalidasi ulang sebelum penyimpanan/OTP. Rincian implementasi terdapat pada `docs/PASSWORD_DAN_LOGIN_SOSIAL.md`.
+
+Ikon Google, Facebook, dan Microsoft pada login dan akun tertaut memakai Iconify. Status tautan tetap simulasi lokal; perubahan ikon tidak menambahkan OAuth.

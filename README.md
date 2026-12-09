@@ -368,3 +368,8 @@ Pada **Data Muzakki**, Admin/Operator/Amil dapat mencatat warga walk-in; pada **
 Jika transaksi konter mengubah data **Muzakki terdaftar**, aplikasi menampilkan konfirmasi tambahan yang merangkum perubahan data dan meminta petugas memastikan koreksi telah dikonfirmasi langsung kepada warga. Membatalkan dialog menghentikan simpan transaksi dan perubahan identitas. Gerbang ini hanya pada jalur konter dan tidak mengubah hak akses per role.
 
 Sebaliknya, **registrasi akun Muzakki mandiri** dan **Formulir Publik** tetap mewajibkan minimal satu kontak pribadi yang aktif dan valid: email atau nomor HP. Mengisi keduanya tidak diwajibkan, tetapi semua kontak yang diisi harus lolos validasi format dan menyelesaikan OTP simulasi masing-masing sebelum akun/person dibuat. OTP tetap simulasi lokal yang tampil pada browser dan bukan pengiriman/verifikasi provider sungguhan. Lihat `docs/LOGIN_REGISTER_DAN_AKSES_DEMO.md`, `docs/INPUT_TRANSAKSI_TERPADU.md`, serta `docs/PORTAL_ZAKAT_PUBLIK_EVALUASI.md`.
+
+
+## Kebijakan password dan login sosial
+
+Password baru pada seluruh alur pembuatan, penggantian, dan pemulihan wajib minimal 12 karakter serta mengandung huruf besar, huruf kecil, angka, dan simbol. Form menyediakan indikator kekuatan progresif dan pemeriksaan konfirmasi. Ikon Google, Facebook, dan Microsoft memakai Iconify; provider tetap simulasi lokal, bukan OAuth. Lihat [`docs/PASSWORD_DAN_LOGIN_SOSIAL.md`](docs/PASSWORD_DAN_LOGIN_SOSIAL.md).

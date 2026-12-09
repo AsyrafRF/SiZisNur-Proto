@@ -1,3 +1,11 @@
+## Penguatan password progresif dan ikon provider sosial — 9 Desember 2026
+
+- Menyatukan kebijakan password baru pada registrasi Muzakki, pembuatan/edit akun Panitia, pembuatan Admin awal, penggantian password pertama, perubahan password dari Akun & Keamanan, dan pemulihan password: minimal 12 karakter serta wajib mengandung huruf besar, huruf kecil, angka, dan simbol.
+- Menambahkan panduan kekuatan password yang reaktif pada form password baru, indikator tiap kriteria, meter progres, validasi kecocokan konfirmasi saat mengetik, serta kontrol tampil/sembunyikan password. Password login dan password saat ini tidak diberi indikator pembuatan password.
+- Validasi tetap diperiksa kembali pada handler proses sebelum OTP atau penyimpanan kredensial; atribut HTML `minlength` juga diselaraskan. Hash PBKDF2, alur OTP, role, pemisahan tenant, struktur database, dan workflow bisnis yang ada tidak diubah.
+- Tombol login sosial dan daftar akun tertaut memakai ikon brand Iconify untuk Google, Facebook, dan Microsoft. Status provider tetap `local-simulation`; tidak menambahkan OAuth atau mengubah proses OTP.
+- Menambahkan `docs/PASSWORD_DAN_LOGIN_SOSIAL.md`, memperbarui dokumentasi login/keamanan, dan menaikkan cache shell Service Worker agar aset UI baru terambil.
+
 ## Ekspor arsip periode ke workbook XLSX — 8 Desember 2026
 
 - Menambahkan tombol **Unduh arsip XLSX** pada baris periode berstatus `arsip` di menu Periode Zakat akun Admin Lembaga. Periode aktif dan draf tidak menampilkan aksi ini.
