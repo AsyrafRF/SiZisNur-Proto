@@ -1,5 +1,5 @@
 /* Local-first shell cache only. Transaction sync still requires an authenticated API. */
-const CACHE_NAME = 'sizisnur-shell-20261209-1612'
+const CACHE_NAME = 'sizisnur-shell-20261210-2237'
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './css/style.css', './css/public-portal.css', './css/ui-enhancements.css', './css/password-strength.css',
   './js/app.js', './js/revision-v5.js', './js/platform-admin.js', './js/site-contact.js', './js/public-portal.js', './js/prototype-settings.js', './js/authentication.js', './js/password-strength.js', './js/identity-validation.js', './js/public-intake.js', './js/site-pages.js', './js/error-pages.js', './js/ui-enhancements.js', './js/qrcode.js', './js/qr-image.js', './js/jsqr.js',

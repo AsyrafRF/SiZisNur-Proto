@@ -91,7 +91,7 @@ function workbookEntries(buffer) {
 ;(async () => {
   const periodId = 'PR-ARCHIVE-EXPORT-TEST'
   db.periods.push({
-    id: periodId, tenantId: 'TN-ANNUR', name: 'Periode Arsip Uji Ekspor',
+    id: periodId, tenantId: 'TN-ANNUR', name: 'Periode Arsip Uji Ekspor', isRamadan: true,
     status: 'arsip', openedAt: '2026-03-01T00:00:00.000Z', closedAt: '2026-03-30',
   })
   db.periods.push({
@@ -245,6 +245,8 @@ function workbookEntries(buffer) {
     .map(([, content]) => content)
     .join('\n')
   assert.ok(allWorksheetXml.includes(periodId))
+  assert.ok(allWorksheetXml.includes('Periode Arsip Uji Ekspor · Ramadhan'), 'archive workbook labels Ramadan periods in the period name')
+  assert.ok(allWorksheetXml.includes('Di dalam bulan Ramadhan'), 'archive workbook records the explicit period classification')
   assert.ok(allWorksheetXml.includes('TX-ARCHIVE-OK'))
   assert.ok(allWorksheetXml.includes('TX-ARCHIVE-LEGACY'), 'legacy transactions within period dates are included')
   assert.ok(allWorksheetXml.includes('DEP-ARCHIVE-OK'))

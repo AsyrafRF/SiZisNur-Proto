@@ -115,10 +115,11 @@ assert.ok(app.modalHtml().includes('Cetak / Simpan PDF'));
 assert.ok(db.audit.some((item) => item.type === 'MUSTAHIK_KARTU' && item.detail.includes(mustahik.registrationId)), 'first card issuance is audited');
 
 // Relawan scanning is still constrained to tenant + assigned batch and never auto-confirms receipt.
+db.periods.push({ id: 'PR-1448', tenantId: 'TN-ANNUR', name: 'Ramadhan 1448 H', isRamadan: true, status: 'draf' });
 db.batches ||= [];
 const allocation = {
   id: 'AL-MUSTAHIK-CARD-TEST', tenantId: 'TN-ANNUR', periodId: 'PR-1448',
-  name: 'Alokasi uji Kartu Mustahik', status: 'disetujui',
+  name: 'Alokasi uji Kartu Mustahik', status: 'disetujui', fundCategory: 'Zakat Fitrah', distributionMode: 'internal',
   items: [{ mustahikId: mustahik.id, money: 50000, rice: 2.5 }],
 };
 db.allocations.push(allocation);

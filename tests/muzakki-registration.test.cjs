@@ -217,7 +217,7 @@ console.log('PASS — pilihan lembaga menampilkan ID unik, alamat, daerah, peta 
 
 
 // Counter operator keeps the existing-record / new-record selector and gains search + QR lookup.
-if (!bridge.db.periods.some((item) => item.tenantId === 'TN-ANNUR' && item.status === 'aktif')) bridge.db.periods.push({ id: 'PR-CARD-TEST', tenantId: 'TN-ANNUR', name: 'Periode uji kartu', status: 'aktif' });
+if (!bridge.db.periods.some((item) => item.tenantId === 'TN-ANNUR' && item.status === 'aktif')) bridge.db.periods.push({ id: 'PR-CARD-TEST', tenantId: 'TN-ANNUR', name: 'Periode uji kartu', isRamadan: true, status: 'aktif' });
 bridge.login('US-OPR', false);
 app.navigateRef('transactions');
 const nicknameCounterPerson = bridge.db.persons.find((item) => item.tenantId === 'TN-ANNUR');

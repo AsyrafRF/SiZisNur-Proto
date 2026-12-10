@@ -32,7 +32,7 @@ const document = {
 const window = { localStorage, sessionStorage, crypto: crypto.webcrypto, addEventListener() {}, scrollTo() {}, open() { return null } }
 const context = {
   window, document, elements, localStorage, sessionStorage, console: { ...console, error() {} }, Date, Math, JSON, Map, Set,
-  Blob: function Blob() {}, URL: {}, FormData: function FormData() { return { entries() { return [] } } },
+  Blob: function Blob() {}, URL: {}, FormData: function FormData(form) { return { entries() { return Object.entries(form?.data || {}) } } },
   setInterval() {}, clearInterval() {}, Intl, Number, String, Object, Array, RegExp, Error, Promise,
   setTimeout() { return 0 }, clearTimeout() {}, navigator: { onLine: true, userAgent: 'period-delete-test' },
 }
@@ -42,8 +42,8 @@ vm.runInContext(source, context, { timeout: 12000 })
 const A = window.__SiZisNurBridge
 assert.ok(A, 'the application bridge should be available')
 A.db.periods.push(
-  { id: 'PR-1447', tenantId: 'TN-ANNUR', name: 'Periode Aktif Uji', status: 'aktif', openedAt: '2026-03-05' },
-  { id: 'PR-1448', tenantId: 'TN-ANNUR', name: 'Periode Draf Terhubung Uji', status: 'draf', openedAt: null, closedAt: null },
+  { id: 'PR-1447', tenantId: 'TN-ANNUR', name: 'Periode Aktif Uji', isRamadan: true, status: 'aktif', openedAt: '2026-03-05' },
+  { id: 'PR-1448', tenantId: 'TN-ANNUR', name: 'Periode Draf Terhubung Uji', isRamadan: false, status: 'draf', openedAt: null, closedAt: null },
 )
 A.db.allocations.push({ id: 'AL-001', tenantId: 'TN-ANNUR', periodId: 'PR-1448', name: 'Alokasi Uji', status: 'draf', items: [] })
 A.db.distributions.push({ id: 'DS-001', tenantId: 'TN-ANNUR', periodId: 'PR-1448', allocationId: 'AL-001', mustahikId: 'MS-01', status: 'tersalurkan' })
@@ -63,7 +63,7 @@ function click(action, id) {
 
 const emptyDraft = {
   id: 'PR-EMPTY-DRAFT', tenantId: 'TN-ANNUR', name: 'Draf Kosong untuk Uji',
-  status: 'draf', openedAt: null, closedAt: null,
+  isRamadan: false, status: 'draf', openedAt: null, closedAt: null,
 }
 A.db.periods.push(emptyDraft)
 A.render()
@@ -90,6 +90,30 @@ click('period-delete', linkedDraft.id)
 assert.ok(A.db.periods.some((period) => period.id === linkedDraft.id), 'a linked draft cannot be deleted')
 assert.equal(A.db.allocations.filter((item) => item.periodId === linkedDraft.id).length, originalAllocationCount, 'linked allocations must remain untouched')
 assert.equal(A.state.modal, null, 'a linked draft should be blocked before a confirmation modal opens')
+
+
+// New periods require an explicit Ramadhan/outside-Ramadhan choice and show the persisted label.
+click('period-new')
+assert.match(elements['modal-root'].innerHTML, /name="isRamadan"[^>]*required/)
+assert.ok(elements['modal-root'].innerHTML.includes('Pilih klasifikasi periode'))
+function submitForm(data) {
+  const form = { dataset: { form: 'period-new' }, data }
+  const event = {
+    target: { closest(selector) { return selector === 'form[data-form]' ? form : null } },
+    preventDefault() {},
+  }
+  for (const listener of listeners.submit || []) listener(event)
+}
+const beforeUnclassified = A.db.periods.length
+submitForm({ name: 'Periode Tanpa Klasifikasi', isRamadan: '' })
+assert.equal(A.db.periods.length, beforeUnclassified, 'a period cannot be saved without selecting its classification')
+submitForm({ name: 'Periode Ramadhan Baru', isRamadan: 'yes' })
+const newRamadanPeriod = A.db.periods.find((period) => period.name === 'Periode Ramadhan Baru')
+assert.ok(newRamadanPeriod && newRamadanPeriod.isRamadan === true)
+A.state.page = 'periods'; A.render()
+assert.match(elements.app.innerHTML, /Periode Ramadhan Baru[\s\S]*?Ramadhan/)
+A.state.page = 'dashboard'; A.render()
+assert.ok(elements.app.innerHTML.includes('Periode Aktif Uji · Ramadhan'), 'main dashboard period label identifies the active Ramadhan period')
 
 // Directly invoking the confirmation action cannot delete active or archived periods.
 const archived = { id: 'PR-ARCHIVE-TEST', tenantId: 'TN-ANNUR', name: 'Arsip Uji', status: 'arsip', openedAt: '2026-01-01', closedAt: '2026-01-02' }

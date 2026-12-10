@@ -1,5 +1,14 @@
 # Hasil Pemeriksaan SiZisNur V5
 
+## Klasifikasi periode Ramadhan dan kebijakan penyaluran dana — 10 Desember 2026
+
+- Admin wajib memilih klasifikasi Ramadhan/di luar Ramadhan saat membuat draf periode; label periode dipakai pada dashboard, daftar periode, riwayat terkait, kanal publik, filter laporan, dan metadata ekspor arsip. Migrasi data periode lama yang belum memiliki atribut klasifikasi menggunakan nama periode sebagai heuristik sekali jalan; periode baru selalu meminta pilihan eksplisit.
+- Zakat Fitrah disembunyikan dan ditolak oleh validasi transaksi di luar Ramadhan. Fitrah hanya dapat dialokasikan pada periode Ramadhan ke Mustahik terverifikasi dari delapan asnaf. Fidyah dan Kafarat tersedia pada seluruh periode, tetapi hanya untuk Fakir/Miskin terverifikasi.
+- Zakat Maal, Zakat Profesi, dan Infak/Sedekah tetap masuk rincian penerimaan/arsip periode, tetapi tidak menjadi saldo alokasi internal maupun batch Relawan. Saldo Fitrah/Fidyah/Kafarat dipisahkan berdasarkan kategori; sumber dana historis yang tidak dapat dipetakan tidak ditebak.
+- `node --test tests/*.test.cjs` — **Lulus: 40/40 suite, 0 gagal**. `node --check` untuk seluruh JavaScript pada `js/` dan `service-worker.js` — **Lulus**. Regresi khusus: `tests/period-draft-delete.test.cjs`, `tests/period-archive-export.test.cjs`, dan `tests/ramadan-fund-policy.test.cjs`.
+- Matriks operasional, migrasi data lama, dan batas prototype dijelaskan pada `KEBIJAKAN_PERIODE_DAN_DISTRIBUSI_ZIS.md`.
+
+
 ## Ekspor arsip periode XLSX — 8 Desember 2026
 
 - `node tests/period-archive-export.test.cjs` — Lulus: workbook multi-sheet untuk periode arsip, koleksi dengan `periodId`, catatan turunan melalui relasi transaksi/shift/koreksi/jurnal/antrean, baseline dan perubahan riwayat aturan, audit/notifikasi dalam rentang tanggal, referensi identitas, isolasi tenant, penolakan periode aktif/lintas tenant/non-Admin, serta tidak ada mutasi data saat ekspor.

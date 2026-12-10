@@ -103,7 +103,7 @@ function updateCategory(category, overrides = {}) {
   const summary = { innerHTML: '' };
   const parentForm = { dataset: { tenantId: 'TN-ANNUR' } };
   const form = {
-    dataset: {},
+    dataset: { isRamadan: 'yes' },
     matches(selector) { return selector === '[data-shared-transaction="yes"]'; },
     closest(selector) { return selector === 'form' ? parentForm : null; },
     querySelectorAll(selector) { return selector === '[data-transaction-line]' ? [row] : []; },
@@ -117,7 +117,7 @@ function updateMultipleRows(rows, targetCount = 2) {
   const summary = { innerHTML: '' };
   const addLine = { textContent: '', disabled: false };
   const form = {
-    dataset: { defaultFitrahCount: String(targetCount), syncFitrahCount: 'yes' },
+    dataset: { defaultFitrahCount: String(targetCount), syncFitrahCount: 'yes', isRamadan: 'yes' },
     matches(selector) { return selector === '[data-shared-transaction="yes"]'; },
     closest() { return null; },
     querySelectorAll(selector) {
@@ -211,7 +211,7 @@ const fitrahWithIrrelevantValues = payment({
   'lines[0][kafaratType]': 'puasa',
   'lines[0][kafaratFeedingConfirmed]': 'yes',
   'lines[0][value]': '45.000',
-});
+}, undefined, { isRamadan: true });
 assert.equal(fitrahWithIrrelevantValues.lines[0].assetsValue, 0, 'irrelevant asset input is not retained on Fitrah');
 assert.equal(fitrahWithIrrelevantValues.breakdown[0].haulComplete, 'no');
 assert.equal(fitrahWithIrrelevantValues.breakdown[0].professionPeriod, 'monthly');

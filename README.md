@@ -373,3 +373,10 @@ Sebaliknya, **registrasi akun Muzakki mandiri** dan **Formulir Publik** tetap me
 ## Kebijakan password dan login sosial
 
 Password baru pada seluruh alur pembuatan, penggantian, dan pemulihan wajib minimal 12 karakter serta mengandung huruf besar, huruf kecil, angka, dan simbol. Form menyediakan indikator kekuatan progresif dan pemeriksaan konfirmasi. Ikon Google, Facebook, dan Microsoft memakai Iconify; provider tetap simulasi lokal, bukan OAuth. Lihat [`docs/PASSWORD_DAN_LOGIN_SOSIAL.md`](docs/PASSWORD_DAN_LOGIN_SOSIAL.md).
+
+
+## 21. Klasifikasi periode Ramadhan dan kebijakan distribusi ZIS
+
+Admin Lembaga wajib memilih klasifikasi periode **Ramadhan** atau **di luar Ramadhan** ketika membuat draf. Klasifikasi memberi label khusus pada periode Ramadhan dan mengatur ketersediaan Fitrah. Zakat Fitrah hanya dapat dicatat dan disalurkan pada periode Ramadhan serta dapat diterima semua delapan asnaf; Fidyah dan Kafarat tersedia di semua periode tetapi hanya dapat disalurkan kepada Fakir/Miskin. Zakat Maal, Zakat Profesi, dan Infak/Sedekah tetap tercatat dan diarsipkan, tanpa alokasi atau batch distribusi internal. Saldo Fitrah, Fidyah, dan Kafarat dipisah per kategori sumber dana.
+
+Lihat [`docs/KEBIJAKAN_PERIODE_DAN_DISTRIBUSI_ZIS.md`](docs/KEBIJAKAN_PERIODE_DAN_DISTRIBUSI_ZIS.md) untuk matriks aturan, migrasi periode historis, validasi tiap tahap, dan batas penggunaan prototype.

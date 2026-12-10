@@ -1,5 +1,15 @@
 # Changelog SiZisNur Prototype
 
+## Klasifikasi periode Ramadhan dan kebijakan distribusi dana ZIS — 10 Desember 2026
+
+- Menambahkan pilihan wajib **Di dalam bulan Ramadhan** atau **Di luar bulan Ramadhan** saat Admin Lembaga membuat draf periode. Klasifikasi disimpan pada atribut `isRamadan` dan ditampilkan sebagai label khusus pada dashboard, daftar periode, riwayat terkait, kanal publik, filter laporan, serta metadata ekspor arsip. Periode lama yang belum memiliki klasifikasi dimigrasikan satu kali menggunakan nama periode sebagai heuristik; periode baru selalu meminta pilihan secara eksplisit.
+- Membatasi **Zakat Fitrah** hanya pada periode Ramadhan. Kategori ini disembunyikan dan tetap ditolak oleh validasi bila dikirim pada periode di luar Ramadhan, termasuk melalui jalur input transaksi yang berbeda.
+- Menerapkan kelayakan penerima berdasarkan sumber dana: **Zakat Fitrah** dapat disalurkan kepada Mustahik terverifikasi dari seluruh delapan asnaf; **Fidyah** dan **Kafarat** hanya kepada Mustahik terverifikasi kategori Fakir atau Miskin.
+- Menetapkan **Zakat Maal**, **Zakat Profesi**, dan **Infak/Sedekah** sebagai penerimaan yang dicatat serta diarsipkan pada periode, tanpa saldo alokasi maupun batch distribusi internal karena penyalurannya dilakukan di luar sistem.
+- Memisahkan saldo siap alokasi untuk Fitrah, Fidyah, dan Kafarat berdasarkan kategori sumber dana agar saldo tidak saling menutup. Validasi sumber dana dan asnaf diterapkan kembali pada tahapan alokasi, persetujuan, pembentukan batch, dan konfirmasi penyaluran. Riwayat alokasi lama yang sumber dananya tidak dapat dipetakan ditahan untuk pemeriksaan, bukan diasumsikan sebagai kategori tertentu.
+- Menambahkan `docs/KEBIJAKAN_PERIODE_DAN_DISTRIBUSI_ZIS.md`, memperbarui README, cakupan fitur, dokumentasi transaksi, dan hasil QA. Menambahkan `tests/ramadan-fund-policy.test.cjs` serta memperluas pengujian periode, transaksi, formulir publik, distribusi Mustahik, dan ekspor arsip. Seluruh 40 suite pengujian otomatis lulus; pemeriksaan sintaks JavaScript dan Service Worker juga lulus. Cache shell Service Worker dinaikkan agar aset terbaru dimuat.
+
+
 ## Penguatan password progresif dan ikon provider sosial — 9 Desember 2026
 
 - Menyatukan kebijakan password baru pada registrasi Muzakki, pembuatan/edit akun Panitia, pembuatan Admin awal, penggantian password pertama, perubahan password dari Akun & Keamanan, dan pemulihan password: minimal 12 karakter serta wajib mengandung huruf besar, huruf kecil, angka, dan simbol.

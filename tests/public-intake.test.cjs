@@ -51,7 +51,7 @@ vm.runInContext(source, context, { timeout: 15000 })
 const A = window.__SiZisNurBridge
 const portal = window.__SIZISNUR_PUBLIC_INTAKE
 assert.ok(portal, 'public intake module should register')
-A.db.periods.push({ id: 'PR-1447', tenantId: 'TN-ANNUR', name: 'Periode Uji Publik', status: 'aktif', openedAt: '2026-03-05' })
+A.db.periods.push({ id: 'PR-1447', tenantId: 'TN-ANNUR', name: 'Periode Uji Publik', isRamadan: true, status: 'aktif', openedAt: '2026-03-05' })
 
 function setUser(id) {
   A.session = { userId: id, remember: false, lastActive: Date.now(), scope: 'tenant' }
