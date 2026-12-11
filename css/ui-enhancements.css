@@ -320,15 +320,6 @@ html.sn-aos-fallback .landing-page [data-aos="fade"] { transform: none; }
   from { opacity: 0; transform: translateY(-5px) scale(.985); }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
-
-/* Logo sits directly beneath each membership status badge on the Muzakki service list. */
-.tenant-membership-status-stack {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 8px;
-  min-width: 58px;
-}
 .tenant-membership-logo {
   position: relative;
   display: grid;

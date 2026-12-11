@@ -66,7 +66,6 @@ bridge.state.page = 'muzakki-services'
 bridge.render()
 let html = app.html()
 assert.match(html, /MAN-06426 · Perumahan VPA - Marbella 2/, 'a linked standalone Muzakki should see the selected tenant context')
-assert.match(html, /tenant-membership-status-stack/, 'the membership status column should include the tenant logo')
 assert.match(html, /assets\/masjid-annur\.avif/, 'the included Masjid An-Nur logo should be used for its seeded membership')
 
 const standalone = {
