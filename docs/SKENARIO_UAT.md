@@ -103,13 +103,14 @@ Semua data pada prototype adalah data demo lokal. Jangan memakai identitas warga
 
 ## E. Koreksi terkendali dan audit
 
-1. Masuk sebagai Amil atau Operator. Ajukan koreksi pada transaksi yang sudah dibayar.
-2. Isi nilai usulan uang dan beras serta alasan. Pastikan transaksi asal tidak berubah.
-3. Masuk sebagai Bendahara, tinjau permintaan, lalu setujui atau tolak.
-4. Bila disetujui, pastikan delta uang dan beras tampil pada ringkasan efektif serta jurnal uang dan persediaan beras tercatat sebagai entri terpisah.
-5. Masuk sebagai Pengurus dan pastikan dapat membaca permintaan serta keputusan tanpa tombol untuk mengubah data.
-6. Buka Audit dan periksa status rantai SHA-256.
-7. Untuk uji teknis di lingkungan terisolasi, ubah satu detail entri audit melalui DevTools lalu periksa bahwa validasi rantai mendeteksi perubahan. Pulihkan data demo sesudah uji.
+1. Masuk sebagai Amil atau Operator. Ajukan koreksi pada transaksi berstatus Paid/Disetor/Kas diterima/Terverifikasi. Isi nominal tujuan uang dan beras serta alasan; pastikan transaksi sumber tidak berubah.
+2. Ajukan permintaan kedua untuk transaksi yang sama sebelum keputusan. Sistem harus menolak duplikasi permintaan aktif. Pada permintaan pertama, pastikan pemohon dapat menarik permintaan miliknya selagi masih Menunggu dengan alasan wajib; nominal dan jurnal tidak boleh berubah.
+3. Ajukan ulang koreksi, lalu masuk sebagai Bendahara. Tinjau nilai efektif saat ini, nilai saat diajukan, nilai tujuan, dan alasan. Setujui satu permintaan dan tolak permintaan terpisah; penolakan harus menjaga nominal efektif dan tidak membuat jurnal.
+4. Bila disetujui sebelum tahap fisik, pastikan nominal harapan berita acara berubah ke nilai efektif terbaru. Masukkan kas fisik sesuai nilai terbaru dan lanjutkan tahap rekening. Setoran hanya menjadi Terverifikasi bila kedua tahap cocok.
+5. Uji juga setoran yang sudah Terverifikasi sebelum koreksi disetujui. Pastikan nilai kas fisik, rekening, nomor referensi, dan catatan lama tetap tersimpan sebagai riwayat; status kembali ke `selisih`/Tahap 1 atau `selisih_bank`/Tahap 2 sesuai bukti yang tidak cocok. Selesaikan ulang tahapan hingga Terverifikasi.
+6. Pastikan jurnal dasar tetap mencatat nilai transaksi sumber, sedangkan perubahan tercatat sebagai jurnal delta uang dan beras secara terpisah. Verifikasi ulang setoran tidak boleh menggandakan jurnal dasar. Kasus data lama hanya boleh dinormalisasi jika nominal dasar lama dan jurnal delta dapat dibuktikan cocok.
+7. Masuk sebagai Pengurus dan pastikan dapat membaca permintaan serta keputusan tanpa tombol untuk mengubah data. Buka Audit dan periksa jejak pengajuan, pembatalan/keputusan, dan perubahan tahapan berita acara.
+8. Untuk uji teknis di lingkungan terisolasi, ubah satu detail entri audit melalui DevTools lalu periksa bahwa validasi rantai mendeteksi perubahan. Pulihkan data demo sesudah uji.
 
 ## F. Persetujuan alokasi dan distribusi batch
 

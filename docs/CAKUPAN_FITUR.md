@@ -58,7 +58,7 @@ Perhatian: pemisahan di atas hanya pemisahan logis pada prototype browser. `loca
 8. Rekonsiliasi saldo fleksibel mensyaratkan transaksi sudah selesai pada tahap rekening/logistik. Draf dan alokasi aktif mengurangi saldo yang tersedia.
 9. Pengurus mendapat akses baca dan kewenangan persetujuan program alokasi. Pengurus tidak dapat mengubah transaksi, kas, jurnal, maupun master data.
 10. Relawan hanya dapat mencatat penerima yang termasuk batch tugasnya. Pencatatan penerima pada alokasi yang sama dicegah jika sudah ada distribusi.
-11. Koreksi transaksi memakai mekanisme permintaan dan keputusan Bendahara. Data transaksi sumber tidak ditimpa.
+11. Koreksi transaksi memakai permintaan Amil/Operator dan keputusan Bendahara, mendukung penarikan pengajuan yang masih menunggu oleh pemohon, menyelaraskan nominal harapan berita acara, membuka ulang tahap rekonsiliasi terdampak, dan memisahkan jurnal dasar dari delta koreksi. Data transaksi sumber serta bukti fisik/rekening sebelumnya tidak ditimpa. Detail: [`KOREKSI_TERKENDALI_DAN_REKONSILIASI.md`](KOREKSI_TERKENDALI_DAN_REKONSILIASI.md).
 12. Nilai uang dan beras dipisahkan dengan satuan `Rp` dan `kg`, termasuk pada jurnal.
 
 

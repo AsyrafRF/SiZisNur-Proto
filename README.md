@@ -194,7 +194,7 @@ QR `Pending` berlaku maksimal 2 jam sejak transaksi dibuat atau sampai periode d
 
 Bendahara hanya dapat membuat berita acara dari transaksi pada shift Amil yang sudah ditutup. Tahap pertama mencocokkan uang dan beras fisik. Tahap kedua mencocokkan mutasi rekening atau catatan saldo logistik. Selisih harus disertai catatan dan diselesaikan sebelum dana dihitung sebagai saldo rekonsiliasi untuk alokasi fleksibel.
 
-Koreksi tidak menimpa transaksi asal. Amil atau Operator mengajukan alasan dan nilai usulan. Bendahara memutuskan, dan keputusan menjadi catatan audit serta penyesuaian jurnal. Nilai koreksi uang (IDR) dan beras (kg) dibukukan terpisah.
+Koreksi tidak menimpa transaksi asal. Amil atau Operator mengajukan alasan dan nilai tujuan; satu transaksi hanya boleh memiliki satu permintaan yang masih menunggu. Pemohon dapat menarik permintaan miliknya sebelum diputuskan, sedangkan Bendahara menyetujui/menolak. Persetujuan menghitung delta dari nominal efektif terkini, memperbarui nominal harapan berita acara, dan mempertahankan catatan kas fisik serta rekening yang sudah dimasukkan. Jika koreksi mengubah nilai setelah rekonsiliasi, tahap fisik dan/atau rekening yang terdampak dibuka kembali. Jurnal dasar transaksi tetap terpisah dari jurnal delta uang (IDR) dan beras (kg), dengan pemeriksaan agar tidak terduplikasi ketika setoran diverifikasi ulang. Struk menampilkan penyesuaian agregat secara eksplisit; karena form koreksi hanya meminta total uang/beras, sistem tidak mengarang pembagian delta ke kategori asal. Detail status, aturan, dan skenario uji ada pada [`docs/KOREKSI_TERKENDALI_DAN_REKONSILIASI.md`](docs/KOREKSI_TERKENDALI_DAN_REKONSILIASI.md).
 
 ### D. Persetujuan dan distribusi
 

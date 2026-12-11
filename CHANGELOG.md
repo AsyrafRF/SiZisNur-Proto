@@ -1,5 +1,16 @@
 # Changelog SiZisNur Prototype
 
+## Koreksi Terkendali dan sinkronisasi rekonsiliasi Bendahara — 11 Desember 2026
+
+- Menyelaraskan nominal efektif setelah koreksi disetujui dengan nominal harapan pada seluruh berita acara setoran yang terkait. Tahap 1 membandingkan kas fisik terhadap nominal efektif terbaru, sedangkan Tahap 2 memblokir verifikasi bila fisik belum cocok dengan nilai tersebut.
+- Jika koreksi disetujui setelah rekonsiliasi, catatan kas fisik, rekening/logistik, nomor referensi, dan catatan sebelumnya dipertahankan. Status setoran dihitung ulang dan hanya tahap yang terdampak dibuka kembali (`selisih`/Tahap 1 atau `selisih_bank`/Tahap 2); bila nilai fisik dan rekening sudah cocok, status tetap terverifikasi. Riwayat perubahan nominal harapan dan aktor/waktu dicatat.
+- Memisahkan jurnal dasar setoran (nilai transaksi asal) dari jurnal delta koreksi agar persetujuan sebelum maupun sesudah Tahap 2 tidak menggandakan nilai. Pencatatan jurnal dasar dibuat idempoten ketika setoran diverifikasi ulang. Data jurnal lama hanya dinormalisasi jika nominal efektif tersimpan pada jurnal dasar dan jurnal delta yang menyertainya terbukti cocok secara matematis.
+- Menambah pengendalian pengajuan: satu permintaan Menunggu per transaksi, alasan wajib, nominal negatif/no-op ditolak, peninjauan menggunakan nilai efektif terkini, dan pemohon Amil/Operator dapat menarik permintaan miliknya selama belum diputuskan. Persetujuan/penolakan yang sudah diputuskan tidak dapat dibatalkan; pembalikan harus melalui pengajuan baru yang dapat diaudit.
+- Memperjelas halaman Koreksi Terkendali dengan ringkasan status, nominal efektif terkini, tombol pembatalan khusus pemohon, serta penjelasan bahwa transaksi sumber tidak ditimpa. Struk digital/cetak menampilkan delta koreksi sebagai penyesuaian total yang tidak dialokasikan ke kategori, karena form koreksi tidak meminta pemetaan kategori. Penolakan Bendahara mewajibkan catatan alasan.
+- Menambahkan `docs/KOREKSI_TERKENDALI_DAN_REKONSILIASI.md`, memperbarui README, cakupan fitur, panduan per role, skenario UAT, serta hasil QA. Menambahkan `tests/correction-reconciliation.test.cjs` untuk koreksi sebelum/sesudah rekonsiliasi, pembukaan ulang tahap, pemisahan/idempotensi jurnal, normalisasi jurnal lama, penolakan, pembatalan, duplikasi, dan pembatasan pemohon.
+- Verifikasi: `node --test tests/*.test.cjs` — **43/43 test lulus dari 41 file test**. Pemeriksaan sintaks seluruh `js/*.js` dan `service-worker.js` lulus. Cache Service Worker dinaikkan ke `sizisnur-shell-20261211-correction-v1`.
+
+
 ## Topbar tenant, jam Hijriah aktif, dan logo membership Muzakki — 11 Desember 2026
 
 - Label konteks kecil pada topbar role lembaga dan Muzakki mengikuti ID publik lembaga dan nama Daerah/Kawasan tenant aktif, bukan nama halaman.

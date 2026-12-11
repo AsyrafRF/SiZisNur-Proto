@@ -1205,13 +1205,14 @@
     return db.shiftSessions.find((x) => x.tenantId === currentTenantId() && x.amilId === amilId && x.status === 'open') || null
   }
   const rawTransactionTotals = A.transactionTotals
+  function approvedCorrectionDeltas(tx) {
+    const approved = db.corrections.filter((item) => item.transactionId === tx.id && item.tenantId === tx.tenantId && item.status === 'disetujui')
+    return { count: approved.length, money: sum(approved, 'deltaMoney'), rice: sum(approved, 'deltaRice') }
+  }
   function effectiveTotals(tx) {
     const base = rawTransactionTotals(tx)
-    const approved = db.corrections.filter((x) => x.transactionId === tx.id && x.tenantId === tx.tenantId && x.status === 'disetujui')
-    return {
-      money: base.money + sum(approved, 'deltaMoney'),
-      rice: base.rice + sum(approved, 'deltaRice'),
-    }
+    const adjustment = approvedCorrectionDeltas(tx)
+    return { money: base.money + adjustment.money, rice: base.rice + adjustment.rice }
   }
   A.set('transactionTotals', effectiveTotals)
 
@@ -1333,9 +1334,13 @@
     const labels = {
       pending: 'Menunggu Amil', paid: 'Paid · disahkan Amil', disetor: 'Diserahkan Bendahara',
       kas_diterima: 'Kas diterima', terverifikasi: context === 'transaction' || context === 'deposit' ? 'Terverifikasi Bendahara' : 'Terverifikasi',
-      expired: 'Kedaluwarsa', selisih_bank: 'Selisih rekening', batal: 'Dibatalkan', ditolak: 'Ditolak petugas',
+      expired: 'Kedaluwarsa', selisih_bank: 'Selisih rekening', batal: 'Dibatalkan',
+      menunggu: context === 'correction' ? 'Menunggu keputusan Bendahara' : 'Menunggu',
+      disetujui: context === 'correction' ? 'Disetujui Bendahara' : 'Disetujui',
+      ditolak: context === 'correction' ? 'Ditolak Bendahara' : 'Ditolak petugas',
+      dibatalkan: 'Dibatalkan pemohon',
     }
-    return `<span class="tag ${['paid', 'kas_diterima', 'terverifikasi', 'tersalurkan', 'disetujui'].includes(status) ? 'ok' : ['pending', 'disetor', 'draf', 'diajukan'].includes(status) ? 'warn' : ['expired', 'batal', 'selisih', 'selisih_bank', 'ditolak'].includes(status) ? 'bad' : 'info'}">${esc(labels[status] || String(status || '—').replaceAll('_', ' '))}</span>`
+    return `<span class="tag ${['paid', 'kas_diterima', 'terverifikasi', 'tersalurkan', 'disetujui'].includes(status) ? 'ok' : ['pending', 'menunggu', 'disetor', 'draf', 'diajukan'].includes(status) ? 'warn' : ['expired', 'batal', 'selisih', 'selisih_bank', 'ditolak', 'dibatalkan'].includes(status) ? 'bad' : 'info'}">${esc(labels[status] || String(status || '—').replaceAll('_', ' '))}</span>`
   }
   function mustahikRecordForPerson(personId, tenantId = currentTenantId()) {
     return (db.mustahiks || []).find((item) => item.personId === personId && item.tenantId === tenantId && String(item.status || '').toLowerCase() === 'terverifikasi') || null
@@ -1468,10 +1473,12 @@
       const basis = Number(line.assetsValue) > 0 ? `<small class="receipt-line-detail">Dasar perhitungan: ${money(line.assetsValue)}</small>` : ''
       return `<div class="mini-item receipt-line-item"><span>${esc(line.category)} · ${line.type === 'beras' ? 'Beras' : 'Uang'}${quantity}${basis}</span><b>${line.type === 'beras' ? kilos(line.value) : money(line.value)}</b></div>`
     }).join('')
+    const adjustment = approvedCorrectionDeltas(tx)
+    const correctionRows = adjustment.count ? `<div class="mini-item receipt-line-item correction-adjustment"><span>Penyesuaian koreksi disetujui (${adjustment.count}); tidak dialokasikan per kategori</span><b>${adjustment.money > 0 ? '+' : ''}${money(adjustment.money)} · ${adjustment.rice > 0 ? '+' : ''}${kilos(adjustment.rice)}</b></div>` : ''
     const token = transactionToken(tx)
     const qr = inactive ? '<div class="alert danger">QR tidak aktif dan tidak dapat dipindai untuk verifikasi transaksi.</div>' : `<div class="receipt-qr">${A.qr(token)}</div><div class="mono receipt-token">${esc(token)}</div>`
     const rejectionNote = tx.status === 'ditolak' ? `<div class="alert danger"><b>Alasan penolakan:</b> ${esc(tx.rejectionReason || 'Tidak dicatat')}</div>` : ''
-    return `<div class="receipt-preview sizisnur-watermarked"><div class="receipt-brand">${tenantBrandMarkup(institution, 'receipt')}<small>${heading}</small></div><div class="receipt-data"><div><span>Nomor transaksi</span><b>${esc(tx.serial || tx.id)}</b></div><div><span>ID transaksi</span><b class="mono">${esc(tx.id)}</b></div><div><span>Tanggal</span><b>${esc(tx.createdAt ? new Date(tx.createdAt).toLocaleString('id-ID') : '—')}</b></div><div><span>Nama ${esc(payerLabel)}</span><b>${esc(A.displayName(person))}</b></div><div><span>Jumlah / satuan</span><b>${esc(quantitySummary)}</b></div><div><span>Sumber Input</span><b>${esc(source)}</b></div><div><span>Status</span>${statusPill(tx.status, 'transaction')}</div><div><span>Batas verifikasi Amil (2 jam)</span><b>${tx.expiresAt ? esc(new Date(tx.expiresAt).toLocaleString('id-ID')) : '—'}</b></div></div>${rejectionNote}<div class="receipt-lines"><b>Rincian pembayaran</b><div class="mini-list">${itemRows || '<div class="mini-item"><span>Rincian tidak tersedia</span><b>—</b></div>'}</div></div><div class="receipt-totals"><div class="mini-item"><b>Total uang</b><b>${money(totals.money)}</b></div><div class="mini-item"><b>Total beras</b><b>${kilos(totals.rice)}</b></div></div>${qr}<p class="receipt-thanks">${inactive ? `Catatan arsip transaksi berstatus ${esc(tx.status)}. QR tidak berlaku.` : paid ? `Pembayaran telah disahkan Amil pada ${esc(institution?.name || 'lembaga')}.` : `Rencana pembayaran tercatat pada ${esc(institution?.name || 'lembaga')}. Segera tunjukkan QR ini kepada Amil. Verifikasi harus selesai paling lambat 2 jam sejak transaksi dibuat, yaitu ${tx.expiresAt ? esc(new Date(tx.expiresAt).toLocaleString('id-ID')) : '—'}. Setelah itu QR tidak berlaku.`}</p></div>`
+    return `<div class="receipt-preview sizisnur-watermarked"><div class="receipt-brand">${tenantBrandMarkup(institution, 'receipt')}<small>${heading}</small></div><div class="receipt-data"><div><span>Nomor transaksi</span><b>${esc(tx.serial || tx.id)}</b></div><div><span>ID transaksi</span><b class="mono">${esc(tx.id)}</b></div><div><span>Tanggal</span><b>${esc(tx.createdAt ? new Date(tx.createdAt).toLocaleString('id-ID') : '—')}</b></div><div><span>Nama ${esc(payerLabel)}</span><b>${esc(A.displayName(person))}</b></div><div><span>Jumlah / satuan</span><b>${esc(quantitySummary)}</b></div><div><span>Sumber Input</span><b>${esc(source)}</b></div><div><span>Status</span>${statusPill(tx.status, 'transaction')}</div><div><span>Batas verifikasi Amil (2 jam)</span><b>${tx.expiresAt ? esc(new Date(tx.expiresAt).toLocaleString('id-ID')) : '—'}</b></div></div>${rejectionNote}<div class="receipt-lines"><b>Rincian pembayaran</b><div class="mini-list">${itemRows || '<div class="mini-item"><span>Rincian tidak tersedia</span><b>—</b></div>'}${correctionRows}</div></div><div class="receipt-totals"><div class="mini-item"><b>Total uang</b><b>${money(totals.money)}</b></div><div class="mini-item"><b>Total beras</b><b>${kilos(totals.rice)}</b></div></div>${qr}<p class="receipt-thanks">${inactive ? `Catatan arsip transaksi berstatus ${esc(tx.status)}. QR tidak berlaku.` : paid ? `Pembayaran telah disahkan Amil pada ${esc(institution?.name || 'lembaga')}.` : `Rencana pembayaran tercatat pada ${esc(institution?.name || 'lembaga')}. Segera tunjukkan QR ini kepada Amil. Verifikasi harus selesai paling lambat 2 jam sejak transaksi dibuat, yaitu ${tx.expiresAt ? esc(new Date(tx.expiresAt).toLocaleString('id-ID')) : '—'}. Setelah itu QR tidak berlaku.`}</p></div>`
   }
   function receiptPrintHtmlV5(tx) {
     return `<style>.receipt{font-family:Arial,sans-serif;max-width:680px;margin:0 auto;padding:24px;color:#182b25}.receipt-preview{position:relative;isolation:isolate;overflow:hidden;border:1px solid #ccd9d3;border-radius:12px;padding:22px}.receipt-preview::before{content:"";position:absolute;z-index:0;inset:90px 0 auto;height:310px;background:url("assets/sizisnur-logo-mark.png") center 50%/250px 250px no-repeat;opacity:.045;pointer-events:none}.receipt-preview>*{position:relative;z-index:1}.receipt-brand{text-align:center;border-bottom:1px solid #ccd9d3;padding-bottom:14px;margin-bottom:14px}.receipt-brand>small{display:block;margin-top:8px;font-weight:700}.receipt-data>div,.receipt .mini-item{display:flex;justify-content:space-between;gap:20px;padding:7px 0;border-bottom:1px solid #e6ece9}.receipt-data span,.receipt .mini-item span{color:#52635c}.receipt-lines{margin-top:16px}.receipt-lines>.mini-list{margin-top:6px}.receipt-totals{border-top:2px solid #52635c;margin-top:14px;padding-top:8px}.receipt-qr{text-align:center;margin:18px auto 8px}.receipt-qr svg{width:180px;height:180px}.receipt-token{font-size:10px;overflow-wrap:anywhere;text-align:center}.receipt-thanks{text-align:center;margin-top:18px}.receipt-preview>small{display:block;text-align:center;color:#64746e;margin-top:12px}.tenant-brand-lockup{display:flex;align-items:center;justify-content:center;gap:12px;min-width:0}.tenant-brand-tenant-slot{position:relative;display:grid;place-items:center;flex:0 0 48px;width:48px;height:48px;overflow:hidden;border-radius:10px;background:#e8f3ec}.tenant-brand-tenant-logo{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#fff}.tenant-brand-monogram{font-weight:900;color:#145b43}.tenant-brand-copy{display:grid;gap:4px;min-width:0;text-align:left}.tenant-brand-name{font-size:18px;overflow-wrap:anywhere}.tenant-brand-receipt{max-width:100%;margin:0 auto 4px}.tenant-brand-receipt .tenant-brand-tenant-slot{width:42px;height:42px;flex-basis:42px}.tenant-brand-receipt .tenant-brand-name{font-size:17px}</style><div class="receipt">${receiptMarkupV5(tx)}</div>`
@@ -1513,6 +1520,8 @@
       const basis = Number(line.assetsValue) > 0 ? `DASAR HITUNG: ${money(line.assetsValue)}` : ''
       return `<div class="thermal-item"><div class="thermal-item-row"><span>${esc(line.category)} / ${kind}</span><b>${value}</b></div>${quantity ? `<div class="thermal-item-note">${esc(quantity)}</div>` : ''}${basis ? `<div class="thermal-item-note">${esc(basis)}</div>` : ''}</div>`
     }).join('')
+    const adjustment = approvedCorrectionDeltas(tx)
+    const correctionItems = adjustment.count ? `<div class="thermal-item correction-adjustment"><div class="thermal-item-row"><span>PENYESUAIAN KOREKSI (${adjustment.count}); TOTAL, BUKAN PER KATEGORI</span><b>${adjustment.money > 0 ? '+' : ''}${money(adjustment.money)} / ${adjustment.rice > 0 ? '+' : ''}${kilos(adjustment.rice)}</b></div></div>` : ''
     const token = transactionToken(tx)
     const qr = inactive
       ? '<div class="thermal-qr-disabled">QR TIDAK AKTIF - TRANSAKSI TIDAK DAPAT DIPINDAI</div>'
@@ -1527,7 +1536,7 @@
       <div class="thermal-rule">==========================================</div>
       <section class="thermal-meta">${meta}</section>
       <div class="thermal-rule">------------------------------------------</div>
-      <section class="thermal-lines"><b class="thermal-section-title">RINCIAN PEMBAYARAN</b>${items || '<div class="thermal-item"><span>RINCIAN TIDAK TERSEDIA</span></div>'}</section>
+      <section class="thermal-lines"><b class="thermal-section-title">RINCIAN PEMBAYARAN</b>${items || '<div class="thermal-item"><span>RINCIAN TIDAK TERSEDIA</span></div>'}${correctionItems}</section>
       <div class="thermal-rule">------------------------------------------</div>
       <section class="thermal-totals">
         <div class="thermal-total"><span>TOTAL UANG</span><b>${money(totals.money)}</b></div>
@@ -3173,6 +3182,70 @@
   function addJournal({ date = timestamp(), code, description, debit, credit, accountDebit, accountCredit, reference, unit = 'IDR', by = activeUser()?.id }) {
     db.journalEntries.push({ id: newId('JU'), tenantId: currentTenantId(), date, code, description, debit: Number(debit || 0), credit: Number(credit || 0), unit, accountDebit, accountCredit, reference, by })
   }
+  function depositExpectedTotals(deposit) {
+    const txIds = depositTransactionIds(deposit)
+    const transactions = db.transactions.filter((tx) => tx.tenantId === deposit.tenantId && txIds.includes(tx.id))
+    return {
+      money: sum(transactions, (tx) => effectiveTotals(tx).money),
+      rice: sum(transactions, (tx) => effectiveTotals(tx).rice),
+    }
+  }
+  function amountMatches(left, right) {
+    return Math.abs(Number(left || 0) - Number(right || 0)) <= 0.001
+  }
+  function syncDepositAfterCorrection(tx, correction) {
+    const linkedDeposits = db.deposits.filter((deposit) => deposit.tenantId === tx.tenantId && depositTransactionIds(deposit).includes(tx.id))
+    linkedDeposits.forEach((deposit) => {
+      const expected = depositExpectedTotals(deposit)
+      const before = {
+        status: deposit.status, stage: deposit.stage,
+        declaredMoney: deposit.declaredMoney, declaredRice: deposit.declaredRice,
+        actualMoney: deposit.actualMoney, actualRice: deposit.actualRice,
+        bankMoney: deposit.bankMoney, bankRice: deposit.bankRice,
+      }
+      deposit.declaredMoney = expected.money
+      deposit.declaredRice = expected.rice
+      deposit.expectedUpdatedAt = timestamp()
+      deposit.expectedUpdatedBy = activeUser()?.id || null
+      deposit.lastCorrectionId = correction.id
+      if (!Array.isArray(deposit.correctionHistory)) deposit.correctionHistory = []
+      deposit.correctionHistory.push({ correctionId: correction.id, at: deposit.expectedUpdatedAt, before, after: { declaredMoney: expected.money, declaredRice: expected.rice } })
+
+      const hasPhysical = deposit.actualMoney !== null && deposit.actualMoney !== undefined
+        && deposit.actualRice !== null && deposit.actualRice !== undefined
+      const hasBank = deposit.bankMoney !== null && deposit.bankMoney !== undefined
+        && deposit.bankRice !== null && deposit.bankRice !== undefined
+      let nextStatus = 'menunggu'
+      let nextStage = 1
+      if (hasPhysical) {
+        const physicalMatches = amountMatches(deposit.actualMoney, expected.money) && amountMatches(deposit.actualRice, expected.rice)
+        if (!physicalMatches) {
+          nextStatus = 'selisih'
+          nextStage = 1
+        } else if (hasBank) {
+          const bankMatches = amountMatches(deposit.bankMoney, deposit.actualMoney) && amountMatches(deposit.bankRice, deposit.actualRice)
+          nextStatus = bankMatches ? 'terverifikasi' : 'selisih_bank'
+          nextStage = 3
+        } else {
+          nextStatus = 'kas_diterima'
+          nextStage = 2
+        }
+      }
+      deposit.status = nextStatus
+      deposit.stage = nextStage
+      const transactionStatus = nextStatus === 'terverifikasi' ? 'terverifikasi'
+        : nextStatus === 'kas_diterima' || nextStatus === 'selisih_bank' ? 'kas_diterima'
+          : 'disetor'
+      depositTransactionIds(deposit).forEach((transactionId) => {
+        const linked = db.transactions.find((item) => item.id === transactionId && item.tenantId === deposit.tenantId)
+        if (linked && ['paid', 'disetor', 'kas_diterima', 'terverifikasi'].includes(linked.status)) linked.status = transactionStatus
+      })
+      if (nextStatus === 'terverifikasi') ledgerRecordForDeposit(deposit)
+      if (before.status !== nextStatus || before.stage !== nextStage) {
+        A.aud('KOREKSI_REKONSILIASI', `Setoran ${deposit.id} dihitung ulang setelah koreksi ${correction.id}: ${before.status} → ${nextStatus}; nominal harapan ${money(expected.money)} dan ${kilos(expected.rice)}`)
+      }
+    })
+  }
   function ledgerPage() {
     const entries = A.scoped('journalEntries').sort((a, b) => b.date.localeCompare(a.date))
     const moneyEntries = entries.filter((x) => (x.unit || 'IDR') === 'IDR')
@@ -3343,11 +3416,48 @@
   }
 
   function ledgerRecordForDeposit(deposit) {
-    const txs = db.transactions.filter((x) => deposit.transactionIds.includes(x.id) && x.tenantId === currentTenantId())
-    const total = sum(txs, (x) => effectiveTotals(x).money)
-    const rice = sum(txs, (x) => effectiveTotals(x).rice)
-    if (total > 0) addJournal({ code: 'ZIS-IN', description: 'Penerimaan ZIS uang dari setoran Amil', debit: total, credit: total, accountDebit: 'Kas/Bank', accountCredit: 'Dana Zakat', reference: deposit.id, unit: 'IDR', by: activeUser()?.id })
-    if (rice > 0) addJournal({ code: 'ZIS-RICE-IN', description: 'Penerimaan beras dari setoran Amil', debit: rice, credit: rice, accountDebit: 'Persediaan Beras', accountCredit: 'Dana Zakat - Beras', reference: deposit.id, unit: 'kg', by: activeUser()?.id })
+    const txs = db.transactions.filter((tx) => depositTransactionIds(deposit).includes(tx.id) && tx.tenantId === deposit.tenantId)
+    // The deposit entry records the immutable source transaction values. Approved
+    // corrections are posted once as separate ADJ journals, regardless of whether
+    // approval happens before or after bank reconciliation.
+    const total = sum(txs, (tx) => rawTransactionTotals(tx).money)
+    const rice = sum(txs, (tx) => rawTransactionTotals(tx).rice)
+    const txIds = new Set(txs.map((tx) => tx.id))
+    const approvedCorrections = db.corrections.filter((item) => item.tenantId === deposit.tenantId && item.status === 'disetujui' && txIds.has(item.transactionId))
+    const correctionIds = new Set(approvedCorrections.map((item) => item.id))
+    const adjustmentNet = (positiveCode, negativeCode, unit) => db.journalEntries
+      .filter((entry) => entry.tenantId === deposit.tenantId && correctionIds.has(entry.reference) && (entry.unit || 'IDR') === unit && [positiveCode, negativeCode].includes(entry.code))
+      .reduce((value, entry) => value + (entry.code === positiveCode ? 1 : -1) * Number(entry.debit || 0), 0)
+    const effectiveMoney = sum(txs, (tx) => effectiveTotals(tx).money)
+    const effectiveRice = sum(txs, (tx) => effectiveTotals(tx).rice)
+    const moneyEntry = db.journalEntries.find((entry) => entry.tenantId === deposit.tenantId && entry.reference === deposit.id && entry.code === 'ZIS-IN' && (entry.unit || 'IDR') === 'IDR')
+    const riceEntry = db.journalEntries.find((entry) => entry.tenantId === deposit.tenantId && entry.reference === deposit.id && entry.code === 'ZIS-RICE-IN' && entry.unit === 'kg')
+    // Older builds could post the corrected effective total as the base receipt
+    // and also post the correction delta. Normalize only when both the old base
+    // and its separate adjustment journals prove that exact double count.
+    if (moneyEntry && !amountMatches(total, effectiveMoney)
+      && amountMatches(moneyEntry.debit, effectiveMoney) && amountMatches(moneyEntry.credit, effectiveMoney)
+      && amountMatches(adjustmentNet('ADJ+', 'ADJ-', 'IDR'), effectiveMoney - total)) {
+      moneyEntry.debit = total
+      moneyEntry.credit = total
+      moneyEntry.normalizedForCorrectionAt = timestamp()
+      A.aud('KOREKSI_JURNAL_NORMALIZED', `Jurnal dasar uang setoran ${deposit.id} dinormalisasi dari nilai efektif lama ke nilai transaksi asal; delta koreksi tetap pada jurnal penyesuaian.`)
+    }
+    if (riceEntry && !amountMatches(rice, effectiveRice)
+      && amountMatches(riceEntry.debit, effectiveRice) && amountMatches(riceEntry.credit, effectiveRice)
+      && amountMatches(adjustmentNet('ADJ-RICE+', 'ADJ-RICE-', 'kg'), effectiveRice - rice)) {
+      riceEntry.debit = rice
+      riceEntry.credit = rice
+      riceEntry.normalizedForCorrectionAt = timestamp()
+      A.aud('KOREKSI_JURNAL_NORMALIZED', `Jurnal dasar beras setoran ${deposit.id} dinormalisasi dari nilai efektif lama ke nilai transaksi asal; delta koreksi tetap pada jurnal penyesuaian.`)
+    }
+    const hasMoneyEntry = Boolean(moneyEntry)
+    const hasRiceEntry = Boolean(riceEntry)
+    if (total > 0 && !hasMoneyEntry) addJournal({ code: 'ZIS-IN', description: 'Penerimaan ZIS uang dari setoran Amil', debit: total, credit: total, accountDebit: 'Kas/Bank', accountCredit: 'Dana Zakat', reference: deposit.id, unit: 'IDR', by: activeUser()?.id })
+    if (rice > 0 && !hasRiceEntry) addJournal({ code: 'ZIS-RICE-IN', description: 'Penerimaan beras dari setoran Amil', debit: rice, credit: rice, accountDebit: 'Persediaan Beras', accountCredit: 'Dana Zakat - Beras', reference: deposit.id, unit: 'kg', by: activeUser()?.id })
+    deposit.ledgerPostedAt ||= timestamp()
+    deposit.ledgerBaseMoney = total
+    deposit.ledgerBaseRice = rice
   }
   function addDistributionRecord(batch, mustahikId) {
     const alloc = db.allocations.find((x) => x.id === batch.allocationId && x.tenantId === currentTenantId())
@@ -3371,8 +3481,22 @@
   }
 
   function correctionPage() {
-    const records = A.scoped('corrections').sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-    return `${A.boxhead('Koreksi Transaksi Terkendali', 'Tidak ada edit atau hapus langsung pada transaksi terverifikasi. Setiap perubahan harus diajukan dengan alasan, ditinjau Bendahara, dan dicatat sebagai penyesuaian terpisah.')}<div class="cards">${A.stat('Menunggu keputusan', records.filter((x) => x.status === 'menunggu').length, 'Perlu ditinjau Bendahara')}${A.stat('Disetujui', records.filter((x) => x.status === 'disetujui').length, 'Penyesuaian ledger')}${A.stat('Ditolak', records.filter((x) => x.status === 'ditolak').length, 'Tetap dalam histori')}</div><section class="card"><h3>Permintaan koreksi dan jejak keputusan</h3>${A.table(['Tanggal', 'Transaksi', 'Pemohon', 'Nilai lama → usulan', 'Alasan', 'Status', 'Keputusan'], records.map((x) => { const t = db.transactions.find((tx) => tx.id === x.transactionId); return [esc(new Date(x.createdAt).toLocaleString('id-ID')), esc(t?.serial || x.transactionId), esc(A.who(x.requestedBy)), `${money(x.oldMoney)} → ${money(x.newMoney)}<br>${kilos(x.oldRice)} → ${kilos(x.newRice)}`, esc(x.reason), statusPill(x.status), activeUser()?.role === 'Bendahara' && x.status === 'menunggu' ? actionFor('Tinjau', 'correction-review-open', x.id, 'sm primary') : '—'] }))}</section>`
+    const records = A.scoped('corrections').sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))
+    const role = activeUser()?.role
+    const pending = records.filter((x) => x.status === 'menunggu').length
+    const approved = records.filter((x) => x.status === 'disetujui').length
+    const rejected = records.filter((x) => x.status === 'ditolak').length
+    const cancelled = records.filter((x) => x.status === 'dibatalkan').length
+    return `${A.boxhead('Koreksi Transaksi Terkendali', 'Koreksi tidak mengubah rincian transaksi asal. Pemohon dapat menarik pengajuan yang masih menunggu; keputusan yang sudah disetujui hanya dapat dikoreksi kembali melalui pengajuan baru agar jurnal dan audit tetap utuh.')}<div class="cards">${A.stat('Menunggu keputusan', pending, 'Perlu ditinjau Bendahara')}${A.stat('Disetujui', approved, 'Penyesuaian nominal efektif dan jurnal')}${A.stat('Ditolak', rejected, 'Tidak mengubah nominal')}${A.stat('Dibatalkan', cancelled, 'Ditarik pemohon sebelum keputusan')}</div><section class="card"><h3>Permintaan koreksi dan jejak keputusan</h3>${A.table(['Tanggal', 'Transaksi', 'Pemohon', 'Nilai lama → usulan', 'Nominal efektif sekarang', 'Alasan', 'Status', 'Aksi'], records.map((x) => {
+      const tx = db.transactions.find((item) => item.id === x.transactionId && item.tenantId === x.tenantId)
+      const effective = tx ? effectiveTotals(tx) : { money: x.oldMoney, rice: x.oldRice }
+      const canReview = role === 'Bendahara' && x.status === 'menunggu'
+      const canCancel = ['Amil', 'Operator'].includes(role) && x.status === 'menunggu' && x.requestedBy === activeUser()?.id
+      const controls = canReview ? actionFor('Tinjau', 'correction-review-open', x.id, 'sm primary')
+        : canCancel ? actionFor('Batalkan pengajuan', 'correction-cancel-open', x.id, 'sm danger')
+          : '—'
+      return [esc(new Date(x.createdAt).toLocaleString('id-ID')), esc(tx?.serial || x.transactionId), esc(A.who(x.requestedBy)), `${money(x.oldMoney)} → ${money(x.newMoney)}<br>${kilos(x.oldRice)} → ${kilos(x.newRice)}`, `${money(effective.money)}<br>${kilos(effective.rice)}`, esc(x.reason), statusPill(x.status, 'correction'), controls]
+    }))}</section><div class="alert light">Pembatalan hanya tersedia selama status masih Menunggu keputusan dan hanya untuk pemohon. Koreksi yang sudah disetujui tidak dihapus atau dibatalkan langsung; ajukan koreksi baru dengan nominal tujuan yang benar untuk membuat penyesuaian balik yang dapat diaudit.</div>`
   }
   function supportPage() {
     const role = activeUser()?.role || 'Admin'
@@ -5263,6 +5387,7 @@
         case 'volunteer-confirm': { if (activeUser()?.role !== 'Relawan') throw new Error('Hanya Relawan yang dapat mengonfirmasi penyaluran'); const [batchId, mid] = id.split('|'); const batch = A.scoped('batches').find((x) => x.id === batchId && x.volunteerId === activeUser().id); if (!batch || !batch.itemIds.includes(mid)) throw new Error('Penerima tidak terdaftar dalam batch Relawan'); addDistributionRecord(batch, mid); A.persist(); A.render(); A.toast('Penerimaan bantuan tercatat'); break }
         case 'correction-new': openCorrectionRequest(id); break
         case 'correction-review-open': openCorrectionReview(id); break
+        case 'correction-cancel-open': openCorrectionCancel(id); break
         case 'export-report-csv': reportCsv(); break
         case 'export-report-xlsx': exportXlsx(`SiZisNur-Rekap-${dateToday()}.xlsx`, reportRows(), 'Rekap ZIS'); break
         case 'export-report-pdf': {
@@ -5475,13 +5600,22 @@
     const tx = A.scoped('transactions').find((x) => x.id === txId)
     if (!tx || !['Amil', 'Operator'].includes(activeUser()?.role)) throw new Error('Permintaan koreksi hanya dapat diajukan Amil atau Operator')
     const total = effectiveTotals(tx)
-    A.modal(`Ajukan koreksi ${tx.serial}`, `<div class="alert warn">Data transaksi asli tidak akan ditimpa. Permintaan ini menunggu persetujuan Bendahara.</div><form data-v5-form="correction-request" data-id="${esc(txId)}"><div class="grid-form">${A.fld('Uang yang seharusnya (Rp)', 'newMoney', total.money, 'text', 'inputmode="numeric" data-format="idr" required')}${A.fld('Beras yang seharusnya (kg)', 'newRice', total.rice, 'text', 'inputmode="decimal" data-format="kg" required')}</div>${A.textarea('Alasan koreksi (wajib)', 'reason', '')}${formButton('Kirim permintaan koreksi')}</form>`)
+    A.modal(`Ajukan koreksi ${tx.serial}`, `<div class="alert warn">Data transaksi asli tidak akan ditimpa. Koreksi mengubah total uang/beras, bukan membagi delta ke kategori. Permintaan menunggu persetujuan Bendahara; satu transaksi hanya dapat memiliki satu pengajuan aktif.</div><form data-v5-form="correction-request" data-id="${esc(txId)}"><div class="grid-form">${A.fld('Uang yang seharusnya (Rp)', 'newMoney', total.money, 'text', 'inputmode="numeric" data-format="idr" required')}${A.fld('Beras yang seharusnya (kg)', 'newRice', total.rice, 'text', 'inputmode="decimal" data-format="kg" required')}</div>${A.textarea('Alasan koreksi (wajib)', 'reason', '')}${formButton('Kirim permintaan koreksi')}</form>`)
   }
   function openCorrectionReview(correctionId) {
     const correction = A.scoped('corrections').find((x) => x.id === correctionId)
     if (!correction || activeUser()?.role !== 'Bendahara' || correction.status !== 'menunggu') throw new Error('Koreksi tidak tersedia untuk ditinjau')
-    const tx = db.transactions.find((x) => x.id === correction.transactionId)
-    A.modal(`Tinjau koreksi ${tx?.serial || ''}`, `<div class="mini-list"><div class="mini-item"><span>Nilai lama</span><b>${money(correction.oldMoney)} · ${kilos(correction.oldRice)}</b></div><div class="mini-item"><span>Nilai yang diajukan</span><b>${money(correction.newMoney)} · ${kilos(correction.newRice)}</b></div><div class="mini-item"><span>Alasan</span><b>${esc(correction.reason)}</b></div></div><form data-v5-form="correction-review" data-id="${esc(correctionId)}">${A.sel('Keputusan', 'decision', [['disetujui', 'Setujui koreksi'], ['ditolak', 'Tolak koreksi']])}${A.textarea('Catatan Bendahara', 'note', '')}${formButton('Simpan keputusan')}</form>`)
+    const tx = db.transactions.find((x) => x.id === correction.transactionId && x.tenantId === correction.tenantId)
+    if (!tx) throw new Error('Transaksi asal tidak ditemukan')
+    const current = effectiveTotals(tx)
+    A.modal(`Tinjau koreksi ${tx.serial || ''}`, `<div class="mini-list"><div class="mini-item"><span>Nilai efektif saat ini</span><b>${money(current.money)} · ${kilos(current.rice)}</b></div><div class="mini-item"><span>Nilai saat diajukan</span><b>${money(correction.oldMoney)} · ${kilos(correction.oldRice)}</b></div><div class="mini-item"><span>Nilai tujuan</span><b>${money(correction.newMoney)} · ${kilos(correction.newRice)}</b></div><div class="mini-item"><span>Alasan</span><b>${esc(correction.reason)}</b></div></div><div class="alert light">Saat disetujui, sistem menghitung selisih terhadap nilai efektif terkini, memperbarui berita acara terkait, dan mencatat jurnal delta secara terpisah.</div><form data-v5-form="correction-review" data-id="${esc(correctionId)}">${A.sel('Keputusan', 'decision', [['disetujui', 'Setujui koreksi'], ['ditolak', 'Tolak koreksi']])}${A.textarea('Catatan Bendahara (wajib untuk penolakan)', 'note', '')}${formButton('Simpan keputusan')}</form>`)
+  }
+  function openCorrectionCancel(correctionId) {
+    const correction = A.scoped('corrections').find((item) => item.id === correctionId)
+    if (!correction || !['Amil', 'Operator'].includes(activeUser()?.role) || correction.requestedBy !== activeUser()?.id || correction.status !== 'menunggu') {
+      throw new Error('Hanya pemohon yang dapat membatalkan pengajuan yang masih menunggu keputusan')
+    }
+    A.modal('Batalkan pengajuan koreksi', `<div class="alert warn">Pembatalan menghentikan permintaan yang belum diputuskan. Nominal transaksi dan jurnal tidak berubah.</div><form data-v5-form="correction-cancel" data-id="${esc(correctionId)}">${A.textarea('Alasan pembatalan (wajib)', 'reason', '')}${formButton('Batalkan pengajuan')}</form>`)
   }
 
   function confirmCounterMuzakkiIdentityUpdate(form, person, data, familyDependents) {
@@ -5677,9 +5811,23 @@
           if (!s || !['menunggu', 'selisih'].includes(s.status)) throw new Error('Tahap penerimaan fisik tidak tersedia')
           const actualMoney = toNumber(d.actualMoney), actualRice = toKg(d.actualRice)
           if (actualMoney < 0 || actualRice < 0) throw new Error('Nilai aktual tidak boleh negatif')
-          const diff = Math.abs(actualMoney - s.declaredMoney) > 0.001 || Math.abs(actualRice - s.declaredRice) > 0.001
-          if (diff && !d.note.trim()) throw new Error('Catatan selisih wajib diisi')
-          Object.assign(s, { actualMoney, actualRice, handoverNote: d.note, stage1By: activeUser().id, stage1At: timestamp(), status: diff ? 'selisih' : 'kas_diterima', stage: 2 })
+          const expected = depositExpectedTotals(s)
+          s.declaredMoney = expected.money
+          s.declaredRice = expected.rice
+          const physicalDiff = !amountMatches(actualMoney, expected.money) || !amountMatches(actualRice, expected.rice)
+          if (physicalDiff && !d.note.trim()) throw new Error('Catatan selisih wajib diisi')
+          const hasBank = s.bankMoney !== null && s.bankMoney !== undefined && s.bankRice !== null && s.bankRice !== undefined
+          const bankDiff = hasBank && (!amountMatches(s.bankMoney, actualMoney) || !amountMatches(s.bankRice, actualRice))
+          const nextStatus = physicalDiff ? 'selisih' : hasBank ? (bankDiff ? 'selisih_bank' : 'terverifikasi') : 'kas_diterima'
+          Object.assign(s, { actualMoney, actualRice, handoverNote: d.note, stage1By: activeUser().id, stage1At: timestamp(), status: nextStatus, stage: physicalDiff ? 1 : hasBank ? 3 : 2 })
+          if (nextStatus === 'terverifikasi') {
+            s.transactionIds.forEach((txId) => { const tx = db.transactions.find((x) => x.id === txId && x.tenantId === currentTenantId()); if (tx) tx.status = 'terverifikasi' })
+            ledgerRecordForDeposit(s)
+          } else if (!physicalDiff) {
+            s.transactionIds.forEach((txId) => { const tx = db.transactions.find((x) => x.id === txId && x.tenantId === currentTenantId()); if (tx) tx.status = 'kas_diterima' })
+          } else {
+            s.transactionIds.forEach((txId) => { const tx = db.transactions.find((x) => x.id === txId && x.tenantId === currentTenantId()); if (tx) tx.status = 'disetor' })
+          }
           A.aud('REKONSILIASI_STAGE1', `${s.id} penerimaan kas ${s.status}`)
           enqueueSync('deposit.cash_reconciled', { depositId: s.id })
           break
@@ -5688,13 +5836,21 @@
           if (activeUser()?.role !== 'Bendahara') throw new Error('Hanya Bendahara yang merekonsiliasi rekening')
           const s = A.scoped('deposits').find((x) => x.id === id)
           if (!s || !['kas_diterima', 'selisih_bank'].includes(s.status)) throw new Error('Selesaikan penerimaan fisik sebelum tahap rekening')
+          const expected = depositExpectedTotals(s)
+          if (!amountMatches(s.actualMoney, expected.money) || !amountMatches(s.actualRice, expected.rice)) {
+            throw new Error('Nominal fisik belum sesuai dengan nilai transaksi efektif terbaru. Selesaikan kembali tahap 1 sebelum mencocokkan rekening.')
+          }
+          s.declaredMoney = expected.money
+          s.declaredRice = expected.rice
           const bankMoney = toNumber(d.bankMoney), bankRice = toKg(d.bankRice)
-          const diff = Math.abs(bankMoney - s.actualMoney) > 0.001 || Math.abs(bankRice - s.actualRice) > 0.001
+          const diff = !amountMatches(bankMoney, s.actualMoney) || !amountMatches(bankRice, s.actualRice)
           if (diff && !d.note.trim()) throw new Error('Catatan selisih rekening wajib diisi')
           Object.assign(s, { bankMoney, bankRice, bankReference: d.bankReference, bankNote: d.note, bankCheckedBy: activeUser().id, bankCheckedAt: timestamp(), status: diff ? 'selisih_bank' : 'terverifikasi', stage: 3 })
           if (!diff) {
             s.transactionIds.forEach((txId) => { const tx = db.transactions.find((x) => x.id === txId && x.tenantId === currentTenantId()); if (tx) tx.status = 'terverifikasi' })
             ledgerRecordForDeposit(s)
+          } else {
+            s.transactionIds.forEach((txId) => { const tx = db.transactions.find((x) => x.id === txId && x.tenantId === currentTenantId()); if (tx) tx.status = 'kas_diterima' })
           }
           A.aud('REKONSILIASI_STAGE2', `${s.id} rekening ${s.status} referensi ${d.bankReference || '—'}`)
           enqueueSync('deposit.bank_reconciled', { depositId: s.id })
@@ -5726,10 +5882,12 @@
           if (!['Amil', 'Operator'].includes(activeUser()?.role)) throw new Error('Hanya Amil atau Operator yang dapat mengajukan koreksi')
           const tx = A.scoped('transactions').find((x) => x.id === id)
           if (!tx || !['paid', 'disetor', 'kas_diterima', 'terverifikasi'].includes(tx.status)) throw new Error('Transaksi belum berada pada status yang dapat dikoreksi')
-          if (!d.reason.trim()) throw new Error('Alasan koreksi wajib diisi')
+          if (db.corrections.some((item) => item.tenantId === tx.tenantId && item.transactionId === tx.id && item.status === 'menunggu')) throw new Error('Transaksi ini masih memiliki pengajuan koreksi yang menunggu keputusan. Selesaikan atau batalkan pengajuan tersebut terlebih dahulu.')
+          if (!String(d.reason || '').trim()) throw new Error('Alasan koreksi wajib diisi')
           const total = effectiveTotals(tx), newMoney = toNumber(d.newMoney), newRice = toKg(d.newRice)
           if (newMoney < 0 || newRice < 0) throw new Error('Nominal koreksi tidak boleh negatif')
-          db.corrections.push({ id: newId('CR'), tenantId: currentTenantId(), transactionId: tx.id, requestedBy: activeUser().id, createdAt: timestamp(), oldMoney: total.money, oldRice: total.rice, newMoney, newRice, deltaMoney: newMoney - total.money, deltaRice: newRice - total.rice, reason: d.reason.trim(), status: 'menunggu' })
+          if (amountMatches(newMoney, total.money) && amountMatches(newRice, total.rice)) throw new Error('Nominal usulan sama dengan nominal efektif saat ini; tidak ada perubahan yang perlu diajukan')
+          db.corrections.push({ id: newId('CR'), tenantId: currentTenantId(), transactionId: tx.id, requestedBy: activeUser().id, createdAt: timestamp(), oldMoney: total.money, oldRice: total.rice, newMoney, newRice, deltaMoney: newMoney - total.money, deltaRice: newRice - total.rice, reason: String(d.reason).trim(), status: 'menunggu' })
           A.aud('KOREKSI_REQUEST', `Permintaan koreksi ${tx.serial} diajukan oleh ${A.displayName(activeUser())}`)
           enqueueSync('correction.requested', { correctionId: db.corrections[db.corrections.length - 1].id })
           break
@@ -5738,23 +5896,48 @@
           if (activeUser()?.role !== 'Bendahara') throw new Error('Hanya Bendahara yang dapat memutus koreksi')
           const correction = A.scoped('corrections').find((x) => x.id === id && x.status === 'menunggu')
           if (!correction) throw new Error('Permintaan koreksi tidak tersedia')
+          if (!['disetujui', 'ditolak'].includes(d.decision)) throw new Error('Keputusan koreksi tidak valid')
+          if (d.decision === 'ditolak' && !String(d.note || '').trim()) throw new Error('Catatan alasan penolakan Bendahara wajib diisi')
           if (d.decision === 'disetujui') {
-            const tx = db.transactions.find((x) => x.id === correction.transactionId && x.tenantId === currentTenantId())
+            const tx = db.transactions.find((x) => x.id === correction.transactionId && x.tenantId === correction.tenantId && x.tenantId === currentTenantId())
             if (!tx) throw new Error('Transaksi asal tidak ditemukan')
             const prior = effectiveTotals(tx)
-            correction.deltaMoney = correction.newMoney - prior.money; correction.deltaRice = correction.newRice - prior.rice
-            if (prior.money + correction.deltaMoney < 0 || prior.rice + correction.deltaRice < 0) throw new Error('Koreksi menghasilkan nilai negatif')
+            correction.appliedFromMoney = prior.money
+            correction.appliedFromRice = prior.rice
+            correction.deltaMoney = correction.newMoney - prior.money
+            correction.deltaRice = correction.newRice - prior.rice
+            if (correction.newMoney < 0 || correction.newRice < 0) throw new Error('Koreksi menghasilkan nilai negatif')
             correction.status = 'disetujui'
+            correction.appliedAt = timestamp()
+            correction.approvedBy = activeUser().id
             if (correction.deltaMoney > 0) addJournal({ code: 'ADJ+', description: 'Penambahan terkendali penerimaan transaksi', debit: correction.deltaMoney, credit: correction.deltaMoney, accountDebit: 'Kas/Bank', accountCredit: 'Dana Zakat', reference: correction.id, by: activeUser().id })
             if (correction.deltaMoney < 0) addJournal({ code: 'ADJ-', description: 'Pengurangan terkendali penerimaan transaksi', debit: Math.abs(correction.deltaMoney), credit: Math.abs(correction.deltaMoney), accountDebit: 'Dana Zakat', accountCredit: 'Kas/Bank', reference: correction.id, unit: 'IDR', by: activeUser().id })
             if (correction.deltaRice > 0) addJournal({ code: 'ADJ-RICE+', description: 'Penambahan terkendali penerimaan beras', debit: correction.deltaRice, credit: correction.deltaRice, accountDebit: 'Persediaan Beras', accountCredit: 'Dana Zakat - Beras', reference: correction.id, unit: 'kg', by: activeUser().id })
             if (correction.deltaRice < 0) addJournal({ code: 'ADJ-RICE-', description: 'Pengurangan terkendali penerimaan beras', debit: Math.abs(correction.deltaRice), credit: Math.abs(correction.deltaRice), accountDebit: 'Dana Zakat - Beras', accountCredit: 'Persediaan Beras', reference: correction.id, unit: 'kg', by: activeUser().id })
+            syncDepositAfterCorrection(tx, correction)
           } else {
             correction.status = 'ditolak'
           }
-          correction.reviewedBy = activeUser().id; correction.reviewedAt = timestamp(); correction.reviewNote = d.note || ''
+          correction.reviewedBy = activeUser().id
+          correction.reviewedAt = timestamp()
+          correction.reviewNote = String(d.note || '').trim()
           A.aud('KOREKSI_REVIEW', `Bendahara ${correction.status} ${correction.id}`)
           enqueueSync('correction.reviewed', { correctionId: correction.id })
+          break
+        }
+        case 'correction-cancel': {
+          const actor = activeUser()
+          if (!['Amil', 'Operator'].includes(actor?.role)) throw new Error('Hanya Amil atau Operator pemohon yang dapat membatalkan pengajuan')
+          const correction = A.scoped('corrections').find((item) => item.id === id && item.status === 'menunggu')
+          if (!correction || correction.requestedBy !== actor.id) throw new Error('Pengajuan tidak tersedia untuk dibatalkan oleh akun ini')
+          const reason = String(d.reason || '').trim()
+          if (!reason) throw new Error('Alasan pembatalan wajib diisi')
+          correction.status = 'dibatalkan'
+          correction.cancelledBy = actor.id
+          correction.cancelledAt = timestamp()
+          correction.cancelReason = reason
+          A.aud('KOREKSI_CANCEL', `${actor.role} membatalkan pengajuan ${correction.id}: ${reason}`)
+          enqueueSync('correction.cancelled', { correctionId: correction.id })
           break
         }
         case 'allocation-review': {

@@ -1,5 +1,15 @@
 # Hasil Pemeriksaan SiZisNur V5
 
+## Koreksi Terkendali dan sinkronisasi rekonsiliasi Bendahara — 11 Desember 2026
+
+- Menguji persetujuan koreksi sebelum Tahap 1: nominal harapan berita acara berubah, angka kas fisik tidak dibuat otomatis, tahap 1 menghitung dengan nominal efektif terbaru, dan tahap 2 hanya selesai bila mutasi rekening cocok.
+- Menguji persetujuan setelah setoran terverifikasi: bukti kas dan rekening lama tetap tersimpan, setoran kembali ke Tahap 1 atau Tahap 2 yang terdampak, dan verifikasi ulang tidak menggandakan jurnal dasar.
+- Menguji jurnal dasar nilai transaksi sumber dan jurnal delta uang/beras sebagai entri terpisah, termasuk normalisasi jurnal dasar lama hanya ketika jurnal koreksi pendamping membuktikan selisihnya.
+- Menguji satu pengajuan aktif per transaksi, penolakan tanpa dampak finansial dan alasan penolakan wajib, pembatalan oleh pemohon sebelum keputusan, alasan pembatalan wajib, tampilan delta agregat di struk, dan larangan Amil lain membatalkan pengajuan.
+- Verifikasi akhir: `node --test tests/*.test.cjs` — **43/43 test lulus dari 41 file test, 0 gagal**. Pemeriksaan `for f in js/*.js service-worker.js; do node --check "$f"; done` — **Lulus**. Regresi khusus: `tests/correction-reconciliation.test.cjs`.
+
+
+
 ## Penyelarasan harness pengujian terhadap DOM aplikasi — 11 Desember 2026
 
 - Review regresi dilakukan terhadap alur aktual SiZisNur V5: shell workspace tujuh role lembaga, konsol root yang terpisah, database schema V5 di `localStorage`, isolasi tenant, transaksi Pending/Paid dan verifikasi Amil, serah-terima Bendahara, shift otomatis, periode/distribusi, layanan Muzakki, serta portal publik. Batas prototype tanpa backend tetap dipertahankan.

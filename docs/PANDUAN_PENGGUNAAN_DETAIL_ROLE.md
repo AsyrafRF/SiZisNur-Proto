@@ -28,6 +28,14 @@ Contoh tampilan pada panduan merupakan ilustrasi pengenal elemen menu, bukan tan
 - **Relawan** — ringkasan, daftar batch penyaluran, pemindaian Kartu Mustahik atau ID Pendaftaran, konfirmasi penerimaan, serta panduan kendala kamera atau jaringan.
 - **Pengurus** — ringkasan, peninjauan lembaga, pelacakan seluruh shift Amil secara baca-saja, penerimaan, rekonsiliasi, koreksi, persetujuan alokasi, jurnal, laporan, audit, dan acuan workbook dengan akses baca saja kecuali tindakan persetujuan program yang memang disediakan.
 
+## Koreksi Terkendali dan rekonsiliasi
+
+Amil/Operator mengajukan koreksi dari transaksi yang sudah disahkan, dengan nominal tujuan uang/beras dan alasan yang jelas. Satu transaksi hanya boleh memiliki satu pengajuan yang masih menunggu. Selama belum ditinjau, pemohon dapat membuka menu **Koreksi Terkendali**, memilih **Batalkan pengajuan**, lalu menuliskan alasan. Setelah keputusan Bendahara, permintaan tidak dapat ditarik; untuk membalik nominal yang sudah disetujui, ajukan koreksi baru.
+
+Bendahara membuka menu **Koreksi Terkendali**, memilih **Tinjau**, memeriksa nilai efektif saat ini, nilai tujuan, dan alasan, kemudian menyetujui atau menolak dengan catatan. Persetujuan memperbarui nilai harapan pada berita acara setoran. Bila nilai fisik atau rekening yang telah dicatat tidak lagi cocok, berita acara kembali ke tahap yang perlu diperiksa. Jangan mengubah angka bukti sebelumnya untuk membuatnya tampak cocok; masukkan hasil pemeriksaan terbaru pada tahap yang dibuka ulang. Nilai transaksi sumber tetap menjadi histori, sedangkan jurnal koreksi tercatat sebagai delta terpisah. Struk juga menampilkan delta agregat sebagai penyesuaian total yang tidak dialokasikan ke kategori; rincian kategori asal tidak diubah karena form koreksi tidak meminta pemetaan kategori.
+
+Rujukan terperinci tentang status dan contoh skenario ada pada `KOREKSI_TERKENDALI_DAN_REKONSILIASI.md` dan bagian E `SKENARIO_UAT.md`.
+
 ## Pelacakan shift
 
 Amil memulai shift dari tombol **Mulai Shift** pada Penerimaan & Verifikasi; catatan tidak dibuat dari form manual atau jadwal. Transaksi secara otomatis ditautkan ke shift ketika Amil mengesahkan pembayaran menjadi `Paid`. Amil hanya dapat melihat riwayat miliknya sendiri. Admin Lembaga dan Pengurus dapat melihat semua shift pada lembaga aktif, termasuk filter, pengurutan, rincian, dan ekspor CSV/XLSX. Logout dan pergantian akun menutup shift melalui aplikasi; penutupan saat tab ditutup bergantung pada event browser dan bukan jaminan server.
