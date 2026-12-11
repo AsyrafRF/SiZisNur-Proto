@@ -12,7 +12,7 @@
     <div class="lp-footer-brand"><div class="lp-brand lp-brand-footer"><img src="assets/sizisnur-logo-mark.png" alt="Logo SiZisNur"><span>SiZis<span class="lp-brand-accent">Nur</span><small>Sistem Informasi Zakat, Infak & Sedekah</small></span></div>
       <p>SiZisNur merupakan platform pengelolaan zakat, infak, dan sedekah yang dirancang untuk mendukung masjid dan komunitas dalam menjalankan amanah secara tertata.</p></div>
     <div class="lp-footer-links"><strong>Jelajahi</strong><button type="button" data-site-page="landing">Beranda</button><button type="button" data-action="public">Portal publik</button></div>
-    <div class="lp-footer-links"><strong>Informasi</strong><button type="button" data-site-page="site-contact">Tentang &amp; Hubungi Kami</button><button type="button" data-site-page="privacy-policy">Kebijakan Privasi</button></div>
+    <div class="lp-footer-links"><strong>Informasi</strong><button type="button" data-site-page="site-contact">Tentang &amp; Hubungi Kami</button><button type="button" data-site-page="privacy-policy">Kebijakan Privasi</button><a href="changelog/">Riwayat pembaruan</a></div>
     <div class="lp-footer-links"><strong>Prototype</strong><button type="button" data-action="go-login">Masuk / Coba Demo</button></div>
   </div><div class="lp-container lp-footer-bottom"><span>© 2026 SiZisNur · Prototype dalam pengembangan</span><span>Dikembangkan oleh <a href=https://s.id/sroftstudio rel="noopener noreferrer" target=_blank>SroftStudio</a> bersama <a href=https://www.masjidannur.or.id/ rel="noopener noreferrer" target=_blank>Yayasan Masjid An-Nur</a>. Belum menerima ZIS atau transaksi nyata.</span></div></footer>`
 

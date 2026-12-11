@@ -1,7 +1,7 @@
 /* Local-first shell cache only. Transaction sync still requires an authenticated API. */
-const CACHE_NAME = 'sizisnur-shell-20261211-category-correction-v2'
+const CACHE_NAME = 'sizisnur-shell-20261211-changelog-v1'
 const SHELL = [
-  './', './index.html', './manifest.webmanifest', './css/style.css', './css/public-portal.css', './css/ui-enhancements.css', './css/password-strength.css',
+  './', './index.html', './manifest.webmanifest', './CHANGELOG.md', './changelog/', './changelog/index.html', './changelog/changelog.css', './changelog/changelog.js', './css/style.css', './css/public-portal.css', './css/ui-enhancements.css', './css/password-strength.css',
   './js/app.js', './js/revision-v5.js', './js/platform-admin.js', './js/site-contact.js', './js/public-portal.js', './js/prototype-settings.js', './js/authentication.js', './js/password-strength.js', './js/identity-validation.js', './js/public-intake.js', './js/site-pages.js', './js/error-pages.js', './js/ui-enhancements.js', './js/qrcode.js', './js/qr-image.js', './js/jsqr.js',
   './assets/favicon.png', './assets/sizisnur-logo-mark.png', './assets/icon-192.png', './assets/icon-512.png',
   './assets/sizisnur-banner.avif', './assets/yayasan-annur.avif', './assets/masjid-annur.avif',

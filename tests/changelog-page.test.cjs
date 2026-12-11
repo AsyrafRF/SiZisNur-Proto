@@ -1,0 +1,113 @@
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+const test = require('node:test')
+
+const root = path.resolve(__dirname, '..')
+const read = (file) => fs.readFileSync(path.join(root, file), 'utf8')
+
+const html = read('changelog/index.html')
+const script = read('changelog/changelog.js')
+const styles = read('changelog/changelog.css')
+const landing = read('js/revision-v5.js')
+const publicPages = read('js/site-pages.js')
+const serviceWorker = read('service-worker.js')
+const changelog = read('CHANGELOG.md')
+
+test('changelog is a standalone public page and reads the project source file', () => {
+  assert.match(html, /<html lang="id">/)
+  assert.match(html, /href="changelog\.css"/)
+  assert.match(html, /src="changelog\.js" defer/)
+  assert.match(html, /id="changelog-timeline"/)
+  assert.match(script, /const CHANGELOG_URL = '\.\.\/CHANGELOG\.md'/)
+  assert.match(script, /fetch\(CHANGELOG_URL/)
+  assert.match(script, /function parseChangelog\(/)
+  assert.equal((changelog.match(/^##\s+/gm) || []).length, 69, 'all top-level changelog entries should remain the source of timeline cards')
+})
+
+test('changelog entries are presented in a searchable vertical node timeline', () => {
+  assert.match(html, /type="search"/)
+  assert.match(html, /id="toggle-all"/)
+  assert.match(html, /role="status" aria-live="polite"/)
+  assert.match(styles, /\.sn-timeline-track:before/)
+  assert.match(styles, /\.sn-timeline-entry:before/)
+  assert.match(script, /card\.textContent\.toLocaleLowerCase/)
+  assert.match(script, /<details class="sn-timeline-entry"/)
+})
+
+test('landing and public information footers link to the changelog', () => {
+  assert.match(landing, /href="changelog\/">Riwayat pembaruan<\/a>/)
+  assert.match(publicPages, /href="changelog\/">Riwayat pembaruan<\/a>/)
+})
+
+test('changelog page and markdown source are included in the offline shell cache', () => {
+  assert.match(serviceWorker, /sizisnur-shell-20261211-changelog-v1/)
+  for (const asset of ['./CHANGELOG.md', './changelog/', './changelog/index.html', './changelog/changelog.css', './changelog/changelog.js']) {
+    assert.ok(serviceWorker.includes(`'${asset}'`), `offline shell should cache ${asset}`)
+  }
+})
+
+test('runtime parser renders every dated heading as a timeline node', async () => {
+  const vm = require('node:vm')
+  const sourceMarkdown = changelog
+  const elements = new Map()
+  class StubElement {
+    constructor(id = '') {
+      this.id = id
+      this.textContent = ''
+      this.innerHTML = ''
+      this.value = ''
+      this.hidden = false
+      this.disabled = false
+      this.open = false
+      this.attributes = {}
+      this.listeners = {}
+    }
+    addEventListener(type, handler) { (this.listeners[type] ||= []).push(handler) }
+    setAttribute(name, value) { this.attributes[name] = value }
+  }
+  const document = {
+    body: {
+      classes: new Set(),
+      classList: {
+        toggle(name, force) {
+          const shouldAdd = force === undefined ? !document.body.classes.has(name) : Boolean(force)
+          if (shouldAdd) document.body.classes.add(name)
+          else document.body.classes.delete(name)
+          return shouldAdd
+        },
+        contains(name) { return document.body.classes.has(name) },
+      },
+    },
+    activeElement: null,
+    getElementById(id) {
+      if (!elements.has(id)) elements.set(id, new StubElement(id))
+      return elements.get(id)
+    },
+    querySelectorAll(selector) {
+      if (selector !== '.sn-timeline-entry') return []
+      const html = this.getElementById('changelog-timeline').innerHTML
+      const count = (html.match(/<details class="sn-timeline-entry"/g) || []).length
+      return Array.from({ length: count }, () => new StubElement())
+    },
+    addEventListener() {},
+  }
+  const window = { localStorage: { getItem: () => null, setItem() {} } }
+  const context = {
+    document,
+    window,
+    fetch: async () => ({ ok: true, text: async () => sourceMarkdown }),
+    console: { error() {} },
+  }
+  vm.runInNewContext(script, context, { timeout: 5000 })
+  await new Promise((resolve) => setImmediate(resolve))
+  await new Promise((resolve) => setImmediate(resolve))
+
+  const timeline = document.getElementById('changelog-timeline').innerHTML
+  assert.equal((timeline.match(/<details class="sn-timeline-entry"/g) || []).length, 69)
+  assert.match(timeline, /Grafik Tren Penerimaan Harian pada Dashboard/)
+  assert.match(timeline, /Workbook 1447H\/2026M/)
+  assert.match(document.getElementById('source-updated').textContent, /11 Desember 2026/)
+  assert.equal(document.getElementById('entry-count').textContent, '69')
+  assert.equal(document.getElementById('load-state').hidden, true)
+})
