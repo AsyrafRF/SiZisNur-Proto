@@ -65,6 +65,11 @@
     const locationObject = window.location || (typeof location !== 'undefined' ? location : null)
     if (!locationObject?.href) return `?portal=${encodeURIComponent(token)}`
     const url = new URL(locationObject.href)
+    const router = window.__SIZISNUR_ROUTER
+    if (router?.routes?.['public-intake'] && router.basePath) {
+      url.pathname = `${router.basePath}${router.routes['public-intake'].path.replace(/^\//, '')}`
+      url.search = ''
+    }
     url.searchParams.set('portal', token)
     url.hash = ''
     return url.toString()
@@ -818,12 +823,13 @@
   window.__SIZISNUR_PUBLIC_INTAKE_MANAGER_VIEW = managerView
   window.__SIZISNUR_PUBLIC_INTAKE = {
     createLink, revokeLink, findLink, portalUrl, currentPublicContext, identityLookup,
-    activeTransactionsFor, canCancelPublic, createOtp, getSession: () => intakeSession,
+    activeTransactionsFor, canCancelPublic, createOtp, stopCamera: stopPublicCardCamera, getSession: () => intakeSession,
     createPublicTransaction, cancelPublicTransaction, applyPublicCardToken, verifyIdentityOtp, beginIdentity, selectPublicNameMatch, createPublicDistinctPerson,
   }
   document.addEventListener('click', onClick)
   document.addEventListener('change', onChange)
   document.addEventListener('submit', onSubmit)
+  window.addEventListener('pagehide', stopPublicCardCamera)
 
   const previousRender = A.render
   A.set('render', function renderWithPublicIntake() {

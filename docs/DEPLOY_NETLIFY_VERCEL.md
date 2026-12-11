@@ -8,14 +8,14 @@ Panduan ini khusus untuk aplikasi web front-end statis yang dijalankan dari fold
 2. Buka https://app.netlify.com/drop.
 3. Unggah folder project yang berisi `index.html`, `css`, `js`, `assets`, `manifest.webmanifest`, dan `service-worker.js`.
 4. Pastikan root publish adalah folder yang memuat `index.html`.
-5. Buka URL HTTPS hasil deploy, lalu periksa landing page, login demo, halaman setiap role, QR manual, dan laporan.
+5. File `netlify.toml` sudah menyiapkan fallback SPA untuk URL dalam. Buka URL HTTPS hasil deploy, lalu uji membuka dan memuat ulang beberapa URL seperti `/app/ringkasan`, `/app/penerimaan-verifikasi`, dan `/publik` secara langsung.
 
 ## Vercel
 
 1. Unggah folder project ke repository Git atau gunakan alur deploy statis Vercel.
 2. Build command tidak diperlukan.
-3. Tetapkan output/publish directory ke root project.
-4. Deploy melalui HTTPS dan jalankan ulang skenario UAT.
+3. Tetapkan output/publish directory ke root project. `vercel.json` menyediakan rewrite URL aplikasi yang tidak berupa file ke `/index.html`.
+4. Deploy melalui HTTPS dan uji direct-open serta refresh pada URL `/app/...`, `/masuk`, `/publik`, dan `/error/404`.
 
 ## Menjalankan di komputer lokal
 
@@ -24,6 +24,13 @@ python -m http.server 8000
 ```
 
 Buka `http://localhost:8000/`. Untuk akses kamera dan pengujian PWA di perangkat lain, gunakan HTTPS atau localhost sesuai dukungan browser.
+
+
+## Rute SPA dan hosting
+
+Aplikasi memakai History API tanpa mengganti renderer SPA. Untuk direct-link, refresh, dan pembukaan dari bookmark, server hosting harus mengembalikan `index.html` untuk rute aplikasi yang tidak memiliki berkas fisik. Konfigurasi Netlify (`netlify.toml`) dan Vercel (`vercel.json`) sudah disertakan. Pada hosting lain, buat fallback/rewrite yang setara dan pastikan aset statis seperti `/js/router.js`, `/css/...`, serta `/assets/...` tetap disajikan dari file aslinya.
+
+Rute lengkap dan perilaku Back/Forward didokumentasikan pada `CLIENT_SIDE_ROUTING.md`. Project diasumsikan dipublikasikan pada root domain/origin, sesuai pengaturan `<base href="/">` pada shell HTML.
 
 ## Konfigurasi sinkronisasi API
 

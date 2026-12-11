@@ -1,5 +1,14 @@
 # Changelog SiZisNur Prototype
 
+## Rute URL client-side dan navigasi Back/Forward — 12 Desember 2026
+
+- Menambahkan `js/router.js` sebagai lapisan routing terpusat di atas SPA Vanilla JavaScript yang sudah ada. Pemetaan URL menggunakan `state.page` dan renderer yang sama; navigasi internal memperbarui URL melalui History API tanpa reload dokumen.
+- Mengelola rute halaman publik, halaman informasi, login beserta subview autentikasi, Portal Publik per lembaga, formulir publik ber-token, konsol platform, dan seluruh halaman kerja berdasarkan role melalui satu registry rute.
+- Mengintegrasikan `popstate` untuk tombol Back/Forward, pemulihan scroll saat tersedia, validasi akses langsung menggunakan pemeriksaan role yang sudah ada, serta pemetaan URL tidak dikenal ke state error existing (`error-page`). Render ulang modal/tabel/data tidak membuat entri history baru.
+- Memperbarui tautan QR formulir publik agar menggunakan rute kanonis `/formulir-publik?portal=...`; menutup kamera Portal Publik/formulir saat perpindahan rute; menambahkan rewrite SPA Netlify/Vercel, base URL shell untuk direct-link, serta aset router pada cache Service Worker.
+- Menambahkan `docs/CLIENT_SIDE_ROUTING.md` dan `tests/client-router.test.cjs`. Tidak mengubah skema database, transaksi, autentikasi, perhitungan, rekonsiliasi, alokasi, distribusi, atau business logic yang ada.
+- Verifikasi: `node --test tests/*.test.cjs` dan pemeriksaan sintaks seluruh file JavaScript. Cache Service Worker dinaikkan ke `sizisnur-shell-20261212-client-router-v1`.
+
 ## Grafik Tren Penerimaan Harian pada Dashboard — 11 Desember 2026
 
 - Menambahkan kartu **Tren Penerimaan Harian** tepat di bawah Grafik Penerimaan per Kategori pada halaman Dashboard (Ringkasan) untuk memvisualisasikan pergerakan transaksi masuk pada periode aktif.

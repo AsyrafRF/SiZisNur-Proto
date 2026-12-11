@@ -233,4 +233,4 @@ Untuk identitas baru yang tidak mengisi tanggungan dan person terdaftar yang bel
 
 ### Referensi dan batasan
 
-Kebijakan fungsional telah disahkan stakeholder; bukan pertanyaan terbuka lagi. Privasi, persetujuan, hak koreksi/penghapusan, akses petugas, retensi, enkripsi dan validasi server tetap harus diselesaikan sebelum produksi. Seluruh data prototype berada di browser; jangan mengisi identitas keluarga yang sebenarnya. Lihat `docs/KEPUTUSAN_STAKEHOLDER_TANGGUNGAN_KELUARGA.md` untuk keputusan lengkap dan jejak test.
+Kebijakan fungsional telah disahkan stakeholder; bukan pertanyaan terbuka lagi. Privasi, persetujuan, hak koreksi/penghapusan, akses petugas, retensi, enkripsi dan validasi server tetap harus diselesaikan sebelum produksi. Seluruh data prototype berada di browser; jangan mengisi identitas keluarga yang sebenarnya. Lihat [`docs/KEPUTUSAN_STAKEHOLDER_TANGGUNGAN_KELUARGA.md`](/docs/KEPUTUSAN_STAKEHOLDER_TANGGUNGAN_KELUARGA.md) untuk keputusan lengkap dan jejak test.

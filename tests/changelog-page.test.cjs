@@ -22,7 +22,7 @@ test('changelog is a standalone public page and reads the project source file', 
   assert.match(script, /const CHANGELOG_URL = '\.\.\/CHANGELOG\.md'/)
   assert.match(script, /fetch\(CHANGELOG_URL/)
   assert.match(script, /function parseChangelog\(/)
-  assert.equal((changelog.match(/^##\s+/gm) || []).length, 69, 'all top-level changelog entries should remain the source of timeline cards')
+  assert.equal((changelog.match(/^##\s+/gm) || []).length, 70, 'all top-level changelog entries should remain the source of timeline cards')
 })
 
 test('changelog entries are presented in a searchable vertical node timeline', () => {
@@ -41,7 +41,7 @@ test('landing and public information footers link to the changelog', () => {
 })
 
 test('changelog page and markdown source are included in the offline shell cache', () => {
-  assert.match(serviceWorker, /sizisnur-shell-20261211-changelog-v1/)
+  assert.match(serviceWorker, /sizisnur-shell-20261212-client-router-v1/)
   for (const asset of ['./CHANGELOG.md', './changelog/', './changelog/index.html', './changelog/changelog.css', './changelog/changelog.js']) {
     assert.ok(serviceWorker.includes(`'${asset}'`), `offline shell should cache ${asset}`)
   }
@@ -104,10 +104,10 @@ test('runtime parser renders every dated heading as a timeline node', async () =
   await new Promise((resolve) => setImmediate(resolve))
 
   const timeline = document.getElementById('changelog-timeline').innerHTML
-  assert.equal((timeline.match(/<details class="sn-timeline-entry"/g) || []).length, 69)
+  assert.equal((timeline.match(/<details class="sn-timeline-entry"/g) || []).length, 70)
   assert.match(timeline, /Grafik Tren Penerimaan Harian pada Dashboard/)
   assert.match(timeline, /Workbook 1447H\/2026M/)
-  assert.match(document.getElementById('source-updated').textContent, /11 Desember 2026/)
-  assert.equal(document.getElementById('entry-count').textContent, '69')
+  assert.match(document.getElementById('source-updated').textContent, /12 Desember 2026/)
+  assert.equal(document.getElementById('entry-count').textContent, '70')
   assert.equal(document.getElementById('load-state').hidden, true)
 })

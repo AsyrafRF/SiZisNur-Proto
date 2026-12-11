@@ -1,0 +1,5 @@
+# SPA deep links must serve the existing application shell on first load.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

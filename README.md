@@ -23,7 +23,7 @@
 # SiZisNur V5 — Prototype Revisi 7 Actor
 
 **Jenis aplikasi:** prototype interaktif untuk alur pengelolaan zakat, infak, dan sedekah (ZIS).  
-**Teknologi:** HTML, CSS, JavaScript murni, penyimpanan browser `localStorage`, service worker untuk cache shell, dan generator QR lokal.  
+**Teknologi:** HTML, CSS, JavaScript murni, SPA client-side dengan History API router, penyimpanan browser `localStorage`, service worker untuk cache shell, dan generator QR lokal.  
 **Status:** bahan evaluasi stakeholder. Bukan aplikasi transaksi zakat produksi dan belum boleh dipakai untuk mengelola uang, beras, atau data warga yang sebenarnya.
 
 **Istilah antarmuka:** kata **Lembaga** digunakan untuk organisasi pengelola ZIS yang terdaftar, misalnya masjid atau komunitas. Nama teknis internal seperti `tenantId` dan `db.tenants` tetap dipakai demi kompatibilitas data. Lihat *[docs/GLOSARIUM_TERMINOLOGI.md](/docs/GLOSARIUM_TERMINOLOGI.md)*.
@@ -76,6 +76,14 @@ Profil lembaga untuk pemilihan Muzakki menampilkan ID publik unik, nama dan logo
 Navigasi akun Muzakki dipisahkan menjadi tiga halaman: **Dashboard Zakat Saya** untuk ringkasan dan riwayat pribadi, **Layanan Mandiri** untuk profil/keluarga/kalkulator zakat, serta **Rencana Bayar Zakat** untuk memulai perencanaan pembayaran dan memperoleh QR transaksi Pending. Dashboard tidak lagi menampung panel layanan mandiri berbentuk dropdown.
 
 Petunjuk pengaturan dan autentikasi simulasi tersedia pada *[docs/PENGATURAN_PROTOTYPE.md](/docs/PENGATURAN_PROTOTYPE.md)* dan *[docs/LOGIN_REGISTER_DAN_AKSES_DEMO.md](/docs/LOGIN_REGISTER_DAN_AKSES_DEMO.md)*. Petunjuk detail penyatuan form dan format transaksi ada pada *[docs/INPUT_TRANSAKSI_TERPADU.md](/docs/INPUT_TRANSAKSI_TERPADU.md)*. Project dijalankan sebagai aplikasi web dari folder project melalui HTTPS atau server lokal; distribusi HTML satu file tidak lagi disediakan.
+
+## Rute URL dan navigasi client-side
+
+Prototype tetap memakai SPA Vanilla JavaScript yang sudah ada. `js/router.js` hanya menjadi lapisan pemetaan URL ke `state.page`; renderer, autentikasi, pemeriksaan akses per role, serta alur bisnis modul tidak diganti. Perpindahan halaman memakai History API (`pushState` / `replaceState`) sehingga tidak memuat ulang dokumen, sedangkan tombol Back/Forward browser mengembalikan halaman berdasarkan URL.
+
+Rute halaman publik antara lain `/`, `/tentang-kami`, `/kebijakan-privasi`, `/publik`, `/publik/:tenantId`, `/masuk`, dan `/formulir-publik?portal=:token`. Area kerja menggunakan pola `/app/...`, misalnya `/app/ringkasan`, `/app/penerimaan-verifikasi`, `/app/laporan-statistik`, `/app/profil-lembaga`, serta `/app/zakat-saya` untuk Muzakki. Daftar lengkap dan cara menambah rute ada di `docs/CLIENT_SIDE_ROUTING.md`.
+
+Agar URL dalam dapat dibuka langsung atau dimuat ulang, project menyertakan rewrite SPA untuk Netlify dan Vercel. Hosting statis lain perlu mengarahkan URL rute aplikasi yang tidak menunjuk berkas fisik kembali ke `index.html`. Project ini ditujukan untuk dipublikasikan pada root domain/origin; ketika diuji lokal, jalankan server pada folder project seperti instruksi di atas.
 
 ## 7. Pelacakan Shift Amil otomatis
 
