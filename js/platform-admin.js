@@ -461,7 +461,7 @@
     db.rules.push(template
       ? { ...template, tenantId: id, source: 'Salinan parameter awal lembaga; Admin lembaga wajib meninjau dan mengesahkan.', weights: { ...(template.weights || {}) } }
       : { tenantId: id, moneyRate: 50000, riceRate: 2.5, rounding: 50000, weights: { fakir: 50, miskin: 35, mualaf: 15 }, scoreThreshold: null, source: 'Parameter awal sistem; wajib ditinjau dan disahkan Admin lembaga.', nisabGoldGram: 85, goldPricePerGram: 0, professionNisabMonthly: 0, fidyahRate: 65000, kafaratRate: 0, kafaratMealRate: 0, zakatRate: 2.5 })
-    db.periods.push({ id: A.id('PR'), tenantId: id, name: 'Periode zakat pertama (Draf)', status: 'draf', openedAt: null, closedAt: null })
+    db.periods.push({ id: A.id('PR'), tenantId: id, name: '✏ | ⏸', status: 'draf', openedAt: null, closedAt: null })
     writeRootAudit('TENANT_CREATED', `Lembaga ${tenant.name} dibuat dengan Admin awal ${adminName}. Status: ${status}.`)
     return tenant
   }

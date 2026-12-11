@@ -1,5 +1,15 @@
 # Changelog SiZisNur Prototype
 
+## Topbar tenant, jam Hijriah aktif, dan logo membership Muzakki — 11 Desember 2026
+
+- Label konteks kecil pada topbar role lembaga dan Muzakki mengikuti ID publik lembaga dan nama Daerah/Kawasan tenant aktif, bukan nama halaman.
+- Menambahkan jam perangkat aktif serta kalender Hijriah di area tengah topbar. Waktu mengikuti zona waktu perangkat; tanggal Hijriah memakai `Intl.DateTimeFormat` dengan fallback kalender yang tersedia di browser.
+- Pada layar mobile, panel jam dan label konteks disembunyikan; logo/nama lembaga dan judul halaman tetap di sisi kiri, sedangkan tindakan Tema, Portal Publik, dan Keluar dipadatkan ke satu Account Chip dengan dropdown.
+- Daftar lembaga terhubung pada Layanan Mandiri menampilkan logo tenant di bawah badge status. URL `logoUrl` menjadi sumber utama; aset Masjid An-Nur yang sudah tersedia dipakai sebagai fallback untuk tenant demo tersebut.
+- Menambahkan navigasi drawer pada ukuran layar kecil, pengelolaan dropdown melalui klik di luar/Escape, dokumentasi review, dan tes regresi topbar/membership. Cache Service Worker dinaikkan untuk memuat shell terbaru.
+- Tidak mengubah schema database, relasi membership, pemilihan tenant, RBAC, isolasi tenant, transaksi, perhitungan zakat, proses QR, rekonsiliasi, alokasi, ataupun distribusi.
+
+
 ## Klasifikasi periode Ramadhan dan kebijakan distribusi dana ZIS — 10 Desember 2026
 
 - Menambahkan pilihan wajib **Di dalam bulan Ramadhan** atau **Di luar bulan Ramadhan** saat Admin Lembaga membuat draf periode. Klasifikasi disimpan pada atribut `isRamadan` dan ditampilkan sebagai label khusus pada dashboard, daftar periode, riwayat terkait, kanal publik, filter laporan, serta metadata ekspor arsip. Periode lama yang belum memiliki klasifikasi dimigrasikan satu kali menggunakan nama periode sebagai heuristik; periode baru selalu meminta pilihan secara eksplisit.

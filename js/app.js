@@ -165,6 +165,7 @@ for(const account of db.users||[]){if(!String(account.phone||'').trim()&&demoCon
 if(demoContactsMigrated)localStorage.setItem(DBKEY,JSON.stringify(db))
 let session=safeJSON(sessionStorage.getItem(SESSIONKEY),null)||safeJSON(localStorage.getItem(SESSIONKEY),null);
 let state={page:session?'dashboard':'landing',modal:null,filters:{},publicTab:'dashboard',pageTab:'list',ruleEditMode:false,ruleDraft:null,ruleReplaySourceId:null,pendingRuleUpdate:null};
+let topbarClockTimer=null;
 const persist=()=>localStorage.setItem(DBKEY,JSON.stringify(db));
 function tenantId(){return user()?.tenantId||'TN-ANNUR'}
 function scoped(collection){return db[collection].filter(x=>x.tenantId===tenantId())}
@@ -314,8 +315,91 @@ const modal=(title,body,large=false)=>{saveModalDrafts();state.modal={title,body
 function renderModal(){let m=document.getElementById('modal-root');if(!m)return;if(!state.modal){saveModalDrafts(m);m.innerHTML='';return}m.innerHTML=`<div class="modal-backdrop" data-action="close-modal-bg"><section role="dialog" aria-modal="true" aria-label="${e(state.modal.title)}" class="modal ${state.modal.large?'large':''}"><div class="modal-head"><h3>${e(state.modal.title)}</h3><button class="close" data-action="close-modal" aria-label="Tutup">×</button></div>${state.modal.body}</section></div>`;restoreModalDrafts(m)}
 function navigate(page){if(page!=='public'&&!can(page)){const errorPages=window.__SIZISNUR_ERROR_PAGES;if(errorPages){errorPages.show(user()?403:401);return}toast('Tidak tersedia untuk role ini','error');return}saveModalDrafts();state.page=page;state.modal=null;render();window.scrollTo(0,0)}
 function nav(){let group1=['dashboard','my-zis','muzakki-services','pay-plan','transactions','muzakki','deposits','ledger','corrections','mustahik','allocation','distribution','reports','workbook'];let group2=['account','periods','settings','schedule','notifications','tenant','users','audit','amil-guide','public-intake-manager','prototype','help'];let u=user();let primaryLabel=u?.role==='Muzakki'?'Menu Akun Muzakki':'Operasional Zakat';let secondaryLabel=u?.role==='Muzakki'?'Bantuan & Lainnya':'Manajemen & Sistem';let make=arr=>arr.filter(can).map(k=>`<button class="nav-btn ${state.page===k?'active':''}" data-action="navigate" data-page="${k}"><span class="ic">${PAGES[k][1]}</span>${PAGES[k][0]}</button>`).join('');return `<aside class="side" id="side"><div class="brand"><img class="brand-logo" src="assets/sizisnur-logo-mark.png" alt="Logo SiZisNur"><div><b>SiZisNur</b><small>Administrasi ZIS · V5</small></div></div><div class="menu-label">${primaryLabel}</div>${make(group1)}<div class="menu-label">${secondaryLabel}</div>${make(group2)}<div class="side-foot"><button class="sidebar-home" data-action="landing">← Beranda SiZisNur</button><br><span class="status-dot"></span> Berjalan secara lokal / offline<br>Prototype fungsional — bukan data produksi<br>© SiZisNur V5 · ${e(db.datasetLabel || 'Dataset Masjid An-Nur')}</div></aside>`}
-function shell(){tableOccurrences.clear();let u=user(),p=PAGES[state.page],activeTenant=tenant();if(!can(state.page))state.page=(u.role==='Muzakki'&&can('my-zis'))?'my-zis':'dashboard';if(!can(state.page))state.page='help';p=PAGES[state.page];const identityMarkup=window.__SIZISNUR_TENANT_BRAND_MARKUP&&activeTenant?window.__SIZISNUR_TENANT_BRAND_MARKUP(activeTenant,'topbar'):`<b>${e(activeTenant?.name||'Belum memilih lembaga')}</b>`;return `<div class="shell">${nav()}<div class="workspace"><header class="topbar"><div class="actions"><button class="btn sm mobile-menu" data-action="toggle-menu">☰</button><div class="topbar-heading"><div class="topbar-tenant-identity">${identityMarkup}</div><div class="crumb">${e(p[0])}</div><h1>${e(p[0])}</h1></div></div><div class="top-actions"><button class="btn sm" data-action="theme">◐ Tema</button><button class="btn sm" data-action="public">◉ Publik</button><span class="userpill"><span class="avatar">${e(u.name.charAt(0))}</span><span>${e(displayName(u))}<br><b>${e(u.role)}</b></span></span><button class="btn sm danger" data-action="logout">⍈ Keluar</button></div></header><main class="content" id="main-content">${renderPage()}</main><div class="app-footer">${e(DEMO_CAVEAT)}</div></div></div><div id="modal-root"></div>`}
-function render(){document.body.classList.toggle('dark',localStorage.getItem(THEMEKEY)==='dark');const root=document.getElementById('app');if(state.page==='public'){root.innerHTML=publicView(!!user())+'<div id="modal-root"></div>';renderModal();return}if(state.page==='landing'){root.innerHTML=landingView();return}if(!user()){if(session)logout();root.innerHTML=loginView();return}root.innerHTML=shell();renderModal();}
+function formatHijriDeviceDate(date){
+ const locales=['id-ID-u-ca-islamic-umalqura','id-ID-u-ca-islamic','id-ID-u-ca-islamic-civil'];
+ for(const locale of locales){
+  try{
+   const formatter=new Intl.DateTimeFormat(locale,{day:'numeric',month:'long',year:'numeric'});
+   const parts=formatter.formatToParts?formatter.formatToParts(date):[];
+   const part=type=>parts.find(item=>item.type===type)?.value;
+   const day=part('day'),month=part('month'),year=part('year');
+   if(day&&month&&year)return `${day} ${month} ${year} H`;
+   const formatted=formatter.format(date).replace(/\\s*H?$/,'').trim();
+   if(formatted)return `${formatted} H`;
+  }catch(_error){}
+ }
+ return 'Kalender Hijriah tidak tersedia';
+}
+function updateTopbarClock(){
+ const timeNode=document.getElementById('topbar-clock-time');
+ const hijriNode=document.getElementById('topbar-clock-hijri');
+ if(!timeNode||!hijriNode)return;
+ const nowDate=new Date();
+ timeNode.textContent=new Intl.DateTimeFormat('id-ID',{hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(nowDate);
+ hijriNode.textContent=formatHijriDeviceDate(nowDate);
+ const clock=document.querySelector('.topbar-calendar');
+ if(clock)clock.setAttribute('aria-label',`Waktu perangkat ${timeNode.textContent}, kalender Hijriah ${hijriNode.textContent}`);
+}
+function startTopbarClock(){
+ updateTopbarClock();
+ if(topbarClockTimer===null)topbarClockTimer=setInterval(updateTopbarClock,30000);
+}
+function shell(){
+ tableOccurrences.clear();
+ let u=user(),p=PAGES[state.page],activeTenant=tenant();
+ if(!can(state.page))state.page=(u.role==='Muzakki'&&can('my-zis'))?'my-zis':'dashboard';
+ if(!can(state.page))state.page='help';
+ p=PAGES[state.page];
+ const identityMarkup=window.__SIZISNUR_TENANT_BRAND_MARKUP&&activeTenant
+  ?window.__SIZISNUR_TENANT_BRAND_MARKUP(activeTenant,'topbar')
+  :`<b>${e(activeTenant?.name||'Belum memilih lembaga')}</b>`;
+ const publicId=activeTenant?.publicCode||activeTenant?.id||'';
+ const tenantArea=activeTenant?(db.areas||[]).find(item=>item.tenantId===activeTenant.id&&item.active!==false)?.name||activeTenant.daerah||activeTenant.areaName||'Daerah belum ditentukan':'';
+ const tenantContext=activeTenant?`${publicId} · ${tenantArea}`:'Belum terhubung dengan lembaga';
+ const userName=displayName(u);
+ const initial=String(userName||u.name||'A').trim().charAt(0).toLocaleUpperCase('id-ID');
+ return `<div class="shell">${nav()}<div class="workspace">
+  <header class="topbar">
+   <div class="topbar-left">
+    <button class="btn sm mobile-menu" type="button" data-action="toggle-menu" aria-label="Buka navigasi">☰</button>
+    <div class="topbar-heading">
+     <div class="topbar-tenant-identity">${identityMarkup}</div>
+     <div class="crumb" title="${e(tenantContext)}">${e(tenantContext)}</div>
+     <h1>${e(p[0])}</h1>
+    </div>
+   </div>
+   <div class="topbar-calendar" aria-label="Jam dan kalender Hijriah perangkat">
+    <span class="topbar-calendar-mark" aria-hidden="true">☾</span>
+    <span class="topbar-clock-block"><small>WAKTU PERANGKAT</small><time id="topbar-clock-time">--:--</time></span>
+    <span class="topbar-calendar-divider" aria-hidden="true"></span>
+    <span class="topbar-hijri-block"><small>KALENDER HIJRIAH</small><b id="topbar-clock-hijri">Memuat tanggal…</b></span>
+   </div>
+   <div class="top-actions">
+    <div class="topbar-desktop-actions">
+     <button class="btn sm" type="button" data-action="theme">◐ Tema</button>
+     <button class="btn sm" type="button" data-action="public">◉ Publik</button>
+     <span class="userpill"><span class="avatar">${e(initial)}</span><span>${e(userName)}<br><b>${e(u.role)}</b></span></span>
+     <button class="btn sm danger" type="button" data-action="logout">⍈ Keluar</button>
+    </div>
+    <div class="topbar-account">
+     <button class="account-chip" type="button" data-action="account-toggle" aria-haspopup="menu" aria-expanded="false" aria-label="Buka menu akun ${e(userName)}">
+      <span class="avatar">${e(initial)}</span><span>Akun</span><span class="account-chip-chevron" aria-hidden="true">⌄</span>
+     </button>
+     <div class="account-dropdown" role="menu" hidden>
+      <div class="account-dropdown-identity"><span class="avatar">${e(initial)}</span><span><b>${e(userName)}</b><small>${e(u.role)}</small></span></div>
+      <div class="account-dropdown-divider"></div>
+      <button type="button" role="menuitem" data-action="theme"><span aria-hidden="true">◐</span> Tema tampilan</button>
+      <button type="button" role="menuitem" data-action="public"><span aria-hidden="true">◉</span> Portal publik</button>
+      <button type="button" role="menuitem" class="account-dropdown-logout" data-action="logout"><span aria-hidden="true">⍈</span> Keluar dari akun</button>
+     </div>
+    </div>
+   </div>
+  </header>
+  <main class="content" id="main-content">${renderPage()}</main>
+  <div class="app-footer">${e(DEMO_CAVEAT)}</div>
+ </div></div><div id="modal-root"></div>`
+}
+function render(){document.body.classList.toggle('dark',localStorage.getItem(THEMEKEY)==='dark');const root=document.getElementById('app');if(state.page==='public'){root.innerHTML=publicView(!!user())+'<div id="modal-root"></div>';renderModal();return}if(state.page==='landing'){root.innerHTML=landingView();return}if(!user()){if(session)logout();root.innerHTML=loginView();return}root.innerHTML=shell();startTopbarClock();renderModal();}
 function renderPage(){try{switch(state.page){case'dashboard':return dashboard();case'tenant':return tenantPage();case'users':return usersPage();case'periods':return periodsPage();case'settings':return settingsPage();case'schedule':return schedulePage();case'muzakki':return '<div class="alert light">Modul Data Muzakki V5 sedang dimuat.</div>';case'transactions':return transactionsPage();case'deposits':return depositsPage();case'mustahik':return mustahikPage();case'allocation':return allocationPage();case'distribution':return distributionPage();case'reports':return reportsPage();case'workbook':return workbookPage();case'notifications':return notificationsPage();case'audit':return auditPage();case'help':return helpPage();default:return dashboard()}}catch(err){console.error(err);return `<div class="alert danger">Kesalahan tampilan: ${e(err.message)}</div>`}}
 function transactionTotals(t){return {money:sum(t.lines.filter(x=>x.type==='uang'),'value'),rice:sum(t.lines.filter(x=>x.type==='beras'),'value')}}
 function metrics(){let p=activePeriod()||scoped('periods')[0],t=scoped('transactions').filter(x=>x.periodId===p?.id&&!['batal','ditolak','expired','kedaluwarsa'].includes(x.status)),v=t.filter(x=>x.status==='terverifikasi'),a=scoped('allocations').filter(x=>x.periodId===p?.id&&x.status==='disetujui'),aLedger=a.filter(x=>x.source!=='workbook-1447'),aWorkbook=a.filter(x=>x.source==='workbook-1447'),d=scoped('distributions').filter(x=>x.periodId===p?.id&&x.status==='tersalurkan');return {p,t,v,a,aLedger,aWorkbook,d,received:sum(t,x=>transactionTotals(x).money),rice:sum(t,x=>transactionTotals(x).rice),verified:sum(v,x=>transactionTotals(x).money),verifiedRice:sum(v,x=>transactionTotals(x).rice),allocated:sum(a,x=>allocationMoney(x)),allocatedRice:sum(a,x=>allocationRice(x)),allocatedLedger:sum(aLedger,x=>allocationMoney(x)),allocatedRiceLedger:sum(aLedger,x=>allocationRice(x)),allocatedWorkbook:sum(aWorkbook,x=>allocationMoney(x)),allocatedRiceWorkbook:sum(aWorkbook,x=>allocationRice(x)),sent:sum(d,'money'),sentRice:sum(d,'rice'),jiwa:sum(t,'jiwa'),people:new Set(t.map(x=>x.personId)).size}}
@@ -553,6 +637,19 @@ function mutate(f,opts={}){try{f();persist();if(opts.close!==false){saveModalDra
 function requirePeriod(){const p=activePeriod();if(!p)throw Error('Tidak ada periode aktif.');return p}
 // All actions are client-side simulations. Permission checks are illustrative, not security boundaries.
 document.addEventListener('click',ev=>{
+const openedAccountMenu=document.querySelector('.topbar-account.open');
+if(openedAccountMenu&&!ev.target.closest('.topbar-account')){
+ const openedToggle=openedAccountMenu.querySelector('.account-chip');
+ const openedDropdown=openedAccountMenu.querySelector('.account-dropdown');
+ openedAccountMenu.classList.remove('open');
+ if(openedToggle)openedToggle.setAttribute('aria-expanded','false');
+ if(openedDropdown)openedDropdown.hidden=true;
+}
+const openSide=document.getElementById('side');
+if(openSide?.classList?.contains('open')&&!ev.target.closest('#side')&&!ev.target.closest('[data-action="toggle-menu"]')){
+ openSide.classList.remove('open');
+ document.body.classList.remove('nav-open');
+}
 const pageButton = ev.target.closest('[data-table-page]');
 if (pageButton) {
  const component = pageButton.closest('[data-table-component]');
@@ -577,7 +674,8 @@ case'navigate':navigate(b.dataset.page);break;
 case'landing':window.__SIZISNUR_CLOSE_ACTIVE_AMIL_SHIFT?.('navigation-exit');state.page='landing';state.modal=null;render();window.scrollTo(0,0);break;
 case'go-login':state.page=user()?'dashboard':'login';state.modal=null;render();window.scrollTo(0,0);break;
 case'back-home':window.__SIZISNUR_CLOSE_ACTIVE_AMIL_SHIFT?.('navigation-exit');state.page='landing';state.modal=null;render();window.scrollTo(0,0);break;
-case'toggle-menu':document.getElementById('side')?.classList.toggle('open');break;
+case'toggle-menu':{const side=document.getElementById('side');side?.classList.toggle('open');document.body.classList.toggle('nav-open',Boolean(side?.classList?.contains('open')));break}
+case'account-toggle':{const menu=b.closest('.topbar-account');if(menu){const isOpen=menu.classList.toggle('open');const dropdown=menu.querySelector('.account-dropdown');if(dropdown)dropdown.hidden=!isOpen;b.setAttribute('aria-expanded',String(isOpen))}break}
 case'theme':localStorage.setItem(THEMEKEY,localStorage.getItem(THEMEKEY)==='dark'?'light':'dark');render();break;
 case'logout':logout();break;
 case'public':window.__SIZISNUR_CLOSE_ACTIVE_AMIL_SHIFT?.('navigation-exit');state.page='public';state.modal=null;render();break;
@@ -648,6 +746,14 @@ case'workbook-stage-allocation':{check('workbook');check('allocation');assertRol
 case'notification':{check('notifications');assertRole(['Admin','Admin']);if(d.consent!=='yes')throw Error('Persetujuan penerima dibutuhkan untuk notifikasi non-transaksional');db.notifications.push({id:id('NT'),tenantId:tenantId(),personId:d.personId,channel:d.channel,subject:d.subject.trim(),status:'simulasi',date:today(),consent:true});aud('NOTIFIKASI','Antrian '+d.subject);break}
 case'verify-public':{const holder=document.getElementById('verify-result');if(holder){holder.innerHTML=verifiedResult(d.token.trim());state.filters.verify=d.token.trim()}return}
 } },{message:undefined,close:!['transaction','verify-public'].includes(f.dataset.form),render:!['transaction','verify-public'].includes(f.dataset.form)});if(didSave&&!['transaction','verify-public'].includes(f.dataset.form))clearModalDraft(f);
+});
+document.addEventListener('keydown',ev=>{
+ if(ev.key==='Escape'){
+  const menu=document.querySelector('.topbar-account.open');
+  if(menu){menu.classList.remove('open');const toggle=menu.querySelector('.account-chip');const dropdown=menu.querySelector('.account-dropdown');if(toggle){toggle.setAttribute('aria-expanded','false');toggle.focus()}if(dropdown)dropdown.hidden=true}
+  const side=document.getElementById('side');
+  if(side?.classList?.contains('open')){side.classList.remove('open');document.body.classList.remove('nav-open')}
+ }
 });
 document.addEventListener('input',ev=>{const form=ev.target.form;if(form?.closest?.('.modal'))saveModalDraft(form)});
 document.addEventListener('change',ev=>{const form=ev.target.form;if(form?.closest?.('.modal'))saveModalDraft(form)});

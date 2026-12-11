@@ -136,3 +136,298 @@ details[open] > summary .sn-details-toggle-icons [data-sizisnur-details-toggle="
 }
 
 html.sn-aos-fallback .landing-page [data-aos="fade"] { transform: none; }
+
+
+/* Shared tenant topbar: active institution context, local clock and compact account menu. */
+.topbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(270px, auto) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(12px, 1.8vw, 26px);
+  padding: 10px clamp(16px, 2.2vw, 30px);
+}
+.topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.topbar-left .mobile-menu { display: none; }
+.topbar-heading { min-width: 0; }
+.topbar-tenant-identity { min-width: 0; }
+.topbar-tenant-identity .tenant-brand-lockup { min-width: 0; }
+.topbar-tenant-identity .tenant-brand-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.topbar .crumb {
+  display: block;
+  max-width: min(54vw, 560px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: .025em;
+}
+.topbar h1 { line-height: 1.2; }
+.topbar-calendar {
+  display: flex;
+  align-items: center;
+  justify-self: center;
+  gap: 11px;
+  min-width: 270px;
+  max-width: 390px;
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  background: linear-gradient(135deg, var(--panel), var(--main-w));
+  box-shadow: 0 5px 16px rgba(10, 72, 67, .055), inset 0 1px 0 rgba(255,255,255,.72);
+  color: var(--text);
+}
+.topbar-calendar-mark {
+  display: grid;
+  place-items: center;
+  flex: 0 0 35px;
+  width: 35px;
+  height: 35px;
+  border-radius: 11px;
+  background: var(--main);
+  color: #fff;
+  font-size: 21px;
+  line-height: 1;
+}
+.topbar-clock-block,
+.topbar-hijri-block {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.topbar-clock-block small,
+.topbar-hijri-block small {
+  color: var(--muted);
+  font-size: 8px;
+  font-weight: 850;
+  letter-spacing: .09em;
+  white-space: nowrap;
+}
+.topbar-clock-block time {
+  color: var(--main);
+  font-size: 18px;
+  font-weight: 850;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+.topbar-calendar-divider {
+  flex: 0 0 1px;
+  width: 1px;
+  height: 31px;
+  background: var(--line);
+}
+.topbar-hijri-block b {
+  overflow: hidden;
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.top-actions {
+  justify-self: end;
+  min-width: 0;
+  gap: 10px;
+}
+.topbar-desktop-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.topbar-account { display: none; position: relative; }
+.account-chip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 5px 12px 5px 6px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: linear-gradient(135deg, var(--panel), var(--soft));
+  color: var(--text);
+  box-shadow: 0 4px 12px rgba(10, 72, 67, .06);
+  font-size: 11px;
+  font-weight: 800;
+}
+.account-chip .avatar {
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+}
+.account-chip-chevron { color: var(--muted); font-size: 15px; line-height: 1; }
+.account-dropdown {
+  position: absolute;
+  z-index: 60;
+  top: calc(100% + 10px);
+  right: 0;
+  width: min(270px, calc(100vw - 24px));
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--panel);
+  box-shadow: 0 18px 48px rgba(8, 37, 42, .2);
+  animation: sn-account-pop .16s ease-out;
+}
+.account-dropdown[hidden] { display: none !important; }
+.account-dropdown-identity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 7px 10px;
+  min-width: 0;
+}
+.account-dropdown-identity > span:last-child { display: grid; gap: 3px; min-width: 0; }
+.account-dropdown-identity b {
+  overflow: hidden;
+  color: var(--text);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.account-dropdown-identity small { color: var(--muted); font-size: 10px; }
+.account-dropdown-divider { height: 1px; margin: 3px 0 7px; background: var(--line); }
+.account-dropdown > button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 39px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  font-size: 11px;
+  font-weight: 750;
+}
+.account-dropdown > button:hover { background: var(--main-w); color: var(--main); }
+.account-dropdown > .account-dropdown-logout { margin-top: 4px; color: var(--danger); }
+.account-dropdown > .account-dropdown-logout:hover { background: rgba(197, 67, 71, .09); color: var(--danger); }
+@keyframes sn-account-pop {
+  from { opacity: 0; transform: translateY(-5px) scale(.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* Logo sits directly beneath each membership status badge on the Muzakki service list. */
+.tenant-membership-status-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  min-width: 58px;
+}
+.tenant-membership-logo {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: 0 0 42px;
+  width: 42px;
+  height: 42px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--main-w);
+  box-shadow: 0 3px 9px rgba(10, 72, 67, .07);
+}
+.tenant-membership-monogram {
+  color: var(--main);
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: -.04em;
+}
+.tenant-membership-logo img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #fff;
+}
+
+@media (max-width: 900px) {
+  .shell { grid-template-columns: minmax(0, 1fr); }
+  .side {
+    position: fixed;
+    z-index: 42;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: min(285px, 86vw);
+    height: 100dvh;
+    transform: translateX(-105%);
+    transition: transform .22s ease;
+    box-shadow: 18px 0 38px rgba(3, 27, 33, .2);
+  }
+  .side.open { transform: translateX(0); }
+  .topbar-left .mobile-menu { display: inline-flex; flex: 0 0 auto; }
+  body.nav-open::before {
+    position: fixed;
+    z-index: 41;
+    inset: 0;
+    content: "";
+    background: rgba(4, 24, 29, .48);
+    backdrop-filter: blur(2px);
+  }
+}
+@media (max-width: 760px) {
+  .topbar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+    min-height: 64px;
+    padding: 8px 12px;
+  }
+  .topbar-left { gap: 7px; }
+  .topbar-left .mobile-menu {
+    width: 33px;
+    min-width: 33px;
+    min-height: 34px;
+    padding: 4px;
+    border-radius: 10px;
+  }
+  .topbar-calendar { display: none; }
+  .topbar .crumb { display: none; }
+  .topbar h1 { margin-top: 2px; font-size: 14px; }
+  .topbar-tenant-identity .tenant-brand-lockup { gap: 7px; }
+  .topbar .tenant-brand-topbar .tenant-brand-tenant-slot {
+    width: 30px;
+    height: 30px;
+    flex-basis: 30px;
+  }
+  .topbar .tenant-brand-topbar .tenant-brand-name {
+    max-width: min(42vw, 190px);
+    font-size: 11px;
+  }
+  .topbar .top-actions { gap: 0; }
+  .topbar-desktop-actions { display: none; }
+  .topbar-account { display: block; }
+  .account-chip { min-height: 38px; gap: 6px; padding: 4px 9px 4px 5px; }
+  .account-chip .avatar { width: 27px; height: 27px; flex-basis: 27px; }
+  .account-dropdown { top: calc(100% + 8px); }
+  .content { padding: 19px 14px; }
+}
+@media (max-width: 420px) {
+  .topbar { padding-inline: 8px; }
+  .topbar-left { gap: 5px; }
+  .topbar-left .mobile-menu { width: 30px; min-width: 30px; }
+  .topbar .tenant-brand-topbar .tenant-brand-name { max-width: 125px; font-size: 10px; }
+  .topbar h1 { font-size: 13px; }
+  .account-chip { min-height: 36px; font-size: 10px; }
+  .tenant-membership-logo { width: 38px; height: 38px; flex-basis: 38px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .side { transition: none; }
+  .account-dropdown { animation: none; }
+}
