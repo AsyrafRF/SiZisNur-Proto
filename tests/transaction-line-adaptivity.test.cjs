@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const { createClassList } = require('./helpers/dom.cjs')
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
@@ -21,7 +22,7 @@ const localStorage = new MemoryStorage();
 const sessionStorage = new MemoryStorage();
 const elements = { app: { innerHTML: '' }, 'modal-root': { innerHTML: '' } };
 const document = {
-  body: { classList: { toggle() {} }, appendChild() {} },
+  body: { classList: createClassList(), appendChild() {} },
   getElementById(id) { return elements[id] || (elements[id] = { innerHTML: '', textContent: '', dataset: {} }); },
   addEventListener() {},
   querySelector() { return null; },

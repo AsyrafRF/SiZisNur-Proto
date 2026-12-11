@@ -1,5 +1,14 @@
 # Hasil Pemeriksaan SiZisNur V5
 
+## Penyelarasan harness pengujian terhadap DOM aplikasi — 11 Desember 2026
+
+- Review regresi dilakukan terhadap alur aktual SiZisNur V5: shell workspace tujuh role lembaga, konsol root yang terpisah, database schema V5 di `localStorage`, isolasi tenant, transaksi Pending/Paid dan verifikasi Amil, serah-terima Bendahara, shift otomatis, periode/distribusi, layanan Muzakki, serta portal publik. Batas prototype tanpa backend tetap dipertahankan.
+- Penyebab kegagalan awal mayoritas berada pada mock browser: beberapa test hanya menyediakan `classList.toggle()`, sedangkan renderer terkini memakai operasi DOMTokenList `add`, `remove`, `toggle`, dan `contains`. Helper bersama `tests/helpers/dom.cjs` kini menyediakan classList stateful dengan kontrak tersebut dan dipakai oleh 30 file test.
+- Assertion integrasi halaman error yang sebelumnya bergantung pada satu format source/minifikasi diperbarui agar memeriksa kontrak akses yang relevan: navigasi privat tetap melalui pemeriksaan role dan penolakan diarahkan ke 401/403.
+- Tidak ada perubahan pada `js/`, schema, seed, alur transaksi, kalkulasi, aturan tenant, atau business logic. Perubahan difokuskan pada harness dan assertion test agar mengikuti implementasi aktif, bukan memaksa aplikasi kembali ke asumsi test lama.
+- Verifikasi akhir: `node --test tests/*.test.cjs` — **42/42 test lulus dari 40 file test, 0 gagal**. Pemeriksaan `node --check` untuk seluruh file `js/*.js` dan `service-worker.js` juga lulus.
+
+
 ## Klasifikasi periode Ramadhan dan kebijakan penyaluran dana — 10 Desember 2026
 
 - Admin wajib memilih klasifikasi Ramadhan/di luar Ramadhan saat membuat draf periode; label periode dipakai pada dashboard, daftar periode, riwayat terkait, kanal publik, filter laporan, dan metadata ekspor arsip. Migrasi data periode lama yang belum memiliki atribut klasifikasi menggunakan nama periode sebagai heuristik sekali jalan; periode baru selalu meminta pilihan eksplisit.

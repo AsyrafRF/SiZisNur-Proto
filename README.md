@@ -85,7 +85,7 @@ Fitur pembagian, penjadwalan, dan pembayaran insentif Amil tidak disediakan pada
 
 **Batas penting:** aplikasi masih berupa prototype browser berbasis `localStorage`, tanpa backend. Penutupan saat logout dan pembatasan role berjalan di sisi klien pada browser yang sama; penutupan tab bersifat best-effort dan tidak menjamin lintas perangkat. Produksi harus menerapkan penutupan shift di endpoint logout/server, transaksi dan laporan berbasis database server, serta RBAC dan isolasi tenant server-side. Detail teknis tersedia pada `docs/IMPLEMENTASI_TRACKING_SHIFT_AMIL.md`.
 
-Verifikasi kode: `node tests/amil-shifts.test.cjs` menguji alur shift dan `node tests/rule-config-history.test.cjs` menguji versi tarif per lembaga; jalankan seluruh regresi dengan `for f in tests/*.test.cjs; do node "$f"; done`. Pemeriksaan sintaks mencakup semua JavaScript aktif.
+Verifikasi kode: `node tests/amil-shifts.test.cjs` menguji alur shift dan `node tests/rule-config-history.test.cjs` menguji versi tarif per lembaga. Jalankan seluruh regresi secara konsisten dengan `node --test tests/*.test.cjs`; helper DOM untuk mock browser tersedia pada `tests/helpers/dom.cjs`. Pemeriksaan sintaks mencakup semua JavaScript aktif.
 
 ## Tarif & konfigurasi perhitungan per Lembaga
 

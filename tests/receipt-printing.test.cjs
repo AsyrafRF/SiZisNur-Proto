@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict')
+const { createClassList } = require('./helpers/dom.cjs')
 const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
@@ -22,7 +23,7 @@ const listeners = {}
 const printDocuments = []
 const popupCalls = []
 const document = {
-  body: { classList: { toggle() {} } },
+  body: { classList: createClassList() },
   getElementById(id) { return elements[id] || (elements[id] = { innerHTML: '', textContent: '', dataset: {} }) },
   addEventListener(type, listener) { (listeners[type] ||= []).push(listener) },
   querySelector() { return null }, querySelectorAll() { return [] },

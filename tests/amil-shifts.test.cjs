@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict')
+const { createClassList } = require('./helpers/dom.cjs')
 const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
@@ -30,7 +31,7 @@ const downloads = []
 const blobs = []
 let objectUrlSequence = 0
 const document = {
-  body: { classList: { toggle() {} }, appendChild() {} },
+  body: { classList: createClassList(), appendChild() {} },
   getElementById(id) { return elements[id] || (elements[id] = { innerHTML: '', textContent: '', dataset: {}, value: '' }) },
   addEventListener(type, listener) { (documentListeners[type] ||= []).push(listener) },
   querySelector() { return null },

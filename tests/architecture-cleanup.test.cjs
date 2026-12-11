@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict')
+const { createClassList } = require('./helpers/dom.cjs')
 const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
@@ -93,7 +94,7 @@ const elements = { app: { innerHTML: '' }, 'modal-root': { innerHTML: '' }, 'toa
 const documentListeners = {}
 const windowListeners = {}
 const document = {
-  body: { classList: { toggle() {} } },
+  body: { classList: createClassList() },
   getElementById(id) { return elements[id] || (elements[id] = { innerHTML: '', textContent: '', value: '', dataset: {} }) },
   addEventListener(type, listener) { (documentListeners[type] ||= []).push(listener) },
   querySelector() { return null },
