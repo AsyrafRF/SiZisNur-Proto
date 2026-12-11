@@ -1,5 +1,12 @@
 # Changelog SiZisNur Prototype
 
+## Grafik Tren Penerimaan Harian pada Dashboard — 11 Desember 2026
+
+- Menambahkan kartu **Tren Penerimaan Harian** tepat di bawah Grafik Penerimaan per Kategori pada halaman Dashboard (Ringkasan) untuk memvisualisasikan pergerakan transaksi masuk pada periode aktif.
+- Menyediakan filter satuan **Uang (Rp)** dan **Beras (kg)** serta pilihan rentang waktu **7 Hari Terakhir** dan **14 Hari Terakhir** yang dikelompokkan berdasarkan tanggal transaksi (`createdAt`) dan nilai efektif transaksi.
+- Menampilkan ringkasan total penerimaan dan rata-rata harian di bagian bawah grafik menggunakan komponen batang responsif tanpa dependensi library pihak ketiga.
+- Menjaga pemisahan akses peran (Muzakki tetap diarahkan ke Dashboard Zakat Saya) dan tidak mengubah skema database, alur transaksi, rekonsiliasi, maupun aturan perhitungan yang sudah ada.
+
 ## Koreksi per kategori dan buku sumber dana terpisah — 11 Desember 2026
 
 - Mengganti koreksi agregat-only menjadi target nominal per kategori/media. `categoryTargets` wajib tie-out dengan total efektif transaksi; persetujuan menghitung serta menyimpan `categoryDeltas` tanpa menimpa rincian `transactions.lines`. Media beras hanya dapat dicatat pada Zakat Fitrah.
@@ -19,7 +26,6 @@
 - Memperjelas halaman Koreksi Terkendali dengan ringkasan status, nominal efektif terkini, tombol pembatalan khusus pemohon, serta penjelasan bahwa transaksi sumber tidak ditimpa. Struk digital/cetak menampilkan delta koreksi sebagai penyesuaian total yang tidak dialokasikan ke kategori, karena form koreksi tidak meminta pemetaan kategori. Penolakan Bendahara mewajibkan catatan alasan.
 - Menambahkan `docs/KOREKSI_TERKENDALI_DAN_REKONSILIASI.md`, memperbarui README, cakupan fitur, panduan per role, skenario UAT, serta hasil QA. Menambahkan `tests/correction-reconciliation.test.cjs` untuk koreksi sebelum/sesudah rekonsiliasi, pembukaan ulang tahap, pemisahan/idempotensi jurnal, normalisasi jurnal lama, penolakan, pembatalan, duplikasi, dan pembatasan pemohon.
 - Verifikasi: `node --test tests/*.test.cjs` — **43/43 test lulus dari 41 file test**. Pemeriksaan sintaks seluruh `js/*.js` dan `service-worker.js` lulus. Cache Service Worker dinaikkan ke `sizisnur-shell-20261211-correction-v1`.
-
 
 ## Topbar tenant, jam Hijriah aktif, dan logo membership Muzakki — 11 Desember 2026
 

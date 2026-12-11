@@ -4676,6 +4676,69 @@
     return transactionCategoryChartRows(metrics.t.filter((tx) => verifiedDepositIds.has(tx.id)), medium)
   }
 
+  function renderDailyTrendHtml(transactions = []) {
+    const metric = state.filters.trendMetric === 'beras' ? 'beras' : 'uang'
+    const daysCount = Number(state.filters.trendRange) === 14 ? 14 : 7
+
+    const dailyMap = new Map()
+    const today = new Date()
+    for (let i = daysCount - 1; i >= 0; i -= 1) {
+      const d = new Date(today)
+      d.setDate(today.getDate() - i)
+      const isoDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+      const shortLabel = d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short' })
+      dailyMap.set(isoDate, { label: shortLabel, total: 0 })
+    }
+
+    transactions.forEach((tx) => {
+      if (!tx.createdAt) return
+      const d = new Date(tx.createdAt)
+      if (Number.isNaN(d.getTime())) return
+      const isoDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+      if (!dailyMap.has(isoDate)) return
+
+      const totals = effectiveTotals(tx)
+      dailyMap.get(isoDate).total += metric === 'uang' ? totals.money : totals.rice
+    })
+
+    const dataPoints = Array.from(dailyMap.values())
+    const maxVal = Math.max(...dataPoints.map((d) => d.total), 1)
+    const totalPeriod = dataPoints.reduce((acc, d) => acc + d.total, 0)
+
+    const formatCompact = (val) => {
+      if (val === 0) return '—'
+      if (metric === 'beras') return `${val} kg`
+      if (val >= 1000000) return `${(val / 1000000).toFixed(1)} jt`
+      if (val >= 1000) return `${Math.round(val / 1000)} rb`
+      return money(val)
+    }
+
+    const colsHtml = dataPoints.map((item) => {
+      const heightPercent = item.total > 0 ? Math.max((item.total / maxVal) * 100, 8) : 4
+      const fullFormatted = metric === 'uang' ? money(item.total) : kilos(item.total)
+      return `
+        <div class="trend-bar-col" title="${esc(item.label)}: ${esc(fullFormatted)}">
+          <span class="trend-bar-value">${esc(formatCompact(item.total))}</span>
+          <div class="trend-bar-fill" style="height: ${heightPercent}%; ${item.total === 0 ? 'opacity: 0.25;' : ''}"></div>
+          <span class="trend-bar-label">${esc(item.label)}</span>
+        </div>
+      `
+    }).join('')
+
+    const formattedTotal = metric === 'uang' ? money(totalPeriod) : kilos(totalPeriod)
+    const formattedAvg = metric === 'uang' ? money(Math.round(totalPeriod / daysCount)) : kilos(Number((totalPeriod / daysCount).toFixed(2)))
+
+    return `
+      <div class="trend-bars-grid" style="grid-template-columns: repeat(${daysCount}, minmax(0, 1fr));">
+        ${colsHtml}
+      </div>
+      <div class="trend-summary-footer">
+        <span>Total ${daysCount} hari terakhir: <strong>${formattedTotal}</strong></span>
+        <span>Rata-rata/hari: <strong>${formattedAvg}</strong></span>
+      </div>
+    `
+  }
+
   function dashboardV5() {
     if (activeUser()?.role === 'Muzakki') { state.page = 'my-zis'; return myZisPage() }
     const m = A.metrics()
@@ -4751,25 +4814,47 @@
       ${A.stat('Jiwa dibayarkan', `${Number(m.jiwa || 0).toLocaleString('id-ID')} jiwa`, 'Muzakki dan seluruh tanggungan pada rincian Zakat Fitrah', '<span class="ikon-monokrom">👪</span>')}
       ${A.stat('Zakat tersalurkan', `<span class="stat-amount-pair"><span>${money(m.sent)}<small>Uang</small></span><span>${kilos(m.sentRice)}<small>Beras</small></span></span>`, 'Berdasarkan konfirmasi penyaluran Relawan', '<span class="ikon-monokrom">🤝</span>')}
     </div>`
-    const chart = `<section class="card dashboard-chart-card" data-chart-status="${esc(chartStatus)}" data-chart-medium="${esc(chartMedium)}">
-      <div class="card-top"><h3>Grafik Penerimaan per Kategori</h3>
-        <div class="chart-filters">
-          <label class="sr-only" for="dashboard-medium-filter">Jenis penerimaan</label>
-          <select id="dashboard-medium-filter" aria-label="Tampilkan jenis penerimaan">
-            <option value="uang" ${chartMedium === 'uang' ? 'selected' : ''}>Uang</option>
-            <option value="beras" ${chartMedium === 'beras' ? 'selected' : ''}>Beras</option>
-          </select>
-          <label class="sr-only" for="dashboard-status-filter">Status penerimaan</label>
-          <select id="dashboard-status-filter" aria-label="Filter status penerimaan">
-            <option value="diterima" ${chartStatus === 'diterima' ? 'selected' : ''}>Diterima</option>
-            <option value="terverifikasi" ${chartStatus === 'terverifikasi' ? 'selected' : ''}>Terverifikasi</option>
-            <option value="tersalurkan" ${chartStatus === 'tersalurkan' ? 'selected' : ''}>Tersalurkan</option>
-          </select>
+    const chart = `<div>
+      <section class="card dashboard-chart-card" data-chart-status="${esc(chartStatus)}" data-chart-medium="${esc(chartMedium)}">
+        <div class="card-top"><h3>Grafik Penerimaan per Kategori</h3>
+          <div class="chart-filters">
+            <label class="sr-only" for="dashboard-medium-filter">Jenis penerimaan</label>
+            <select id="dashboard-medium-filter" aria-label="Tampilkan jenis penerimaan">
+              <option value="uang" ${chartMedium === 'uang' ? 'selected' : ''}>Uang</option>
+              <option value="beras" ${chartMedium === 'beras' ? 'selected' : ''}>Beras</option>
+            </select>
+            <label class="sr-only" for="dashboard-status-filter">Status penerimaan</label>
+            <select id="dashboard-status-filter" aria-label="Filter status penerimaan">
+              <option value="diterima" ${chartStatus === 'diterima' ? 'selected' : ''}>Diterima</option>
+              <option value="terverifikasi" ${chartStatus === 'terverifikasi' ? 'selected' : ''}>Terverifikasi</option>
+              <option value="tersalurkan" ${chartStatus === 'tersalurkan' ? 'selected' : ''}>Tersalurkan</option>
+            </select>
+          </div>
         </div>
-      </div>
-      ${chartRows.map((x) => `<div class="bar-row" data-chart-category="${esc(x.name)}" data-chart-value="${Number(x.value || 0)}"><label>${esc(x.name)}</label><div class="bar"><i style="width:${(x.value / max) * 100}%"></i></div><b>${formatChartValue(x.value)}</b></div>`).join('')}
-      <p class="caption">${chartNote}</p>
-    </section>`
+        ${chartRows.map((x) => `<div class="bar-row" data-chart-category="${esc(x.name)}" data-chart-value="${Number(x.value || 0)}"><label>${esc(x.name)}</label><div class="bar"><i style="width:${(x.value / max) * 100}%"></i></div><b>${formatChartValue(x.value)}</b></div>`).join('')}
+        <p class="caption">${chartNote}</p>
+      </section>
+
+      <section class="card dashboard-trend-card" style="margin-top: 16px;">
+        <div class="card-top" style="flex-wrap: wrap; gap: 10px;">
+          <div>
+            <h3 style="margin: 0;">Tren Penerimaan Harian</h3>
+            <p class="caption" style="margin: 2px 0 0;">Pergerakan transaksi masuk periode aktif</p>
+          </div>
+          <div class="chart-filters">
+            <select id="trendMetricSelect" aria-label="Pilih Satuan Tren">
+              <option value="uang" ${state.filters.trendMetric === 'beras' ? '' : 'selected'}>Uang (Rp)</option>
+              <option value="beras" ${state.filters.trendMetric === 'beras' ? 'selected' : ''}>Beras (kg)</option>
+            </select>
+            <select id="trendRangeSelect" aria-label="Pilih Rentang Waktu">
+              <option value="7" ${state.filters.trendRange === 14 ? '' : 'selected'}>7 Hari Terakhir</option>
+              <option value="14" ${state.filters.trendRange === 14 ? 'selected' : ''}>14 Hari Terakhir</option>
+            </select>
+          </div>
+        </div>
+        <div id="dailyTrendChartContainer" class="trend-chart-wrapper">${renderDailyTrendHtml(txs)}</div>
+      </section>
+    </div>`
     const distributionRows = [
       ['Dana terverifikasi Bendahara · semua kategori', money(m.reconciled), kilos(m.reconciledRice)],
       ['Rencana disetujui · termasuk acuan historis', money(m.allocated), kilos(m.allocatedRice)],
@@ -5919,6 +6004,14 @@
     }
     if (field.id === 'dashboard-status-filter') {
       state.filters.dashboardStatus = ['diterima', 'terverifikasi', 'tersalurkan'].includes(field.value) ? field.value : 'terverifikasi'
+      A.render()
+    }
+    if (field.id === 'trendMetricSelect') {
+      state.filters.trendMetric = field.value === 'beras' ? 'beras' : 'uang'
+      A.render()
+    }
+    if (field.id === 'trendRangeSelect') {
+      state.filters.trendRange = Number(field.value) === 14 ? 14 : 7
       A.render()
     }
     if (field.id === 'report-period') { state.filters.reportPeriod = field.value; A.render() }
