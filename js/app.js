@@ -369,7 +369,7 @@ function shell(){
     </div>
    </div>
    <div class="topbar-calendar" aria-label="Jam dan kalender Hijriah perangkat">
-    <span class="topbar-calendar-mark" aria-hidden="true">☾</span>
+    <span class="topbar-calendar-mark" aria-hidden="true">☪</span>
     <span class="topbar-clock-block"><small>WAKTU PERANGKAT</small><time id="topbar-clock-time">--:--</time></span>
     <span class="topbar-calendar-divider" aria-hidden="true"></span>
     <span class="topbar-hijri-block"><small>KALENDER HIJRIAH</small><b id="topbar-clock-hijri">Memuat tanggal…</b></span>

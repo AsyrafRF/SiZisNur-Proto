@@ -2112,9 +2112,9 @@
         const linkedTenant = db.tenants.find((tenant) => tenant.id === m.tenantId)
         const membershipStatus = m.tenantId === currentTenantId() ? '<span class="tag ok">Aktif</span>' : '<span class="tag info">Terhubung</span>'
         return [
-          esc(tenantLabel(m.tenantId)),
+          `<div class="tenant-membership-cell">${tenantMembershipLogoMarkup(linkedTenant)}<span>${esc(tenantLabel(m.tenantId))}</span></div>`,
           esc(domicileLabel(db.persons.find((p) => p.id === m.personId && p.tenantId === m.tenantId), m.tenantId)),
-          `<span class="tenant-membership-status-stack">${membershipStatus}${tenantMembershipLogoMarkup(linkedTenant)}</span>`,
+          membershipStatus,
           m.tenantId === currentTenantId() ? '—' : actionFor('Pilih', 'tenant-switch-button', m.tenantId, 'sm'),
         ]
       }))}</section>
@@ -2802,7 +2802,7 @@
   }
   function tenantJoinProfileMarkup(tenant) {
     const area = areaFor(tenant.id)
-    return `<section class="tenant-join-profile"><div class="tenant-join-profile-head"><div><span class="tenant-code-label">ID UNIK LEMBAGA</span><b class="tenant-public-code">${esc(tenant.publicCode || tenant.id)}</b></div><span class="tag ok">${esc(tenant.status || 'aktif')}</span></div><h3>${esc(tenant.name)}</h3><p class="tenant-join-area"><b>Daerah:</b> ${esc(area?.name || tenant.daerah || 'Belum ditentukan')}${tenant.city || tenant.province ? ` · ${esc([tenant.city, tenant.province].filter(Boolean).join(', '))}` : ''}</p><div class="tenant-join-address"><b>Alamat lengkap lembaga</b><p>${esc(tenantFullAddress(tenant))}</p>${tenant.phone ? `<small>Telepon: ${esc(tenant.phone)}</small>` : ''}${tenant.email ? `<small>Email: ${esc(tenant.email)}</small>` : ''}</div>${tenantMapMarkup(tenant)}${tenantGalleryMarkup(tenant)}</section>`
+    return `<section class="tenant-join-profile"><div class="tenant-join-profile-head"><div><span class="tenant-code-label">ID UNIK LEMBAGA</span><b class="tenant-public-code">${esc(tenant.publicCode || tenant.id)}</b><h3>${esc(tenant.name)}</h3><p class="tenant-join-area"><b>Daerah:</b> ${esc(area?.name || tenant.daerah || 'Belum ditentukan')}${tenant.city || tenant.province ? ` · ${esc([tenant.city, tenant.province].filter(Boolean).join(', '))}` : ''}</p></div><div class="tenant-join-profile-aside"><span class="tag ok">${esc(tenant.status || 'aktif')}</span>${tenantMembershipLogoMarkup(tenant)}</div></div><div class="tenant-join-address"><b>Alamat lengkap lembaga</b><p>${esc(tenantFullAddress(tenant))}</p>${tenant.phone ? `<small>Telepon: ${esc(tenant.phone)}</small>` : ''}${tenant.email ? `<small>Email: ${esc(tenant.email)}</small>` : ''}</div>${tenantMapMarkup(tenant)}${tenantGalleryMarkup(tenant)}</section>`
   }
   function joinTenantModal() {
     const user = activeUser()
