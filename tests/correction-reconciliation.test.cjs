@@ -82,6 +82,12 @@ function addDeposit(id, tx, money, rice) {
   tx.depositId = id
   return deposit
 }
+function fitrahCorrectionData(money, rice, reason) {
+  return {
+    category_0: String(money), category_1: String(rice), category_2: '0',
+    category_3: '0', category_4: '0', category_5: '0', category_6: '0', reason,
+  }
+}
 async function submitForm(type, id, values = {}) {
   const form = { dataset: { v5Form: type, id }, values, querySelector() { return null } }
   const target = { closest(selector) { return selector === 'form[data-v5-form]' ? form : null } }
@@ -102,11 +108,11 @@ function journalEntries(reference, code) {
   const txBefore = addTransaction('TX-CORR-BEFORE', 100000, 2)
   const depositBefore = addDeposit('ST-CORR-BEFORE', txBefore, 100000, 2)
   bridge.login('US-AML')
-  await submitForm('correction-request', txBefore.id, { newMoney: '120000', newRice: '2.5', reason: 'Kesalahan input saat penerimaan awal' })
+  await submitForm('correction-request', txBefore.id, fitrahCorrectionData(120000, 2.5, 'Kesalahan input saat penerimaan awal'))
   const beforeRequest = db.corrections.find((item) => item.transactionId === txBefore.id && item.status === 'menunggu')
   assert.ok(beforeRequest, 'Amil dapat mengajukan koreksi atas transaksi yang sudah disahkan')
   assert.equal(db.corrections.filter((item) => item.transactionId === txBefore.id && item.status === 'menunggu').length, 1)
-  await submitForm('correction-request', txBefore.id, { newMoney: '125000', newRice: '2.5', reason: 'Pengajuan kedua yang harus ditahan' })
+  await submitForm('correction-request', txBefore.id, fitrahCorrectionData(125000, 2.5, 'Pengajuan kedua yang harus ditahan'))
   assert.equal(db.corrections.filter((item) => item.transactionId === txBefore.id).length, 1, 'satu transaksi tidak menerima dua pengajuan aktif yang berkonflik')
   assert.ok(app.toastHtml().includes('masih memiliki pengajuan koreksi'), 'duplicate pending request gives a clear explanation')
 
@@ -131,8 +137,8 @@ function journalEntries(reference, code) {
   assert.equal(journalEntries(beforeRequest.id, 'ADJ-RICE+')[0].debit, 0.5)
   bridge.login('US-BEN')
   await clickV5('receipt-open', txBefore.id)
-  assert.ok(app.modalHtml().includes('Penyesuaian koreksi disetujui'), 'receipt shows the aggregate correction beside the immutable category lines')
-  assert.ok(app.modalHtml().includes('tidak dialokasikan per kategori'), 'receipt does not invent a category allocation for a total-only correction')
+  assert.ok(app.modalHtml().includes('penyesuaian koreksi disetujui'), 'receipt shows the aggregate correction beside the immutable category lines')
+  assert.ok(app.modalHtml().includes('Penyesuaian Zakat Fitrah'), 'receipt identifies the source category affected by the correction')
 
   // Legacy double-posts from the previous implementation are normalized only
   // when the stored base and matching correction journals prove the duplicate.
@@ -158,6 +164,106 @@ function journalEntries(reference, code) {
   assert.equal(journalEntries(legacyDeposit.id, 'ZIS-IN')[0].debit, 90000, 'legacy corrected base is reset to immutable source amount')
   assert.equal(journalEntries(legacyDeposit.id, 'ZIS-RICE-IN')[0].debit, 1, 'legacy corrected rice base is reset to immutable source amount')
   assert.equal(journalEntries(legacyCorrection.id, 'ADJ+')[0].debit, 10000, 'existing correction journal is retained unchanged')
+  // A legacy aggregate-only correction is deliberately excluded from the
+  // category ledger until the Treasurer maps it from supporting evidence.
+  const sourcePolicy = window.__SIZISNUR_FUND_POLICY
+  const unpaidTx = addTransaction('TX-CORR-NOT-RECONCILED', 45000, 0)
+  unpaidTx.lines = [{ category: 'Kafarat', type: 'uang', value: 45000 }]
+  const beforeLegacyMapping = sourcePolicy.sourceCategoryBalances('PR-1447')
+  assert.ok(beforeLegacyMapping.unmappedCorrections.some((item) => item.transactionId === txLegacy.id), 'legacy aggregate correction cannot silently enter a category balance')
+  assert.equal(beforeLegacyMapping.reconciledTransactions.some((item) => item.id === unpaidTx.id), false, 'transactions without a verified deposit are excluded from available source balances')
+  bridge.login('US-BEN')
+  await clickV5('correction-category-map-open', txLegacy.id)
+  assert.ok(app.modalHtml().includes('Petakan koreksi historis'), 'Treasurer has an explicit legacy category mapping action')
+  await submitForm('correction-category-map', txLegacy.id, fitrahCorrectionData(100000, 1.25, 'Pemetaan berdasarkan bukti setoran lama'))
+  assert.ok(txLegacy.categoryLedgerOverride?.mappedAt, 'legacy mapping stores Treasurer and timestamp metadata')
+  assert.equal(sourcePolicy.categoryLedger(txLegacy).mapped, true, 'explicit mapping restores a valid category ledger')
+  assert.ok(!sourcePolicy.sourceCategoryBalances('PR-1447').unmappedCorrections.some((item) => item.transactionId === txLegacy.id), 'mapped legacy correction is now included in the category book')
+
+  // A category-only reclassification must move source balances without
+  // changing the aggregate receipt total or mixing Fidyah with Kafarat.
+  bridge.login('US-BEN')
+  const sourceBefore = sourcePolicy.sourceCategoryBalances('PR-1447')
+  assert.equal(sourceBefore.unmappedCorrections.length, 0, 'all prior reconciled correction sources are mapped before this scenario')
+  assert.equal(sourceBefore.categories.length, 6, 'the source ledger keeps all six categories separate')
+  const sourceBaseline = Object.fromEntries(sourceBefore.categories.map((item) => [item.category, item.receivedMoney]))
+  const correctionBaseline = Object.fromEntries(sourceBefore.categories.map((item) => [item.category, item.correctionCount]))
+  const txMix = {
+    id: 'TX-CORR-CATEGORY-MIX', tenantId: 'TN-ANNUR', periodId: 'PR-1447', serial: 'S-TX-CORR-CATEGORY-MIX',
+    personId: 'PS-01', handledBy: 'US-AML', verifiedBy: 'US-AML', status: 'paid',
+    createdAt: '2026-12-10T08:00:00.000Z', shiftId: 'SH-CORR-CATEGORY-MIX',
+    lines: [
+      { category: 'Fidyah', type: 'uang', value: 100000 },
+      { category: 'Kafarat', type: 'uang', value: 150000 },
+    ],
+  }
+  db.transactions.push(txMix)
+  const depositMix = addDeposit('ST-CORR-CATEGORY-MIX', txMix, 250000, 0)
+  await submitForm('deposit-stage1', depositMix.id, { actualMoney: '250000', actualRice: '0', note: '' })
+  await submitForm('deposit-stage2', depositMix.id, { bankMoney: '250000', bankRice: '0', bankReference: 'BANK-CATEGORY-MIX', note: '' })
+  assert.equal(depositMix.status, 'terverifikasi')
+  const categoryAllocation = {
+    id: 'AL-CORR-CATEGORY-FIDYAH', tenantId: 'TN-ANNUR', periodId: 'PR-1447',
+    name: 'Uji komitmen Fidyah sebelum koreksi', source: 'fund-policy-v1', fundCategory: 'Fidyah',
+    distributionMode: 'internal', status: 'disetujui', balanceMoney: 0, balanceRiceKg: 0,
+    items: [
+      { mustahikId: 'MS-01', money: 10000, rice: 0, categoryBreakdown: [{ category: 'Fidyah', type: 'uang', value: 10000 }] },
+      { mustahikId: 'MS-03', money: 10000, rice: 0, categoryBreakdown: [{ category: 'Fidyah', type: 'uang', value: 10000 }] },
+    ],
+  }
+  db.allocations.push(categoryAllocation)
+  const categoryBatch = {
+    id: 'BT-CORR-CATEGORY-FIDYAH', tenantId: 'TN-ANNUR', periodId: 'PR-1447',
+    allocationId: categoryAllocation.id, allocationName: categoryAllocation.name,
+    fundCategory: 'Fidyah', name: 'Batch uji Fidyah', volunteerId: 'US-REL',
+    itemIds: ['MS-01', 'MS-03'], completed: 0, status: 'siap',
+  }
+  db.batches.push(categoryBatch)
+
+  bridge.login('US-AML')
+  await submitForm('correction-request', txMix.id, {
+    category_0: '0', category_1: '0', category_2: '80000', category_3: '170000', category_4: '0',
+    reason: 'Pemetaan sumber dana dari bukti setoran: Fidyah lebih rendah dan Kafarat lebih tinggi',
+  })
+  const mixRequest = db.corrections.find((item) => item.transactionId === txMix.id && item.status === 'menunggu')
+  assert.ok(mixRequest, 'Amil can request a correction with separate Fidyah and Kafarat targets')
+  bridge.login('US-BEN')
+  await submitForm('correction-review', mixRequest.id, { decision: 'disetujui', note: 'Bukti per kategori telah cocok' })
+  assert.equal(mixRequest.status, 'disetujui')
+  assert.equal(bridge.transactionTotals(txMix).money, 250000, 'category-only reclassification does not alter the aggregate total')
+  const deltasByCategory = Object.fromEntries(mixRequest.categoryDeltas.map((line) => [line.category, line.delta]))
+  assert.equal(deltasByCategory.Fidyah, -20000, 'Fidyah receives only its own negative correction delta')
+  assert.equal(deltasByCategory.Kafarat, 20000, 'Kafarat receives only its own positive correction delta')
+  const sourceAfter = sourcePolicy.sourceCategoryBalances('PR-1447')
+  const sourceAfterByCategory = Object.fromEntries(sourceAfter.categories.map((item) => [item.category, item.receivedMoney]))
+  assert.equal(sourceAfterByCategory.Fidyah, sourceBaseline.Fidyah + 80000, 'effective Fidyah receipt is reduced to its corrected category total')
+  assert.equal(sourceAfterByCategory.Kafarat, sourceBaseline.Kafarat + 170000, 'effective Kafarat receipt is increased in its own category')
+  assert.equal(sourceAfterByCategory.Fidyah + sourceAfterByCategory.Kafarat, sourceBaseline.Fidyah + sourceBaseline.Kafarat + 250000, 'category reclassification preserves the combined amount without pooling category balances')
+  const sourceAfterRows = Object.fromEntries(sourceAfter.categories.map((item) => [item.category, item]))
+  assert.equal(sourceAfterRows.Fidyah.correctionDeltaMoney, -20000, 'the source subledger discloses the negative correction in the reduced category')
+  assert.equal(sourceAfterRows.Kafarat.correctionDeltaMoney, 20000, 'the source subledger discloses the positive correction in the increased category')
+  assert.equal(sourceAfterRows.Fidyah.correctionCount, correctionBaseline.Fidyah + 1, 'one correction is counted for Fidyah, not multiplied by all aggregate corrections')
+  assert.equal(sourceAfterRows.Kafarat.correctionCount, correctionBaseline.Kafarat + 1, 'one correction is counted for Kafarat')
+  bridge.login('US-PGR')
+  const managerSourceView = sourcePolicy.sourceCategoryBalances('PR-1447')
+  assert.equal(managerSourceView.categories.find((item) => item.category === 'Fidyah').receivedMoney, sourceAfterRows.Fidyah.receivedMoney, 'Pengurus sees the same tenant-wide source balance as Bendahara')
+  bridge.login('US-BEN')
+  assert.ok(categoryAllocation.correctionHold && !categoryAllocation.correctionHold.releasedAt, 'allocation in the reduced Fidyah category is held for review')
+  bridge.login('US-REL')
+  await clickV5('volunteer-confirm', `${categoryBatch.id}|MS-01`)
+  assert.ok(app.toastHtml().includes('ditahan setelah koreksi'), 'a previously approved batch cannot continue while its source category is held')
+  bridge.login('US-BEN')
+  await submitForm('allocation-correction-hold-review', categoryAllocation.id, { note: 'Bukti sumber dana Fidyah telah diperiksa ulang' })
+  assert.ok(categoryAllocation.correctionHold.treasurerReviewedAt, 'Bendahara records the first release review')
+  bridge.login('US-PGR')
+  await submitForm('allocation-correction-hold-review', categoryAllocation.id, { note: 'Saya menyetujui saldo kategori dan pelepasan penahanan' })
+  assert.ok(categoryAllocation.correctionHold.releasedAt, 'Pengurus releases the hold after a distinct Treasurer review and sufficient source balance')
+  bridge.login('US-REL')
+  await clickV5('volunteer-confirm', `${categoryBatch.id}|MS-01`)
+  assert.equal(db.distributions.filter((item) => item.allocationId === categoryAllocation.id && item.mustahikId === 'MS-01').length, 1, 'eligible Fakir can receive Fidyah after hold release')
+  await clickV5('volunteer-confirm', `${categoryBatch.id}|MS-03`)
+  assert.ok(app.toastHtml().includes('Penerima ini tidak memenuhi syarat'), 'Mualaf remains ineligible to receive Fidyah after correction and release')
+  assert.equal(db.distributions.some((item) => item.allocationId === categoryAllocation.id && item.mustahikId === 'MS-03'), false, 'ineligible asnaf is never recorded as receiving Fidyah')
 
   // Approval after completed reconciliation reopens only the affected controls and preserves evidence.
   const txAfter = addTransaction('TX-CORR-AFTER', 80000, 1.5)
@@ -170,7 +276,7 @@ function journalEntries(reference, code) {
   const baseRiceJournalCount = journalEntries(depositAfter.id, 'ZIS-RICE-IN').length
 
   bridge.login('US-AML')
-  await submitForm('correction-request', txAfter.id, { newMoney: '70000', newRice: '1.25', reason: 'Koreksi bukti penerimaan yang telah diverifikasi' })
+  await submitForm('correction-request', txAfter.id, fitrahCorrectionData(70000, 1.25, 'Koreksi bukti penerimaan yang telah diverifikasi'))
   const afterRequest = db.corrections.find((item) => item.transactionId === txAfter.id && item.status === 'menunggu')
   bridge.login('US-BEN')
   await submitForm('correction-review', afterRequest.id, { decision: 'disetujui', note: 'Koreksi cocok dengan bukti asli' })
@@ -196,7 +302,7 @@ function journalEntries(reference, code) {
   // A requester can withdraw only their own pending request; withdrawal has no financial side effect.
   const txCancel = addTransaction('TX-CORR-CANCEL', 55000, 1)
   bridge.login('US-AML')
-  await submitForm('correction-request', txCancel.id, { newMoney: '60000', newRice: '1.2', reason: 'Salah pencatatan' })
+  await submitForm('correction-request', txCancel.id, fitrahCorrectionData(60000, 1.2, 'Salah pencatatan'))
   const cancelRequest = db.corrections.find((item) => item.transactionId === txCancel.id && item.status === 'menunggu')
   const journalCountBeforeCancel = db.journalEntries.length
   await clickV5('correction-cancel-open', cancelRequest.id)
@@ -210,7 +316,7 @@ function journalEntries(reference, code) {
   // Rejection leaves the effective amount and deposit ledger untouched.
   const txReject = addTransaction('TX-CORR-REJECT', 40000, 0.75)
   bridge.login('US-AML')
-  await submitForm('correction-request', txReject.id, { newMoney: '45000', newRice: '1', reason: 'Permintaan yang tidak didukung bukti' })
+  await submitForm('correction-request', txReject.id, fitrahCorrectionData(45000, 1, 'Permintaan yang tidak didukung bukti'))
   const rejectRequest = db.corrections.find((item) => item.transactionId === txReject.id && item.status === 'menunggu')
   bridge.login('US-BEN')
   const journalCountBeforeReject = db.journalEntries.length
@@ -226,7 +332,7 @@ function journalEntries(reference, code) {
   // Only the original requester may cancel their pending correction.
   const txOwner = addTransaction('TX-CORR-OWNER', 25000, 0.5)
   bridge.login('US-AML')
-  await submitForm('correction-request', txOwner.id, { newMoney: '26000', newRice: '0.6', reason: 'Koreksi minor' })
+  await submitForm('correction-request', txOwner.id, fitrahCorrectionData(26000, 0.6, 'Koreksi minor'))
   const ownerRequest = db.corrections.find((item) => item.transactionId === txOwner.id && item.status === 'menunggu')
   bridge.login('US-AML2')
   await submitForm('correction-cancel', ownerRequest.id, { reason: 'Percobaan pembatalan bukan pemohon' })

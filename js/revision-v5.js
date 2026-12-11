@@ -1214,6 +1214,192 @@
     const adjustment = approvedCorrectionDeltas(tx)
     return { money: base.money + adjustment.money, rice: base.rice + adjustment.rice }
   }
+  const categoryLineKey = (category, type = 'uang') => `${String(category || '').trim()}::${type === 'beras' && category === 'Zakat Fitrah' ? 'beras' : 'uang'}`
+  function normalizeCategoryLines(lines = []) {
+    const grouped = new Map()
+    ;(Array.isArray(lines) ? lines : []).forEach((line) => {
+      const category = String(line?.category || '').trim()
+      if (!category) return
+      const type = line.type === 'beras' && category === 'Zakat Fitrah' ? 'beras' : 'uang'
+      const value = Number(line.value ?? line.amount ?? 0)
+      if (!Number.isFinite(value)) return
+      const key = categoryLineKey(category, type)
+      const current = grouped.get(key) || { category, type, value: 0 }
+      current.value += value
+      grouped.set(key, current)
+    })
+    return [...grouped.values()].sort((a, b) => a.category.localeCompare(b.category, 'id') || a.type.localeCompare(b.type))
+  }
+  function rawCategoryLines(tx) { return normalizeCategoryLines(tx?.lines || []) }
+  function categoryLineMap(lines = []) { return new Map(normalizeCategoryLines(lines).map((line) => [categoryLineKey(line.category, line.type), { ...line }])) }
+  function categoryLedgerTotals(lines = []) {
+    return {
+      money: sum(lines.filter((line) => line.type === 'uang'), 'value'),
+      rice: sum(lines.filter((line) => line.type === 'beras' && line.category === 'Zakat Fitrah'), 'value'),
+    }
+  }
+  function categoryLinesIntegrityErrors(lines, subject = 'Rincian kategori') {
+    const errors = []
+    const validCategories = new Set(TRANSACTION_CATEGORIES.map(([category]) => category))
+    ;(Array.isArray(lines) ? lines : []).forEach((line, index) => {
+      const category = String(line?.category || '').trim()
+      const type = line?.type || 'uang'
+      const value = Number(line?.value ?? line?.amount ?? 0)
+      if (!validCategories.has(category)) errors.push({ reason: `${subject}: kategori pada baris ${index + 1} tidak dikenali` })
+      if (!['uang', 'beras'].includes(type)) errors.push({ reason: `${subject}: media pada baris ${index + 1} tidak dikenali` })
+      if (type === 'beras' && category !== 'Zakat Fitrah') errors.push({ reason: `${subject}: beras pada baris ${index + 1} hanya boleh berasal dari Zakat Fitrah` })
+      if (!Number.isFinite(value) || value < 0) errors.push({ reason: `${subject}: nominal pada baris ${index + 1} tidak valid` })
+    })
+    return errors
+  }
+  function categorySourceIntegrityErrors(tx) {
+    return categoryLinesIntegrityErrors(tx?.lines || [], 'Transaksi sumber')
+  }
+  function effectiveCategoryLedger(tx) {
+    const override = tx?.categoryLedgerOverride
+    const hasOverride = Boolean(override)
+    const hasOverrideLines = Array.isArray(override?.lines)
+    const lines = categoryLineMap(hasOverrideLines ? override.lines : rawCategoryLines(tx))
+    const includedCorrectionIds = new Set(Array.isArray(override?.includesCorrectionIds) ? override.includesCorrectionIds : [])
+    const approved = db.corrections.filter((item) => item.transactionId === tx?.id && item.tenantId === tx?.tenantId && item.status === 'disetujui')
+    const unmapped = []
+    const integrityErrors = [
+      ...categorySourceIntegrityErrors(tx),
+      ...(hasOverride && !hasOverrideLines ? [{ reason: 'Pemetaan sumber dana tidak memiliki daftar rincian kategori yang valid' }] : []),
+      ...(hasOverrideLines ? categoryLinesIntegrityErrors(override.lines, 'Pemetaan sumber dana') : []),
+    ]
+    if (hasOverride && !Array.isArray(override.mappingDeltas)) {
+      integrityErrors.push({ reason: 'Riwayat delta pemetaan sumber dana tidak tersedia' })
+    } else if (hasOverride) {
+      override.mappingDeltas.forEach((delta, index) => {
+        const category = String(delta?.category || '').trim()
+        const type = delta?.type || 'uang'
+        const amount = Number(delta?.delta)
+        const knownCategory = TRANSACTION_CATEGORIES.some(([candidate]) => candidate === category)
+        if (!knownCategory || !['uang', 'beras'].includes(type) || (type === 'beras' && category !== 'Zakat Fitrah') || !Number.isFinite(amount)) {
+          integrityErrors.push({ reason: `Riwayat delta pemetaan baris ${index + 1} tidak valid` })
+        }
+      })
+    }
+    approved.forEach((correction) => {
+      if (includedCorrectionIds.has(correction.id)) return
+      if (!Array.isArray(correction.categoryDeltas)) {
+        unmapped.push(correction)
+        return
+      }
+      correction.categoryDeltas.forEach((delta) => {
+        const category = String(delta?.category || '').trim()
+        const type = delta?.type || 'uang'
+        const amount = Number(delta?.delta || 0)
+        const knownCategory = TRANSACTION_CATEGORIES.some(([candidate]) => candidate === category)
+        if (!knownCategory || !['uang', 'beras'].includes(type) || (type === 'beras' && category !== 'Zakat Fitrah') || !Number.isFinite(amount)) {
+          integrityErrors.push({ correctionId: correction.id, reason: 'Rincian delta kategori tidak valid atau melanggar media sumber' })
+          return
+        }
+        const key = categoryLineKey(category, type)
+        const current = lines.get(key) || { category, type, value: 0 }
+        current.value += amount
+        if (current.value < -0.001) integrityErrors.push({ correctionId: correction.id, reason: `Saldo kategori ${category} menjadi negatif` })
+        if (Math.abs(current.value) <= 0.001) current.value = 0
+        lines.set(key, current)
+      })
+    })
+    const normalized = [...lines.values()].filter((line) => line.value > 0.001)
+      .sort((a, b) => a.category.localeCompare(b.category, 'id') || a.type.localeCompare(b.type))
+    const totals = categoryLedgerTotals(normalized)
+    const effective = effectiveTotals(tx)
+    if (!unmapped.length && (!amountMatches(totals.money, effective.money) || !amountMatches(totals.rice, effective.rice))) {
+      integrityErrors.push({ reason: 'Jumlah buku sumber dana per kategori tidak sama dengan total transaksi efektif' })
+    }
+    return { lines: normalized, unmapped, integrityErrors, totals, mapped: !unmapped.length && !integrityErrors.length }
+  }
+  function correctionCategoryDescriptors(tx) {
+    const period = db.periods.find((item) => item.id === tx?.periodId && item.tenantId === tx?.tenantId)
+    const hasFitrah = period?.isRamadan === true || (tx?.lines || []).some((line) => line.category === 'Zakat Fitrah')
+    return TRANSACTION_INPUT_COMBINATIONS.filter((item) => item.category !== 'Zakat Fitrah' || hasFitrah)
+      .map((item) => ({ category: item.category, type: item.type, label: `${item.category} · ${item.type === 'beras' ? 'Beras (kg)' : 'Uang (Rp)'}` }))
+  }
+  function categoryLinesForDescriptors(lines, descriptors) {
+    const map = categoryLineMap(lines)
+    return descriptors.map((descriptor) => ({
+      category: descriptor.category, type: descriptor.type,
+      value: Number(map.get(categoryLineKey(descriptor.category, descriptor.type))?.value || 0),
+    }))
+  }
+  function readCorrectionCategoryTargets(data, descriptors) {
+    return descriptors.map((descriptor, index) => {
+      const raw = data[`category_${index}`]
+      const value = descriptor.type === 'beras' ? toKg(raw ?? '0') : toNumber(raw ?? '0')
+      if (value < 0) throw new Error(`Nominal ${descriptor.label} tidak boleh negatif`)
+      return { category: descriptor.category, type: descriptor.type, value: descriptor.type === 'uang' ? Math.round(value) : Math.round(value * 100) / 100 }
+    })
+  }
+  function categoryTargetTotals(lines) { return categoryLedgerTotals(lines) }
+  function categoryLineDeltas(currentLines, targetLines) {
+    const current = categoryLineMap(currentLines)
+    const target = categoryLineMap(targetLines)
+    const keys = new Set([...current.keys(), ...target.keys()])
+    const deltas = []
+    keys.forEach((key) => {
+      const before = current.get(key) || target.get(key)
+      const after = target.get(key) || current.get(key)
+      const delta = Number(after?.value || 0) - Number(before?.value || 0)
+      if (Math.abs(delta) > 0.001) deltas.push({ category: after.category, type: after.type, delta: after.type === 'uang' ? Math.round(delta) : Math.round(delta * 100) / 100 })
+    })
+    return deltas
+  }
+  function categoryDeltaTotals(deltas) {
+    return {
+      money: sum(deltas.filter((item) => item.type === 'uang'), (item) => item.delta),
+      rice: sum(deltas.filter((item) => item.type === 'beras' && item.category === 'Zakat Fitrah'), (item) => item.delta),
+    }
+  }
+  function transactionCategoryAdjustmentLines(tx) {
+    const override = tx?.categoryLedgerOverride
+    const includedCorrectionIds = new Set(Array.isArray(override?.includesCorrectionIds) ? override.includesCorrectionIds : [])
+    const totals = new Map()
+    const addDelta = (item) => {
+      const category = String(item?.category || '').trim()
+      if (!category) return
+      const type = item.type === 'beras' && category === 'Zakat Fitrah' ? 'beras' : 'uang'
+      const key = categoryLineKey(category, type)
+      const row = totals.get(key) || { category, type, delta: 0 }
+      row.delta += Number(item.delta || 0)
+      totals.set(key, row)
+    }
+    ;(override?.mappingDeltas || []).forEach(addDelta)
+    db.corrections.filter((item) => item.transactionId === tx?.id && item.tenantId === tx?.tenantId && item.status === 'disetujui' && !includedCorrectionIds.has(item.id))
+      .forEach((correction) => (correction.categoryDeltas || []).forEach(addDelta))
+    return { mapped: !effectiveCategoryLedger(tx).unmapped.length && !effectiveCategoryLedger(tx).integrityErrors.length,
+      lines: [...totals.values()].filter((item) => Math.abs(item.delta) > 0.001) }
+  }
+  function placeAllocationCorrectionHolds(tx, correctionId, deltas, reason) {
+    const reducedCategories = [...new Set(deltas.filter((item) => Number(item.delta) < -0.001).map((item) => item.category))]
+    if (!reducedCategories.length) return []
+    const impacted = db.allocations.filter((allocation) => allocation.tenantId === tx.tenantId && allocation.periodId === tx.periodId
+      && reducedCategories.includes(allocation.fundCategory)
+      && !['ditolak', 'batal', 'expired'].includes(allocation.status))
+    impacted.forEach((allocation) => {
+      if (allocation.correctionHold) {
+        allocation.correctionHoldHistory ||= []
+        allocation.correctionHoldHistory.push({ ...allocation.correctionHold, supersededAt: timestamp(), supersededByCorrectionId: correctionId })
+      }
+      allocation.correctionHold = {
+        correctionId, category: allocation.fundCategory, at: timestamp(), by: activeUser()?.id || null,
+        reason: reason || 'Saldo kategori berkurang setelah koreksi transaksi',
+        treasurerReviewedAt: null, treasurerReviewedBy: null, treasurerNote: '',
+        managerReviewedAt: null, managerReviewedBy: null, managerNote: '',
+      }
+      allocation.correctionHoldHistory ||= []
+    })
+    return impacted
+  }
+  function assertAllocationNotCorrectionHeld(allocation) {
+    if (allocation?.correctionHold && !allocation.correctionHold.releasedAt) {
+      throw new Error(`Alokasi ${allocation.id} ditahan setelah koreksi sumber dana ${allocation.correctionHold.category}. Penyaluran baru hanya dapat dilanjutkan setelah tinjauan Bendahara dan Pengurus selesai.`)
+    }
+    return true
+  }
   A.set('transactionTotals', effectiveTotals)
 
   // Keep the stored source enum stable for workflow rules. This display label
@@ -1283,6 +1469,8 @@
     eligibleAsnaf: (category) => category === 'Zakat Fitrah' ? [...ALL_ZAKAT_ASNAF] : (category === 'Fidyah' || category === 'Kafarat' ? [...POOR_ASNAF] : []),
     allowsRecipient: (category, asnaf) => distributionAsnafAllowed(category, { status: 'terverifikasi', finalStatus: asnaf }),
     allocationHasSupportedFund,
+    categoryLedger: (tx) => effectiveCategoryLedger(tx),
+    sourceCategoryBalances: (periodId) => reconciledCategorySourceBalances(periodId),
     categoryBalances: (periodId) => distributionFundBalances(periodId),
   }
   window.__SIZISNUR_TRANSACTION_SOURCE_LABEL = transactionSourceLabel
@@ -1474,7 +1662,11 @@
       return `<div class="mini-item receipt-line-item"><span>${esc(line.category)} · ${line.type === 'beras' ? 'Beras' : 'Uang'}${quantity}${basis}</span><b>${line.type === 'beras' ? kilos(line.value) : money(line.value)}</b></div>`
     }).join('')
     const adjustment = approvedCorrectionDeltas(tx)
-    const correctionRows = adjustment.count ? `<div class="mini-item receipt-line-item correction-adjustment"><span>Penyesuaian koreksi disetujui (${adjustment.count}); tidak dialokasikan per kategori</span><b>${adjustment.money > 0 ? '+' : ''}${money(adjustment.money)} · ${adjustment.rice > 0 ? '+' : ''}${kilos(adjustment.rice)}</b></div>` : ''
+    const categoryAdjustments = transactionCategoryAdjustmentLines(tx)
+    const categoryCorrectionRows = categoryAdjustments.mapped
+      ? categoryAdjustments.lines.map((line) => `<div class="mini-item receipt-line-item correction-category-adjustment"><span>Penyesuaian ${esc(line.category)} · ${line.type === 'beras' ? 'Beras' : 'Uang'}</span><b>${line.delta > 0 ? '+' : '−'}${line.type === 'beras' ? kilos(Math.abs(line.delta)) : money(Math.abs(line.delta))}</b></div>`).join('')
+      : '<div class="mini-item receipt-line-item"><span>Rincian koreksi historis per kategori menunggu pemetaan Bendahara</span><b>Perlu tinjauan</b></div>'
+    const correctionRows = adjustment.count ? `<div class="mini-item receipt-line-item correction-adjustment"><span>Total penyesuaian koreksi disetujui (${adjustment.count})</span><b>${adjustment.money > 0 ? '+' : adjustment.money < 0 ? '−' : ''}${money(Math.abs(adjustment.money))} · ${adjustment.rice > 0 ? '+' : adjustment.rice < 0 ? '−' : ''}${kilos(Math.abs(adjustment.rice))}</b></div>${categoryCorrectionRows}` : ''
     const token = transactionToken(tx)
     const qr = inactive ? '<div class="alert danger">QR tidak aktif dan tidak dapat dipindai untuk verifikasi transaksi.</div>' : `<div class="receipt-qr">${A.qr(token)}</div><div class="mono receipt-token">${esc(token)}</div>`
     const rejectionNote = tx.status === 'ditolak' ? `<div class="alert danger"><b>Alasan penolakan:</b> ${esc(tx.rejectionReason || 'Tidak dicatat')}</div>` : ''
@@ -1521,7 +1713,11 @@
       return `<div class="thermal-item"><div class="thermal-item-row"><span>${esc(line.category)} / ${kind}</span><b>${value}</b></div>${quantity ? `<div class="thermal-item-note">${esc(quantity)}</div>` : ''}${basis ? `<div class="thermal-item-note">${esc(basis)}</div>` : ''}</div>`
     }).join('')
     const adjustment = approvedCorrectionDeltas(tx)
-    const correctionItems = adjustment.count ? `<div class="thermal-item correction-adjustment"><div class="thermal-item-row"><span>PENYESUAIAN KOREKSI (${adjustment.count}); TOTAL, BUKAN PER KATEGORI</span><b>${adjustment.money > 0 ? '+' : ''}${money(adjustment.money)} / ${adjustment.rice > 0 ? '+' : ''}${kilos(adjustment.rice)}</b></div></div>` : ''
+    const categoryAdjustments = transactionCategoryAdjustmentLines(tx)
+    const categoryCorrectionItems = categoryAdjustments.mapped
+      ? categoryAdjustments.lines.map((line) => `<div class="thermal-item"><div class="thermal-item-row"><span>PENYESUAIAN ${esc(line.category).toUpperCase()} / ${line.type === 'beras' ? 'BERAS' : 'UANG'}</span><b>${line.delta > 0 ? '+' : '−'}${line.type === 'beras' ? kilos(Math.abs(line.delta)) : money(Math.abs(line.delta))}</b></div></div>`).join('')
+      : '<div class="thermal-item"><span>KOREKSI HISTORIS MENUNGGU PEMETAAN PER KATEGORI</span></div>'
+    const correctionItems = adjustment.count ? `<div class="thermal-item correction-adjustment"><div class="thermal-item-row"><span>TOTAL PENYESUAIAN KOREKSI (${adjustment.count})</span><b>${adjustment.money > 0 ? '+' : adjustment.money < 0 ? '−' : ''}${money(Math.abs(adjustment.money))} / ${adjustment.rice > 0 ? '+' : adjustment.rice < 0 ? '−' : ''}${kilos(Math.abs(adjustment.rice))}</b></div></div>${categoryCorrectionItems}` : ''
     const token = transactionToken(tx)
     const qr = inactive
       ? '<div class="thermal-qr-disabled">QR TIDAK AKTIF - TRANSAKSI TIDAK DAPAT DIPINDAI</div>'
@@ -3261,7 +3457,17 @@
     const balance = cashIn - cashOut
     const riceBalance = riceIn - riceOut
     const fmt = (value, unit) => unit === 'kg' ? kilos(value) : money(value)
-    return `${A.boxhead('Jurnal dan Laporan Keuangan Bendahara', 'Jurnal uang dan persediaan beras dipisahkan agar satuan tidak tercampur. Setiap koreksi mempunyai referensi dan persetujuan Bendahara.', action('Unduh jurnal XLSX', 'export-ledger-xlsx', 'primary'))}<div class="cards">${A.stat('Saldo kas / bank', money(balance), 'Jurnal satuan IDR')}${A.stat('Penerimaan dana zakat', money(fundIn), 'Kredit dana zakat')}${A.stat('Penyaluran dana zakat', money(fundOut), 'Debit dana zakat')}${A.stat('Persediaan beras', kilos(riceBalance), 'Masuk dikurangi distribusi')}</div><div class="two-col"><section class="card"><h3>Neraca uang</h3>${A.table(['Akun', 'Debit', 'Kredit', 'Saldo'], [['Kas / Bank', money(cashIn), money(cashOut), money(balance)], ['Dana Zakat', money(fundOut), money(fundIn), money(fundIn - fundOut)]])}</section><section class="card"><h3>Neraca persediaan beras</h3>${A.table(['Akun', 'Masuk', 'Keluar', 'Saldo'], [['Persediaan Beras', kilos(riceIn), kilos(riceOut), kilos(riceBalance)], ['Dana Zakat - Beras', kilos(riceFundIn), kilos(riceFundOut), kilos(riceFundIn - riceFundOut)]])}</section></div><div class="two-col"><section class="card"><h3>Laporan perubahan dana uang</h3>${A.table(['Komponen', 'Nilai'], [['Penerimaan dana', money(fundIn)], ['Distribusi dana', money(fundOut)], ['Perubahan bersih', money(fundIn - fundOut)]])}</section><section class="card"><h3>Laporan perubahan dana beras</h3>${A.table(['Komponen', 'Nilai'], [['Penerimaan beras', kilos(riceFundIn)], ['Distribusi beras', kilos(riceFundOut)], ['Perubahan bersih', kilos(riceFundIn - riceFundOut)]])}</section></div><section class="card"><h3>Jurnal umum</h3>${A.table(['Tanggal', 'Referensi', 'Keterangan', 'Debit', 'Kredit', 'Pencatat'], entries.map((x) => [esc(new Date(x.date).toLocaleDateString('id-ID')), esc(x.reference), esc(x.description), `${esc(x.accountDebit)} · ${fmt(x.debit, x.unit)}`, `${esc(x.accountCredit)} · ${fmt(x.credit, x.unit)}`, esc(A.who(x.by))]))}</section><div class="alert warn">Jurnal ini prototipe otomatis, belum merupakan laporan keuangan sesuai standar akuntansi yang telah diaudit. Akun per jenis ZIS, persediaan, dana terikat, dan kebijakan pengakuan harus ditetapkan bersama Bendahara, Pengurus, pihak akuntansi, dan auditor.</div>`
+    const sourceBalances = reconciledCategorySourceBalances(currentPeriod()?.id)
+    const sourceLedgerRows = sourceBalances.categories.map((item) => [
+      esc(item.category), money(item.receivedMoney), item.category === 'Zakat Fitrah' ? kilos(item.receivedRice) : '—',
+      money(item.correctionDeltaMoney), item.category === 'Zakat Fitrah' ? kilos(item.correctionDeltaRice) : '—',
+      item.transactionCount, item.correctionCount,
+      ARCHIVE_ONLY_FUND_CATEGORIES.includes(item.category) ? 'Dicatat terpisah; bukan saldo alokasi internal' : 'Saldo sumber internal terpisah',
+    ])
+    const sourceLedgerWarning = sourceBalances.unmappedCorrections.length
+      ? `<div class="alert danger">${sourceBalances.unmappedCorrections.length} transaksi telah direkonsiliasi tetapi buku sumber dananya belum dipetakan atau tidak seimbang. Nilainya tidak dimasukkan ke saldo kategori sampai Bendahara menyelesaikan pemetaan.</div>`
+      : `<div class="alert light">Total subbuku kategori ini berasal dari transaksi dengan setoran terverifikasi. Koreksi yang disetujui masuk ke kategori tujuan masing-masing; nominal transaksi asal tetap tidak ditimpa.</div>`
+    return `${A.boxhead('Jurnal dan Laporan Keuangan Bendahara', 'Jurnal agregat, persediaan beras, dan subbuku sumber dana per kategori disajikan terpisah agar dana terikat tidak tercampur.', action('Unduh jurnal XLSX', 'export-ledger-xlsx', 'primary'))}<div class="cards">${A.stat('Saldo kas / bank', money(balance), 'Jurnal satuan IDR')}${A.stat('Penerimaan dana zakat', money(fundIn), 'Kredit dana zakat')}${A.stat('Penyaluran dana zakat', money(fundOut), 'Debit dana zakat')}${A.stat('Persediaan beras', kilos(riceBalance), 'Masuk dikurangi distribusi')}</div><section class="card"><h3>Buku sumber dana terpisah per kategori</h3><p class="caption">Setiap kategori memiliki saldo sendiri dari setoran terverifikasi. Zakat Maal, Zakat Profesi, dan Infak/Sedekah tetap dicatat meskipun tidak masuk alokasi internal. Beras hanya dicatat pada Zakat Fitrah.</p>${A.table(['Kategori sumber','Penerimaan uang efektif','Penerimaan beras efektif','Netto koreksi uang','Netto koreksi beras','Transaksi','Penyesuaian','Peruntukan'], sourceLedgerRows)}${sourceLedgerWarning}</section><div class="two-col"><section class="card"><h3>Neraca uang</h3>${A.table(['Akun', 'Debit', 'Kredit', 'Saldo'], [['Kas / Bank', money(cashIn), money(cashOut), money(balance)], ['Dana Zakat', money(fundOut), money(fundIn), money(fundIn - fundOut)]])}</section><section class="card"><h3>Neraca persediaan beras</h3>${A.table(['Akun', 'Masuk', 'Keluar', 'Saldo'], [['Persediaan Beras', kilos(riceIn), kilos(riceOut), kilos(riceBalance)], ['Dana Zakat - Beras', kilos(riceFundIn), kilos(riceFundOut), kilos(riceFundIn - riceFundOut)]])}</section></div><div class="two-col"><section class="card"><h3>Laporan perubahan dana uang</h3>${A.table(['Komponen', 'Nilai'], [['Penerimaan dana', money(fundIn)], ['Distribusi dana', money(fundOut)], ['Perubahan bersih', money(fundIn - fundOut)]])}</section><section class="card"><h3>Laporan perubahan dana beras</h3>${A.table(['Komponen', 'Nilai'], [['Penerimaan beras', kilos(riceFundIn)], ['Distribusi beras', kilos(riceFundOut)], ['Perubahan bersih', kilos(riceFundIn - riceFundOut)]])}</section></div><section class="card"><h3>Jurnal umum</h3>${A.table(['Tanggal', 'Referensi', 'Keterangan', 'Debit', 'Kredit', 'Pencatat'], entries.map((x) => [esc(new Date(x.date).toLocaleDateString('id-ID')), esc(x.reference), esc(x.description), `${esc(x.accountDebit)} · ${fmt(x.debit, x.unit)}`, `${esc(x.accountCredit)} · ${fmt(x.credit, x.unit)}`, esc(A.who(x.by))]))}</section><div class="alert warn">Jurnal ini prototipe otomatis, belum merupakan laporan keuangan sesuai standar akuntansi yang telah diaudit. Bagan akun, dana terikat, kebijakan pengakuan, dan kebijakan penyesuaian kategori harus ditetapkan bersama Bendahara, Pengurus, pihak akuntansi, dan auditor.</div>`
   }
 
   const DISTRIBUTABLE_FUND_CATEGORIES = Object.freeze(['Zakat Fitrah', 'Fidyah', 'Kafarat'])
@@ -3298,34 +3504,94 @@
       .flatMap((item) => (item.items || []).map((entry) => entry.mustahikId)))
     return A.scoped('mustahiks').filter((item) => distributionAsnafAllowed(category, item) && !reserved.has(item.id))
   }
-  function distributionFundBalances(periodId = currentPeriod()?.id) {
+  function reconciledCategorySourceBalances(periodId = currentPeriod()?.id) {
+    const tenantId = currentTenantId()
     const period = A.scoped('periods').find((item) => item.id === periodId)
-    const metrics = A.metrics()
-    const reconciledTransactions = (metrics.reconciledTransactions || []).filter((tx) => tx.periodId === periodId)
+    const reconciledIds = new Set(db.deposits
+      .filter((deposit) => deposit.tenantId === tenantId && deposit.periodId === periodId && deposit.status === 'terverifikasi')
+      .flatMap((deposit) => depositTransactionIds(deposit)))
+    const reconciledTransactions = tenantTransactionRecords(tenantId).filter((tx) => tx.periodId === periodId && reconciledIds.has(tx.id))
+    const categories = TRANSACTION_CATEGORIES.map(([category]) => ({
+      category, receivedMoney: 0, receivedRice: 0, correctionDeltaMoney: 0, correctionDeltaRice: 0,
+      transactionCount: 0, correctionCount: 0,
+    }))
+    const byCategory = new Map(categories.map((item) => [item.category, item]))
+    const unmappedCorrections = []
+    reconciledTransactions.forEach((tx) => {
+      const ledger = effectiveCategoryLedger(tx)
+      if (!ledger.mapped) {
+        unmappedCorrections.push({ transactionId: tx.id, serial: tx.serial, correctionIds: ledger.unmapped.map((item) => item.id), reasons: ledger.integrityErrors.map((item) => item.reason) })
+        return
+      }
+      const approvedCorrections = db.corrections.filter((item) => item.tenantId === tenantId && item.transactionId === tx.id && item.status === 'disetujui')
+      ledger.lines.forEach((line) => {
+        const row = byCategory.get(line.category)
+        if (!row) {
+          unmappedCorrections.push({ transactionId: tx.id, serial: tx.serial, correctionIds: approvedCorrections.map((item) => item.id), reasons: [`Kategori ${line.category} tidak dikenali oleh buku sumber dana`] })
+          return
+        }
+        if (line.type === 'uang') row.receivedMoney += Math.max(0, Number(line.value || 0))
+        if (line.type === 'beras' && line.category === 'Zakat Fitrah') row.receivedRice += Math.max(0, Number(line.value || 0))
+      })
+      const categoriesForTx = new Set(ledger.lines.map((line) => line.category))
+      categoriesForTx.forEach((category) => { const row = byCategory.get(category); if (row) row.transactionCount += 1 })
+      const includedCorrectionIds = new Set(Array.isArray(tx.categoryLedgerOverride?.includesCorrectionIds) ? tx.categoryLedgerOverride.includesCorrectionIds : [])
+      approvedCorrections.forEach((correction) => {
+        if (includedCorrectionIds.has(correction.id)) return
+        const affected = new Set()
+        ;(correction.categoryDeltas || []).forEach((delta) => {
+          const row = byCategory.get(delta.category)
+          if (!row) return
+          if (Math.abs(Number(delta.delta || 0)) > 0.001) affected.add(delta.category)
+          if (delta.type === 'beras' && delta.category === 'Zakat Fitrah') row.correctionDeltaRice += Number(delta.delta || 0)
+          else row.correctionDeltaMoney += Number(delta.delta || 0)
+        })
+        affected.forEach((category) => { const row = byCategory.get(category); if (row) row.correctionCount += 1 })
+      })
+      const mappedLegacyDeltas = tx.categoryLedgerOverride?.mappingDeltas || []
+      mappedLegacyDeltas.forEach((delta) => {
+        const row = byCategory.get(delta.category)
+        if (!row) return
+        if (delta.type === 'beras' && delta.category === 'Zakat Fitrah') row.correctionDeltaRice += Number(delta.delta || 0)
+        else row.correctionDeltaMoney += Number(delta.delta || 0)
+      })
+      const mappedLegacyCategories = new Set(mappedLegacyDeltas.filter((delta) => Math.abs(Number(delta.delta || 0)) > 0.001).map((delta) => delta.category))
+      mappedLegacyCategories.forEach((category) => { const row = byCategory.get(category); if (row) row.correctionCount += 1 })
+    })
+    return {
+      period, categories, reconciledTransactions,
+      unmappedCorrections: [...new Map(unmappedCorrections.map((item) => [item.transactionId, item])).values()],
+    }
+  }
+  function distributionFundBalances(periodId = currentPeriod()?.id) {
+    const sourceBalances = reconciledCategorySourceBalances(periodId)
+    const period = sourceBalances.period
     const allocations = A.scoped('allocations').filter((item) => item.periodId === periodId)
-    // Never guess the source of previously approved, category-less allocations.
+    // Never guess the source of either a category-less allocation or a legacy
+    // approved correction whose aggregate delta has not been mapped by a Treasurer.
     const unmappedApproved = allocations.filter((item) => item.status === 'disetujui' && !allocationHasSupportedFund(item))
+    const unmappedCorrections = sourceBalances.unmappedCorrections.slice()
     const categories = DISTRIBUTABLE_FUND_CATEGORIES.filter((category) => distributionCategoryAllowed(category, period)).map((category) => {
-      let receivedMoney = 0
-      let receivedRice = 0
-      reconciledTransactions.forEach((tx) => (tx.lines || []).forEach((line) => {
-        if (line.category !== category) return
-        const value = Math.max(0, Number(line.value ?? line.amount ?? 0) || 0)
-        if (line.type === 'uang') receivedMoney += value
-        if (line.type === 'beras' && category === 'Zakat Fitrah') receivedRice += value
-      }))
+      const source = sourceBalances.categories.find((item) => item.category === category)
+      const receivedMoney = Number(source?.receivedMoney || 0)
+      const receivedRice = Number(source?.receivedRice || 0)
       const committed = allocations.filter((item) => item.fundCategory === category && item.distributionMode === 'internal' && !['ditolak', 'batal', 'expired'].includes(item.status))
       const committedMoney = sum(committed, (item) => sum(item.items || [], 'money') + Number(item.balanceMoney || 0))
       const committedRice = category === 'Zakat Fitrah'
         ? sum(committed, (item) => sum(item.items || [], 'rice') + Number(item.balanceRiceKg || 0))
         : 0
+      const shortfallMoney = Math.max(0, committedMoney - receivedMoney)
+      const shortfallRice = Math.max(0, committedRice - receivedRice)
       return {
         category, receivedMoney, receivedRice, committedMoney, committedRice,
         money: Math.max(0, receivedMoney - committedMoney),
         rice: Math.max(0, receivedRice - committedRice),
+        shortfallMoney, shortfallRice,
+        overCommitted: shortfallMoney > 0.001 || shortfallRice > 0.001,
       }
     })
-    return { period, categories, unmappedApproved }
+    const uniqueUnmapped = [...new Map(unmappedCorrections.map((item) => [item.transactionId, item])).values()]
+    return { period, categories, unmappedApproved, unmappedCorrections: uniqueUnmapped, overCommittedCategories: categories.filter((item) => item.overCommitted) }
   }
   function flexibleBalance() {
     const fundBalances = distributionFundBalances()
@@ -3334,6 +3600,8 @@
       rice: sum(fundBalances.categories, 'rice'),
       categories: fundBalances.categories,
       unmappedApproved: fundBalances.unmappedApproved,
+      unmappedCorrections: fundBalances.unmappedCorrections,
+      overCommittedCategories: fundBalances.overCommittedCategories,
       reconciled: sum(fundBalances.categories, 'receivedMoney'),
       reconciledRice: sum(fundBalances.categories, 'receivedRice'),
       committedMoney: sum(fundBalances.categories, 'committedMoney'),
@@ -3344,6 +3612,8 @@
     if (activeUser()?.role !== 'Bendahara') throw new Error('Hanya Bendahara yang dapat menyiapkan alokasi')
     const pool = flexibleBalance()
     if (pool.unmappedApproved.length) throw new Error('Ada alokasi disetujui dari data lama tanpa jenis sumber dana. Tinjau dan selesaikan arsip alokasi tersebut terlebih dahulu; sistem tidak akan menebak asal dana.')
+    if (pool.unmappedCorrections.length) throw new Error('Ada koreksi historis yang belum dipetakan ke kategori. Bendahara harus memetakan rincian sumber dana terlebih dahulu; saldo alokasi baru ditahan demi mencegah pencampuran dana.')
+    if (pool.overCommittedCategories.length) throw new Error(`Saldo sumber dana tidak mencukupi untuk komitmen yang sudah ada: ${pool.overCommittedCategories.map((item) => item.category).join(', ')}. Tinjau kembali alokasi tertahan sebelum membuat alokasi baru.`)
     const availableCategories = pool.categories.filter((item) => (item.money > 0 || item.rice > 0) && allocationRecipients(item.category).length)
     if (!availableCategories.length) throw new Error('Belum ada saldo terverifikasi pada sumber dana yang boleh disalurkan secara internal, atau belum ada Mustahik yang memenuhi asnaf kategori tersebut.')
     const selected = availableCategories[0]
@@ -3357,6 +3627,8 @@
     if (!period) throw new Error('Tidak ada periode aktif untuk alokasi')
     const pool = flexibleBalance()
     if (pool.unmappedApproved.length) throw new Error('Ada alokasi disetujui dari data lama tanpa jenis sumber dana. Selesaikan peninjauan sebelum membuat alokasi baru.')
+    if (pool.unmappedCorrections.length) throw new Error('Ada koreksi historis yang belum dipetakan ke kategori. Bendahara harus menyelesaikan pemetaan terlebih dahulu.')
+    if (pool.overCommittedCategories.length) throw new Error(`Terdapat kekurangan saldo sumber dana pada ${pool.overCommittedCategories.map((item) => item.category).join(', ')}. Alokasi baru ditahan.`)
     const fundCategory = String(d.fundCategory || '').trim()
     if (!distributionCategoryAllowed(fundCategory, period)) throw new Error('Jenis dana tersebut tidak boleh disalurkan melalui alokasi internal pada periode ini. Dana Maal, Profesi, dan Infak/Sedekah hanya diarsipkan untuk distribusi di luar sistem.')
     const fund = pool.categories.find((item) => item.category === fundCategory)
@@ -3385,17 +3657,72 @@
     enqueueSync('allocation.draft_created', { allocationId: allocation.id })
     A.toast('Draf alokasi tersimpan. Jenis dana dan kelayakan asnaf akan diperiksa kembali saat pengajuan, persetujuan, pembentukan batch, dan konfirmasi penyaluran.')
   }
+  function allocationCorrectionHoldModal(allocationId) {
+    const allocation = A.scoped('allocations').find((item) => item.id === allocationId && item.correctionHold && !item.correctionHold.releasedAt)
+    const role = activeUser()?.role
+    if (!allocation || !['Bendahara', 'Pengurus'].includes(role)) throw new Error('Tinjauan koreksi sumber dana tidak tersedia untuk akun ini')
+    const hold = allocation.correctionHold
+    const balances = distributionFundBalances(allocation.periodId)
+    const fund = balances.categories.find((item) => item.category === allocation.fundCategory)
+    if (!fund) throw new Error('Saldo kategori alokasi tidak ditemukan')
+    const distributions = A.scoped('distributions').filter((item) => item.allocationId === allocation.id && item.status === 'tersalurkan')
+    if (role === 'Bendahara' && hold.treasurerReviewedAt) throw new Error('Tinjauan Bendahara untuk penahanan ini sudah tercatat')
+    if (role === 'Pengurus' && !hold.treasurerReviewedAt) throw new Error('Tinjauan Bendahara harus diselesaikan terlebih dahulu')
+    if (role === 'Pengurus' && hold.treasurerReviewedBy === activeUser()?.id) throw new Error('Pemeriksa Bendahara dan Pengurus harus merupakan akun yang berbeda')
+    const step = role === 'Bendahara' ? 'verifikasi rekonsiliasi kategori' : 'validasi pelepasan penahanan'
+    const hasUnmappedSource = balances.unmappedCorrections.length > 0
+    const shortage = hasUnmappedSource
+      ? `<div class="alert danger">Ada ${balances.unmappedCorrections.length} transaksi rekonsiliasi dengan buku sumber dana yang belum valid. Penahanan tidak dapat dilepas sampai semua pemetaan sumber dana diselesaikan.</div>`
+      : fund.overCommitted
+        ? `<div class="alert danger">Saldo ${esc(fund.category)} belum mencukupi komitmen. Kekurangan ${money(fund.shortfallMoney)} dan ${kilos(fund.shortfallRice)}. Penahanan tidak dapat dilepas sebelum alokasi disesuaikan.</div>`
+        : `<div class="alert ok">Saldo ${esc(fund.category)} mencukupi seluruh komitmen yang tercatat. Pemeriksaan dua peran tetap wajib sebelum pelepasan.</div>`
+    const content = `<div class="mini-list"><div class="mini-item"><span>Alokasi</span><b>${esc(allocation.name)} · ${esc(allocation.id)}</b></div><div class="mini-item"><span>Sumber dana</span><b>${esc(allocation.fundCategory)}</b></div><div class="mini-item"><span>Penerimaan efektif kategori</span><b>${money(fund.receivedMoney)} · ${kilos(fund.receivedRice)}</b></div><div class="mini-item"><span>Total komitmen kategori</span><b>${money(fund.committedMoney)} · ${kilos(fund.committedRice)}</b></div><div class="mini-item"><span>Sudah disalurkan (riwayat tetap)</span><b>${money(sum(distributions, 'money'))} · ${kilos(sum(distributions, 'rice'))} (${distributions.length} penerima)</b></div><div class="mini-item"><span>Dasar penahanan</span><b>${esc(hold.reason || 'Koreksi mengurangi saldo kategori')}</b></div></div>${shortage}<div class="alert light">Penyaluran yang telah tercatat tidak diubah atau dihapus. Penahanan ini hanya mencegah batch baru dan konfirmasi penyaluran lanjutan sebelum sumber dana divalidasi.</div><form data-v5-form="allocation-correction-hold-review" data-id="${esc(allocation.id)}">${A.textarea(role === 'Bendahara' ? 'Catatan verifikasi Bendahara (wajib)' : 'Catatan validasi Pengurus (wajib)', 'note', '')}${formButton(role === 'Bendahara' ? 'Catat verifikasi Bendahara' : fund.overCommitted ? 'Saldo belum cukup' : 'Setujui pelepasan penahanan')}</form>`
+    A.modal(`Tinjau penahanan alokasi · ${step}`, content)
+  }
+  function applyAllocationCorrectionHoldReview(allocationId, note) {
+    const allocation = A.scoped('allocations').find((item) => item.id === allocationId && item.correctionHold && !item.correctionHold.releasedAt)
+    const actor = activeUser()
+    const reviewNote = String(note || '').trim()
+    if (!allocation || !reviewNote) throw new Error('Alokasi tertahan dan catatan pemeriksaan wajib tersedia')
+    const hold = allocation.correctionHold
+    if (actor?.role === 'Bendahara') {
+      if (hold.treasurerReviewedAt) throw new Error('Tinjauan Bendahara sudah tercatat')
+      hold.treasurerReviewedAt = timestamp()
+      hold.treasurerReviewedBy = actor.id
+      hold.treasurerNote = reviewNote
+      A.aud('KOREKSI_ALOKASI_BENDAHARA', `Bendahara meninjau alokasi ${allocation.id} pascakoreksi ${hold.correctionId}`)
+      return
+    }
+    if (actor?.role !== 'Pengurus') throw new Error('Hanya Pengurus yang dapat memvalidasi pelepasan penahanan')
+    if (!hold.treasurerReviewedAt) throw new Error('Tinjauan Bendahara wajib diselesaikan terlebih dahulu')
+    if (hold.treasurerReviewedBy === actor.id) throw new Error('Pemeriksa Bendahara dan Pengurus harus merupakan akun yang berbeda')
+    const balances = distributionFundBalances(allocation.periodId)
+    const fund = balances.categories.find((item) => item.category === allocation.fundCategory)
+    if (balances.unmappedCorrections.length) throw new Error(`Penahanan belum dapat dilepas. Masih ada ${balances.unmappedCorrections.length} transaksi dengan buku sumber dana yang belum dipetakan atau tidak seimbang.`)
+    if (!fund || fund.overCommitted) throw new Error(`Penahanan belum dapat dilepas. Periksa kembali saldo dan komitmen ${allocation.fundCategory}; kekurangan ${money(fund?.shortfallMoney || 0)} dan ${kilos(fund?.shortfallRice || 0)}.`)
+    hold.managerReviewedAt = timestamp()
+    hold.managerReviewedBy = actor.id
+    hold.managerNote = reviewNote
+    hold.releasedAt = timestamp()
+    hold.releasedBy = actor.id
+    allocation.correctionHoldHistory ||= []
+    allocation.correctionHoldHistory.push({ ...hold, releasedAt: hold.releasedAt, releasedBy: actor.id })
+    A.aud('KOREKSI_ALOKASI_DILEPAS', `Pengurus melepas penahanan alokasi ${allocation.id} setelah verifikasi Bendahara dan kecukupan saldo kategori ${allocation.fundCategory}`)
+  }
+
   function allocationPageV5() {
     const m = A.metrics()
     const allocations = A.scoped('allocations').filter((x) => x.periodId === m.p?.id)
     const pool = flexibleBalance()
     const createButtons = activeUser()?.role === 'Bendahara' ? `<div class="actions">${action('Acuan Workbook Tahap 1 · referensi', 'workbook-stage-1', 'sm')}${action('Acuan Workbook Tahap 2 · referensi', 'workbook-stage-2', 'sm')}${action('Alokasi sumber dana', 'allocation-flexible', 'primary')}</div>` : ''
-    const fundTable = `<section class="card"><h3>Saldo per jenis sumber dana</h3>${A.table(['Sumber dana','Penerimaan terverifikasi','Saldo uang siap alokasi','Saldo beras siap alokasi','Aturan penerima'], pool.categories.map((item) => [esc(item.category), money(item.receivedMoney) + (item.receivedRice ? `<br>${kilos(item.receivedRice)}` : ''), money(item.money), kilos(item.rice), item.category === 'Zakat Fitrah' ? 'Semua 8 asnaf · Ramadhan' : 'Fakir & Miskin']))}<p class="caption">Zakat Maal, Zakat Profesi, dan Infak/Sedekah dicatat serta diarsipkan di periode, tetapi distribusinya dilakukan di luar sistem. Dana tersebut tidak masuk saldo alokasi internal.</p>${pool.unmappedApproved.length ? `<div class="alert danger">Ada ${pool.unmappedApproved.length} alokasi disetujui tanpa sumber dana terpetakan. Batch baru ditahan karena sistem tidak boleh menebak asal dana.</div>` : ''}</section>`
+    const fundTable = `<section class="card"><h3>Saldo per jenis sumber dana</h3>${A.table(['Sumber dana','Penerimaan terverifikasi','Saldo uang siap alokasi','Saldo beras siap alokasi','Aturan penerima'], pool.categories.map((item) => [esc(item.category), money(item.receivedMoney) + (item.receivedRice ? `<br>${kilos(item.receivedRice)}` : ''), money(item.money), kilos(item.rice), item.category === 'Zakat Fitrah' ? 'Semua 8 asnaf · Ramadhan' : 'Fakir & Miskin']))}<p class="caption">Zakat Maal, Zakat Profesi, dan Infak/Sedekah dicatat serta diarsipkan di periode, tetapi distribusinya dilakukan di luar sistem. Dana tersebut tidak masuk saldo alokasi internal.</p>${pool.unmappedApproved.length ? `<div class="alert danger">Ada ${pool.unmappedApproved.length} alokasi disetujui tanpa sumber dana terpetakan. Batch baru ditahan karena sistem tidak boleh menebak asal dana.</div>` : ''}${pool.unmappedCorrections.length ? `<div class="alert danger">Ada ${pool.unmappedCorrections.length} transaksi dengan koreksi historis yang belum dipetakan ke rincian kategori. Saldo alokasi baru ditahan sampai Bendahara menyelesaikan pemetaan.</div>` : ''}${pool.overCommittedCategories.length ? `<div class="alert danger">Komitmen melebihi saldo efektif pada: ${pool.overCommittedCategories.map((item) => `${esc(item.category)} (kurang ${money(item.shortfallMoney)} · ${kilos(item.shortfallRice)})`).join('; ')}. Alokasi dan batch terkait wajib ditinjau.</div>` : ''}</section>`
     return `${A.boxhead('Alokasi, Batch dan Persetujuan', 'Alokasi internal harus memilih satu sumber dana yang terverifikasi. Kelayakan asnaf diperiksa sesuai jenis dana, dan acuan workbook lama hanya menjadi referensi.', createButtons)}<div class="cards">${A.stat('Saldo internal siap alokasi', money(pool.money), 'Fitrah (jika Ramadhan), Fidyah dan Kafarat')}${A.stat('Saldo beras siap alokasi', kilos(pool.rice), 'Khusus Zakat Fitrah pada Ramadhan')}${A.stat('Alokasi disetujui', money(m.allocated), 'Termasuk data acuan workbook historis')}${A.stat('Sudah disalurkan', money(m.sent), 'Dari laporan Relawan')}</div>${fundTable}<section class="card"><h3>Rencana alokasi</h3>${A.table(['Rencana','Sumber dana','Jumlah uang / beras','Penerima','Status','Tindakan'], allocations.map((x) => {
       const supported = allocationHasSupportedFund(x)
       const sourceLabel = supported ? `<b>${esc(x.fundCategory)}</b><div class="tiny">Penyaluran internal</div>` : '<b>Tidak dipetakan</b><div class="tiny">Acuan workbook / alokasi lama · bukan sumber batch</div>'
-      const actions = `${actionFor('Rincian', 'allocation-view', x.id, 'sm')} ${supported && activeUser()?.role === 'Bendahara' && x.status === 'draf' ? actionFor('Ajukan', 'allocation-submit-v5', x.id, 'sm primary') : ''} ${supported && activeUser()?.role === 'Pengurus' && x.status === 'diajukan' ? actionFor('Tinjau', 'allocation-review-v5', x.id, 'sm primary') : ''}`
-      return [`<b>${esc(x.name)}</b><div class="tiny">${esc(x.id)}</div>`, sourceLabel, `${money(sum(x.items || [], 'money') + Number(x.balanceMoney || 0))}<br>${kilos(sum(x.items || [], 'rice') + Number(x.balanceRiceKg || 0))}`, (x.items || []).length, statusPill(x.status), actions]
+      const holdLabel = x.correctionHold && !x.correctionHold.releasedAt ? '<div class="tiny tag danger">Ditahan pascakoreksi</div>' : ''
+      const canReviewHold = x.correctionHold && !x.correctionHold.releasedAt && ((activeUser()?.role === 'Bendahara' && !x.correctionHold.treasurerReviewedAt) || (activeUser()?.role === 'Pengurus' && x.correctionHold.treasurerReviewedAt && !x.correctionHold.managerReviewedAt))
+      const actions = `${actionFor('Rincian', 'allocation-view', x.id, 'sm')} ${canReviewHold ? actionFor('Tinjau koreksi', 'allocation-correction-hold-open', x.id, 'sm danger') : ''} ${supported && !(x.correctionHold && !x.correctionHold.releasedAt) && activeUser()?.role === 'Bendahara' && x.status === 'draf' ? actionFor('Ajukan', 'allocation-submit-v5', x.id, 'sm primary') : ''} ${supported && !(x.correctionHold && !x.correctionHold.releasedAt) && activeUser()?.role === 'Pengurus' && x.status === 'diajukan' ? actionFor('Tinjau', 'allocation-review-v5', x.id, 'sm primary') : ''}`
+      return [`<b>${esc(x.name)}</b><div class="tiny">${esc(x.id)}</div>${holdLabel}`, sourceLabel, `${money(sum(x.items || [], 'money') + Number(x.balanceMoney || 0))}<br>${kilos(sum(x.items || [], 'rice') + Number(x.balanceRiceKg || 0))}`, (x.items || []).length, x.correctionHold && !x.correctionHold.releasedAt ? '<span class="tag danger">Ditahan</span>' : statusPill(x.status), actions]
     }))}</section><section class="card"><h3>Daftar batch distribusi</h3>${A.table(['Batch','Tahap','Relawan','Penerima','Progres','Status'], A.scoped('batches').filter((x) => x.periodId === m.p?.id).map((x) => [`<b>${esc(x.name)}</b><div class="tiny">${esc(x.id)}</div>`, esc(x.allocationName), esc(A.who(x.volunteerId)), `${x.completed || 0} / ${x.itemIds.length}`, statusPill(x.status), x.status === 'selesai' ? '—' : activeUser()?.role === 'Bendahara' ? actionFor('Detail', 'batch-view', x.id, 'sm') : '—']))}</section>`
   }
   A.set('allocationPage', allocationPageV5)
@@ -3462,6 +3789,8 @@
   function addDistributionRecord(batch, mustahikId) {
     const alloc = db.allocations.find((x) => x.id === batch.allocationId && x.tenantId === currentTenantId())
     assertAllocationFundSupported(alloc)
+    assertAllocationNotCorrectionHeld(alloc)
+    if (alloc.status !== 'disetujui') throw new Error('Alokasi tidak lagi berstatus disetujui; penyaluran ditahan sampai keputusan Pengurus valid.')
     const mustahik = db.mustahiks.find((x) => x.id === mustahikId && x.tenantId === currentTenantId())
     if (!distributionAsnafAllowed(alloc.fundCategory, mustahik)) throw new Error(`Penyaluran ${alloc.fundCategory} hanya boleh diterima Mustahik sesuai ketentuan asnaf. Penerima ini tidak memenuhi syarat.`)
     const item = alloc?.items.find((x) => x.mustahikId === mustahikId)
@@ -3487,16 +3816,26 @@
     const approved = records.filter((x) => x.status === 'disetujui').length
     const rejected = records.filter((x) => x.status === 'ditolak').length
     const cancelled = records.filter((x) => x.status === 'dibatalkan').length
-    return `${A.boxhead('Koreksi Transaksi Terkendali', 'Koreksi tidak mengubah rincian transaksi asal. Pemohon dapat menarik pengajuan yang masih menunggu; keputusan yang sudah disetujui hanya dapat dikoreksi kembali melalui pengajuan baru agar jurnal dan audit tetap utuh.')}<div class="cards">${A.stat('Menunggu keputusan', pending, 'Perlu ditinjau Bendahara')}${A.stat('Disetujui', approved, 'Penyesuaian nominal efektif dan jurnal')}${A.stat('Ditolak', rejected, 'Tidak mengubah nominal')}${A.stat('Dibatalkan', cancelled, 'Ditarik pemohon sebelum keputusan')}</div><section class="card"><h3>Permintaan koreksi dan jejak keputusan</h3>${A.table(['Tanggal', 'Transaksi', 'Pemohon', 'Nilai lama → usulan', 'Nominal efektif sekarang', 'Alasan', 'Status', 'Aksi'], records.map((x) => {
+    const mappingRows = role === 'Bendahara' ? db.transactions.filter((tx) => tx.tenantId === currentTenantId() && db.corrections.some((item) => item.tenantId === tx.tenantId && item.transactionId === tx.id && item.status === 'disetujui') && (() => { const ledger = effectiveCategoryLedger(tx); return ledger.unmapped.length > 0 && ledger.integrityErrors.length === 0 })()) : []
+    const mappingTable = mappingRows.length ? `<section class="card"><h3>Koreksi historis belum dipetakan ke kategori</h3><div class="alert danger">Transaksi ini tidak dihitung sebagai saldo sumber dana internal sampai Bendahara menyelesaikan pemetaan. Jangan menebak kategori dari total saja.</div>${A.table(['Transaksi','Nilai efektif','Koreksi lama belum dipetakan','Tindakan'], mappingRows.map((tx) => { const ledger = effectiveCategoryLedger(tx); return [esc(tx.serial || tx.id), `${money(effectiveTotals(tx).money)}<br>${kilos(effectiveTotals(tx).rice)}`, ledger.unmapped.length || ledger.integrityErrors.length, actionFor('Petakan kategori', 'correction-category-map-open', tx.id, 'sm danger')] }))}</section>` : ''
+    return `${A.boxhead('Koreksi Transaksi Terkendali', 'Koreksi membawa rincian perubahan setiap kategori. Total uang/beras harus sama dengan penjumlahan kategori. Kategori yang berkurang dapat menahan alokasi yang sudah direncanakan sampai Bendahara dan Pengurus menyelesaikan tinjauan silang.')}<div class="cards">${A.stat('Menunggu keputusan', pending, 'Perlu ditinjau Bendahara')}${A.stat('Disetujui', approved, 'Delta total dan per kategori')}${A.stat('Ditolak', rejected, 'Tidak mengubah nominal')}${A.stat('Dibatalkan', cancelled, 'Ditarik sebelum keputusan')}${A.stat('Perlu pemetaan historis', mappingRows.length, 'Tidak masuk saldo alokasi')}</div><section class="card"><h3>Permintaan koreksi dan jejak keputusan</h3>${A.table(['Tanggal', 'Transaksi', 'Pemohon', 'Nilai lama → usulan', 'Nominal efektif sekarang', 'Dampak per kategori', 'Alasan', 'Status', 'Aksi'], records.map((x) => {
       const tx = db.transactions.find((item) => item.id === x.transactionId && item.tenantId === x.tenantId)
       const effective = tx ? effectiveTotals(tx) : { money: x.oldMoney, rice: x.oldRice }
       const canReview = role === 'Bendahara' && x.status === 'menunggu'
       const canCancel = ['Amil', 'Operator'].includes(role) && x.status === 'menunggu' && x.requestedBy === activeUser()?.id
+      const categorySummary = Array.isArray(x.categoryDeltas)
+        ? x.categoryDeltas.filter((line) => Math.abs(Number(line.delta || 0)) > 0.001).map((line) => {
+          const value = line.type === 'beras' ? kilos(Math.abs(line.delta)) : money(Math.abs(line.delta))
+          return `${esc(line.category)} · ${line.type === 'beras' ? 'Beras' : 'Uang'} ${Number(line.delta) > 0 ? '+' : '−'}${value}`
+        }).join('<br>') || 'Tidak ada delta kategori'
+        : Array.isArray(x.categoryTargets)
+          ? x.categoryTargets.filter((line) => Number(line.value || 0) > 0.001).map((line) => `${esc(line.category)} · ${line.type === 'beras' ? kilos(line.value) : money(line.value)}`).join('<br>') || 'Target kategori 0'
+          : '<span class="tag danger">Total saja · perlu pemetaan</span>'
       const controls = canReview ? actionFor('Tinjau', 'correction-review-open', x.id, 'sm primary')
         : canCancel ? actionFor('Batalkan pengajuan', 'correction-cancel-open', x.id, 'sm danger')
           : '—'
-      return [esc(new Date(x.createdAt).toLocaleString('id-ID')), esc(tx?.serial || x.transactionId), esc(A.who(x.requestedBy)), `${money(x.oldMoney)} → ${money(x.newMoney)}<br>${kilos(x.oldRice)} → ${kilos(x.newRice)}`, `${money(effective.money)}<br>${kilos(effective.rice)}`, esc(x.reason), statusPill(x.status, 'correction'), controls]
-    }))}</section><div class="alert light">Pembatalan hanya tersedia selama status masih Menunggu keputusan dan hanya untuk pemohon. Koreksi yang sudah disetujui tidak dihapus atau dibatalkan langsung; ajukan koreksi baru dengan nominal tujuan yang benar untuk membuat penyesuaian balik yang dapat diaudit.</div>`
+      return [esc(new Date(x.createdAt).toLocaleString('id-ID')), esc(tx?.serial || x.transactionId), esc(A.who(x.requestedBy)), `${money(x.oldMoney)} → ${money(x.newMoney)}<br>${kilos(x.oldRice)} → ${kilos(x.newRice)}`, `${money(effective.money)}<br>${kilos(effective.rice)}`, categorySummary, esc(x.reason), statusPill(x.status, 'correction'), controls]
+    }))}</section>${mappingTable}<div class="alert light">Transaksi sumber dan bukti penyaluran yang sudah terjadi tidak ditimpa. Koreksi yang mengurangi kategori menahan alokasi pada kategori tersebut. Pelepasan penahanan memerlukan verifikasi Bendahara, persetujuan Pengurus, dan saldo kategori yang mencukupi.</div>`
   }
   function supportPage() {
     const role = activeUser()?.role || 'Admin'
@@ -3582,7 +3921,7 @@
           { menu: 'Data Muzakki', goal: 'Mencari, memeriksa, dan mengelola identitas, tanggungan, serta kartu digital warga pada lembaga aktif.', steps: ['Buka Data Muzakki.', 'Gunakan pencarian untuk nama, nomor HP, email, ID person/Muzakki, atau kode kartu. Hasil dibatasi pada lembaga aktif.', 'Buka Kartu QR pada baris orang untuk melihat QR, mengunduh PNG, atau Cetak / Simpan PDF. Admin dapat menerbitkan kartu untuk anggota lembaga yang belum memiliki kartu.', 'Bila warga belum terdaftar, tekan Tambah Muzakki.', 'Isi Nama lengkap dan alamat. Nomor HP serta email bersifat opsional; jika diisi, format harus valid dan kontak wajib unik di dalam lembaga ini.', 'Pada bagian Tanggungan keluarga (opsional), pilih isi nama lengkap + hubungan setiap anggota, atau isi jumlah saja tanpa nama bila warga memilih menjaga privasi. Bila tidak dibutuhkan, biarkan tidak diisi.', 'Tekan Simpan data Muzakki. Ringkasan tanggungan tampil pada kolom direktori; untuk pendaftaran baru sistem juga menerbitkan kartu. Simulasi pesan hanya memiliki tujuan bila email atau nomor HP diisi.', 'Bila warga sudah terdaftar, jangan membuat duplikasi. Pilih data yang ditemukan saat mengisi transaksi; data tanggungan tersimpan akan dimuat sebagai acuan Fitrah.'], preview: [['Pencarian', 'Nama · HP · Email · ID · Kode'], ['Tanggungan', 'Nama + hubungan / jumlah saja'], ['Kartu', 'QR · PNG · PDF'], ['Kontak', 'Unik pada lembaga aktif'], ['Tombol', 'Tambah Muzakki · Kartu QR']], result: 'Data warga, tanggungan opsional dan kartu digital terikat pada lembaga aktif serta dapat dipakai saat input konter.', caution: 'Akun Muzakki mandiri bersifat global, sedangkan kartu dan tanggungan person adalah data membership per lembaga. Akun mandiri mengelola daftar keluarga melalui Layanan Mandiri.' },
           { menu: 'Penerimaan & Verifikasi · Input Konter', goal: 'Mencatat rencana zakat atau pembayaran non-zakat dari warga walk-in sebagai Pending serta memastikan identitas pembayar benar.', steps: ['Buka Penerimaan & Verifikasi, lalu tekan Input transaksi konter.', 'Gunakan pemilih Identitas terdaftar (opsional) atau kotak pencarian untuk mencari Muzakki maupun Mustahik berdasarkan nama, nomor HP, email, ID person, atau kode kartu pada lembaga aktif.', 'Alternatifnya, pindai QR kartu Muzakki dengan kamera, unggah gambar QR, atau tempel token QR secara manual lalu tekan Cari QR. QR lembaga lain akan ditolak. Setelah identitas dipilih, periksa nama dan kontak. Bila ada perubahan data person Muzakki terdaftar, konfirmasi tambahan akan tampil saat submit; pastikan perubahan sudah dikonfirmasi langsung kepada warga sebelum menyetujuinya. Jika person adalah Mustahik terverifikasi, form hanya menyediakan Fidyah, Kafarat, dan Infak/Sedekah serta menonaktifkan tanggungan keluarga.', 'Bila orang belum terdaftar, pilih Input data baru lalu lengkapi nama dan alamat. Email serta nomor HP boleh dikosongkan; jika diisi, format harus valid dan kontak tidak boleh dipakai identitas lain dalam lembaga ini.', 'Pada Tanggungan keluarga (opsional), pilih nama lengkap + hubungan atau jumlah saja tanpa nama. Jika dilewati dan identitas belum memiliki tanggungan, nilai awal Fitrah adalah satu jiwa.', 'Pilih status Warga daerah atau Non-daerah. Bila warga, pilih RW dan RT dari master lembaga, lalu periksa alamat.', 'Pilih rincian yang tersedia. Untuk person non-Mustahik, maksimal tujuh kombinasi unik: Fitrah uang, Fitrah beras, Maal, Profesi, Fidyah, Kafarat, dan Infak/Sedekah; setiap kombinasi hanya satu kali. Pilihan yang telah digunakan dinonaktifkan, tombol tambah menawarkan kombinasi tersisa, dan Hapus baris membebaskan pilihan. Fitrah uang/beras tetap disinkronkan agar jumlah jiwa total tidak melampaui tanggungan.', 'Untuk Mustahik terverifikasi, pertahankan pembatasan konter yang berlaku: hanya Fidyah, Kafarat, dan Infak/Sedekah, masing-masing satu rincian (maksimal tiga).', 'Pastikan setiap kewajiban positif dibayar minimal sesuai estimasi; kurang bayar ditolak. Kelebihan Fitrah, Maal, Profesi, Fidyah, atau Kafarat hanya dapat disimpan setelah dialihkan menjadi Infak/Sedekah pada media yang sama. Bila kewajiban nol, tidak ada minimum atau pengalihan otomatis.', 'Periksa kembali rincian dan angka yang tampil. Isi catatan bila diperlukan, lalu tekan tombol konfirmasi yang sesuai (Konfirmasi Zakat atau Konfirmasi Pembayaran) untuk mencatat transaksi dan menerbitkan QR.', 'Jika identitas baru membuat transaksi yang memuat zakat, kartu Muzakki lembaga diterbitkan dan simulasi pesan kartu QR ditampilkan. Transaksi non-zakat tidak otomatis menerbitkan kartu Muzakki.', 'Setelah struk muncul, berikan QR transaksi kepada pembayar dan arahkan ke meja Amil. Jangan menerima uang atau menekan verifikasi pembayaran.'], preview: [['Pencarian', 'Nama · HP · Email · ID · Kode kartu'], ['QR kartu', 'Kamera · unggah gambar · token manual'], ['Tanggungan', 'Nama + hubungan / jumlah saja'], ['Status awal', 'Pending'], ['Kartu baru', 'Simulasi pesan · PNG · PDF'], ['Tombol', 'Konfirmasi Zakat']], result: 'Transaksi muncul dengan status Pending dan QR transaksi untuk Amil; identitas baru juga memiliki kartu QR khusus lembaga.', caution: 'QR kartu Muzakki berbeda dari QR transaksi. QR kartu hanya mengidentifikasi keanggotaan pada lembaga penerbit dan tidak mengesahkan pembayaran. Operator tidak menerima uang atau mengubah status menjadi Paid.' },
           { menu: 'Struk Digital dan Cetak', goal: 'Menyerahkan bukti rencana transaksi yang mudah dibuka oleh Amil.', steps: ['Pada daftar transaksi, cari nomor transaksi yang baru dibuat.', 'Tekan Struk / QR atau buka rincian transaksi bila tombol tersedia.', 'Pastikan nama pihak pembayar, label Muzakki atau Mufdi/Munfiq, rincian kategori, kuantitas/satuan, total uang atau beras, dan QR benar.', 'Gunakan Unduh gambar PNG untuk mengirim gambar melalui perangkat, Cetak / Simpan PDF untuk arsip, atau Cetak thermal 80 mm bila printer konter tersedia.', 'Pastikan QR terlihat jelas dan tidak terpotong sebelum diserahkan.'], preview: [['Pihak pembayar', 'Muzakki atau Mufdi/Munfiq'], ['Nomor transaksi', 'Kode unik'], ['Total', 'Rupiah dan kilogram'], ['QR', 'Harus terlihat jelas'], ['Pilihan', 'PNG · PDF · Thermal']], result: 'Pembayar membawa atau menampilkan QR yang terbaca di meja Amil.', caution: 'Struk berstatus Pending adalah struk rencana, bukan Bukti Setor Zakat resmi. Bukti setor yang sah diterbitkan setelah proses verifikasi Amil.' },
-          { menu: 'Koreksi Terkendali', goal: 'Melaporkan kesalahan data transaksi tanpa menghapus atau menimpa transaksi sumber.', steps: ['Buka Koreksi Terkendali atau gunakan tombol Ajukan koreksi pada transaksi yang memenuhi syarat.', 'Pilih transaksi yang salah dan bandingkan angka uang serta beras pada transaksi asli.', 'Isi nilai yang seharusnya dalam rupiah dan kilogram.', 'Tuliskan alasan koreksi dengan jelas, misalnya salah input nominal atau salah satuan.', 'Tekan Kirim permintaan koreksi. Catat bahwa statusnya menunggu keputusan Bendahara.', 'Periksa kembali halaman koreksi untuk melihat keputusan. Jangan membuat transaksi pengganti sebelum mengikuti arahan Amil dan Bendahara.'], preview: [['Nilai lama', 'Tertera dari transaksi asli'], ['Nilai usulan', 'Uang baru · Beras baru'], ['Alasan', 'Wajib dijelaskan'], ['Status', 'Menunggu keputusan'], ['Tombol', 'Kirim permintaan koreksi']], result: 'Permintaan koreksi tersimpan sebagai catatan terpisah dan transaksi sumber tetap ada.', caution: 'Operator tidak dapat menyetujui koreksi sendiri. Bendahara meninjau dan mencatat keputusan.' }
+          { menu: 'Koreksi Terkendali', goal: 'Melaporkan kesalahan data transaksi tanpa menghapus atau menimpa transaksi sumber.', steps: ['Buka Koreksi Terkendali atau gunakan tombol Ajukan koreksi pada transaksi yang memenuhi syarat.', 'Periksa rincian nominal efektif pada setiap kategori sumber dana.', 'Isi target uang untuk masing-masing kategori; beras hanya boleh diisi pada Zakat Fitrah. Jumlah kategori harus sama dengan total transaksi yang dituju.', 'Pastikan perpindahan sumber dana dinyatakan pada kategori asal dan tujuan, misalnya Fidyah berkurang dan Kafarat bertambah.', 'Tuliskan alasan koreksi dengan jelas dan kirim permintaan untuk ditinjau Bendahara.', 'Periksa status dan keputusan. Bila permintaan masih Menunggu, Anda dapat menariknya dengan alasan; setelah diputuskan, koreksi balik harus diajukan sebagai permintaan baru.'], preview: [['Nilai sumber', 'Nominal per kategori'], ['Media', 'Uang · Beras Fitrah'], ['Keseimbangan', 'Total kategori = total efektif'], ['Alasan', 'Wajib dijelaskan'], ['Status', 'Menunggu keputusan Bendahara']], result: 'Permintaan koreksi menyimpan rincian kategori sehingga saldo sumber dana tidak bercampur.', caution: 'Operator tidak dapat menyetujui koreksi sendiri. Bendahara meninjau dan mencatat keputusan.' }
         ],
         faqs: [['Apa yang harus dilakukan bila salah mengetik nominal?', 'Jangan membuat pembayaran atau transaksi duplikat. Ajukan koreksi dengan alasan bila transaksi sudah masuk tahap yang memperbolehkan koreksi, lalu koordinasikan dengan Amil dan Bendahara.'], ['Bolehkah Operator menerima uang?', 'Tidak. Operator hanya melakukan entri data. Penerimaan fisik dan verifikasi dilakukan Amil.'], ['Muzakki tidak punya smartphone, bagaimana?', 'Bantu cetak struk agar QR dapat dibawa ke meja Amil. Amil tetap melakukan pemeriksaan melalui nomor atau token bila kamera tidak tersedia.']]
       },
@@ -3597,7 +3936,7 @@
           { menu: 'Penerimaan & Verifikasi · Scan QR', goal: 'Memeriksa sumber transaksi, identitas, rincian zakat, lalu menolak ketidaksesuaian sebelum mengesahkan pembayaran.', steps: ['Pastikan shift sudah dibuka. Jika belum, tekan Mulai Shift terlebih dahulu.', 'Pada kartu Scan QR transaksi, pilih Buka kamera dan izinkan akses kamera bila diminta. Arahkan kamera ke QR pada struk transaksi. Anda juga dapat memilih Unggah gambar QR.', 'Jika kamera tidak dapat digunakan, unggah gambar QR dari struk, atau tempel token/ketik nomor seri pada kolom input, lalu tekan Periksa QR.', 'Baca detail transaksi yang muncul. Cocokkan nama pihak pembayar, label Muzakki atau Mufdi/Munfiq, lembaga asal, rincian kategori beserta satuannya, nominal uang, dan berat beras.', 'Bila struk menampilkan baris Infak/Sedekah hasil pengalihan kelebihan, cocokkan nominal serta medianya dengan struk dan pastikan tidak tercampur dengan rincian zakat asal.', 'Pastikan lembaga pada transaksi sama dengan lembaga tempat Anda bertugas. Jangan memverifikasi QR lembaga lain.', 'Jika identitas/rincian tidak sesuai dan transaksi masih Pending, tekan Tolak transaksi, isi alasan wajib, lalu centang konfirmasi. Tindakan ini menonaktifkan QR dan menyimpan arsip; Amil dapat melakukan penolakan pada transaksi dari kanal lain yang ditemukan melalui scan QR/nomor seri.', 'Untuk transaksi zakat, pandu Muzakki melakukan niat dan akad sesuai ketentuan lembaga. Untuk transaksi Fidyah, Kafarat, atau Infak/Sedekah, ikuti prosedur penerimaan lembaga yang relevan. Pastikan uang atau beras benar-benar diterima dan jumlah fisiknya cocok.', 'Setelah seluruh pemeriksaan benar, gunakan tindakan verifikasi pada rincian transaksi. Periksa konfirmasi sebelum menyelesaikan.', 'Pastikan status berubah menjadi Paid setelah Amil mengesahkan pembayaran. Status ini belum berarti lulus rekonsiliasi Bendahara.'], preview: [['Pemindai', 'Kamera · unggah gambar · token manual'], ['Identitas', 'Nama · Lembaga · Pihak pembayar · Satuan'], ['Rincian', 'Kategori · Uang · Beras'], ['Petugas', 'Identitas Amil yang sedang login'], ['Aksi akhir', 'Tolak bila tidak sesuai · Verifikasi setelah akad dan pembayaran']], result: 'Transaksi yang benar berubah menjadi Paid dan masuk perhitungan setoran shift; transaksi Pending yang tidak sesuai dapat ditolak dengan alasan sebelum pengesahan.', caution: 'QR yang valid tidak membuktikan bahwa uang sudah diterima. Penolakan hanya untuk Pending yang belum terikat shift/setoran; transaksi yang telah disahkan harus ditangani melalui Koreksi Terkendali. Jangan menekan verifikasi sebelum akad dan penerimaan fisik selesai. Kamera memerlukan HTTPS dan izin perangkat.' },
           { menu: 'Struk dan Bukti Setor Zakat', goal: 'Memberikan bukti kepada Muzakki setelah status pembayaran berhasil disahkan.', steps: ['Setelah verifikasi, buka transaksi yang baru selesai dari daftar transaksi.', 'Tekan Struk / QR untuk melihat identitas, nilai, status, dan kode QR transaksi.', 'Pastikan judul bukti menunjukkan Bukti Setor Zakat dan status sudah terverifikasi.', 'Gunakan Unduh gambar PNG, Cetak / Simpan PDF, atau Cetak thermal 80 mm sesuai perangkat yang tersedia.', 'Berikan salinan kepada Muzakki dan simpan arsip sesuai prosedur lembaga.'], preview: [['Judul bukti', 'Bukti Setor Zakat'], ['Nomor transaksi', 'Kode unik'], ['Status', 'Paid · disahkan Amil'], ['Aksi', 'PNG · PDF · Thermal 80 mm']], result: 'Muzakki menerima bukti transaksi yang telah diverifikasi dalam bentuk digital atau cetak.', caution: 'Semua bukti pada prototype masih berlabel simulasi. Jangan menyebutnya dokumen resmi untuk keperluan hukum atau perpajakan.' },
           { menu: 'Ketentuan, Dalil, Doa dan Akad', goal: 'Menggunakan halaman referensi saat memandu proses akad dan layanan zakat.', steps: ['Buka menu Dalil, Ketentuan & Akad.', 'Baca urutan layanan dan rujukan yang ditampilkan sebelum bertugas.', 'Saat melayani, sampaikan niat dan doa dengan bahasa yang dipahami Muzakki serta ikuti arahan pembimbing agama lembaga.', 'Pastikan Muzakki memahami jenis zakat dan nilai yang akan diserahkan.', 'Lanjutkan ke verifikasi pembayaran hanya setelah proses akad dan penerimaan selesai.'], preview: [['Rujukan', 'QS. At-Taubah ayat 103 · QS. Al-Baqarah ayat 43'], ['Materi', 'Doa dan niat ilustratif'], ['Penggunaan', 'Panduan saat akad'], ['Validasi', 'Perlu pemeriksaan pembimbing agama']], result: 'Amil memiliki referensi ringkas untuk menjalankan layanan dengan tertib.', caution: 'Lafaz pada halaman ini merupakan materi ilustratif dan perlu disahkan pembimbing agama lembaga. Tombol verifikasi tidak dengan sendirinya menjadikan akad sah.' },
-          { menu: 'Koreksi Terkendali', goal: 'Mengajukan perbaikan jika ditemukan kesalahan pada transaksi yang telah diproses.', steps: ['Cari transaksi terkait pada halaman Penerimaan & Verifikasi atau Koreksi Terkendali.', 'Tekan Ajukan koreksi pada transaksi yang tersedia.', 'Isi nominal uang dan jumlah beras yang benar.', 'Tuliskan alasan yang dapat diperiksa, misalnya perbedaan hasil hitung atau salah satuan.', 'Kirim permintaan dan tunggu tinjauan Bendahara. Jangan mengubah catatan transaksi sumber secara manual.'], preview: [['Transaksi asal', 'Nomor dan nilai yang tercatat'], ['Nilai seharusnya', 'Uang · Beras'], ['Alasan', 'Wajib diisi'], ['Status', 'Menunggu keputusan Bendahara']], result: 'Permintaan perbaikan tercatat tanpa menghapus bukti transaksi awal.' }
+          { menu: 'Koreksi Terkendali', goal: 'Mengajukan perbaikan jika ditemukan kesalahan pada transaksi yang telah diproses.', steps: ['Cari transaksi terkait pada halaman Penerimaan & Verifikasi atau Koreksi Terkendali.', 'Tekan Ajukan koreksi pada transaksi yang tersedia dan periksa buku kategori efektif.', 'Isi target nominal untuk setiap sumber dana; jumlah semua kategori harus sama dengan total efektif. Beras hanya boleh dicatat pada Zakat Fitrah.', 'Nyatakan setiap perpindahan dengan mengurangi kategori asal dan menambah kategori tujuan secara eksplisit.', 'Tuliskan alasan yang dapat diperiksa, kirim permintaan, lalu tunggu tinjauan Bendahara. Jangan mengubah catatan transaksi sumber secara manual.'], preview: [['Transaksi asal', 'Nomor dan nilai efektif'], ['Nilai tujuan', 'Nominal per kategori'], ['Aturan', 'Total harus seimbang · beras Fitrah'], ['Alasan', 'Wajib diisi'], ['Status', 'Menunggu keputusan Bendahara']], result: 'Permintaan perbaikan mempertahankan identitas setiap sumber dana tanpa menghapus bukti transaksi awal.' }
         ],
         faqs: [['Mengapa tombol verifikasi tidak tersedia?', 'Pastikan Anda login dengan role Amil dan shift sudah dibuka. Operator tidak dapat melakukan verifikasi.'], ['QR tidak terbaca kamera?', 'Pastikan kamera mendapat izin dan aplikasi dibuka melalui HTTPS. Alternatifnya, unggah gambar QR atau masukkan token/nomor seri secara manual.'], ['Jumlah fisik berbeda dari yang tampil?', 'Jangan sahkan sebelum selisih dijelaskan. Ikuti prosedur lembaga dan catat koreksi melalui mekanisme yang tersedia.']]
       },
@@ -3608,8 +3947,8 @@
         modules: [
           { menu: 'Ringkasan', goal: 'Memantau arus masuk, rekonsiliasi, dan jumlah yang sudah disalurkan.', steps: ['Periksa lembaga dan periode aktif.', 'Bandingkan kartu Uang tercatat, Beras tercatat, Uang diverifikasi Amil, dan Uang disalurkan.', 'Gunakan grafik kategori untuk melihat komposisi penerimaan.', 'Buka Serah Terima & Rekonsiliasi untuk pekerjaan kas yang masih tertunda.'], preview: [['Penerimaan uang', 'Semua transaksi periode'], ['Beras', 'Kilogram terpisah'], ['Diverifikasi Amil', 'Pembayaran sudah disahkan'], ['Disalurkan', 'Realisasi dari batch']], result: 'Anda dapat melihat bagian proses keuangan yang masih perlu diselesaikan.' },
           { menu: 'Serah Terima & Rekonsiliasi', goal: 'Mencocokkan laporan shift Amil, kas atau beras fisik, dan mutasi rekening melalui dua tahap.', steps: ['Pastikan Amil telah menekan Tutup shift. Shift yang masih terbuka tidak tersedia untuk berita acara.', 'Tekan Buat berita acara serah terima. Pilih shift Amil yang akan diserahterimakan lalu periksa estimasi transaksi, uang, dan beras.', 'Setelah uang dan beras dihitung bersama, buka Periksa kas fisik. Masukkan jumlah aktual yang benar-benar diterima.', 'Bila jumlah aktual berbeda dari catatan sistem, isi catatan selisih secara jelas. Simpan penerimaan fisik dan lakukan pemeriksaan ulang.', 'Setelah tahap kas diterima, buka Rekonsiliasi rekening. Masukkan mutasi rekening masuk dan jumlah beras atau saldo logistik yang tercatat.', 'Isi nomor referensi rekening bila tersedia dan tambahkan catatan pencocokan. Tekan Selesaikan rekonsiliasi tahap 2.', 'Periksa status akhir. Status Terverifikasi Bendahara menandakan pencocokan kas fisik dan rekening/logistik selesai. Selisih tetap harus ditelusuri, bukan ditutup dengan angka perkiraan.'], preview: [['Tahap 1', 'Kas aktual dan beras fisik'], ['Nilai sistem', 'Estimasi dari transaksi Paid dalam shift'], ['Tahap 2', 'Mutasi rekening / saldo logistik'], ['Referensi', 'Nomor referensi rekening'], ['Status akhir', 'Terverifikasi Bendahara / Selisih rekening']], result: 'Setoran memiliki catatan uang dan beras aktual, data rekening, pemeriksa, dan status rekonsiliasi.', caution: 'Jangan memasukkan angka perkiraan hanya agar status menjadi Terverifikasi. Selisih harus dicatat dan ditindaklanjuti sesuai prosedur.' },
-          { menu: 'Jurnal dan Laporan Keuangan', goal: 'Memeriksa jurnal otomatis, neraca ringkas, dan perubahan dana.', steps: ['Buka Jurnal & Laporan Keuangan.', 'Periksa kartu saldo kas atau bank, penerimaan dana zakat, penyaluran dana, dan persediaan beras.', 'Baca Neraca uang dan Neraca persediaan beras secara terpisah. Jangan menjumlahkan rupiah dengan kilogram.', 'Periksa laporan perubahan dana untuk melihat penerimaan dikurangi penyaluran.', 'Pada tabel Jurnal umum, periksa tanggal, referensi, keterangan, akun debit, akun kredit, dan pencatat.', 'Tekan Unduh jurnal XLSX untuk menyimpan rincian jurnal dan gunakan sebagai bahan pemeriksaan.'], preview: [['Neraca uang', 'Kas / Bank · Dana Zakat'], ['Neraca beras', 'Persediaan Beras · Dana Zakat Beras'], ['Perubahan dana', 'Penerimaan · Distribusi · Bersih'], ['Jurnal', 'Tanggal · Referensi · Debit · Kredit'], ['Tombol', 'Unduh jurnal XLSX']], result: 'Anda memperoleh gambaran arus dana dan persediaan yang tercatat otomatis pada prototype.', caution: 'Jurnal ini belum merupakan laporan keuangan final yang diaudit. Bagan akun, dana terikat, kebijakan pengakuan, dan format sesuai standar perlu disepakati bersama pihak akuntansi dan Pengurus.' },
-          { menu: 'Koreksi Terkendali', goal: 'Meninjau dan memutuskan permintaan koreksi dari Amil atau Operator.', steps: ['Buka Koreksi Terkendali dan cari permintaan berstatus Menunggu.', 'Tekan Tinjau pada baris permintaan.', 'Bandingkan nilai lama dan nilai usulan. Baca alasan dari pemohon serta catatan transaksi terkait.', 'Pilih Setujui koreksi bila bukti mendukung atau Tolak koreksi bila tidak dapat dibenarkan.', 'Isi catatan keputusan. Simpan keputusan dan pastikan status berubah.', 'Periksa jurnal atau laporan setelah koreksi disetujui. Transaksi asli tetap tersimpan sebagai sumber audit.'], preview: [['Nilai lama', 'Uang dan beras pada transaksi awal'], ['Nilai usulan', 'Angka yang diminta pemohon'], ['Alasan', 'Penjelasan kesalahan'], ['Keputusan', 'Setujui / Tolak'], ['Tombol', 'Simpan keputusan']], result: 'Keputusan koreksi tercatat sebagai jejak terpisah dan dapat ditinjau Pengurus.', caution: 'Jangan mengubah atau menghapus transaksi asal. Setiap persetujuan harus memiliki dasar dan catatan yang bisa ditelusuri.' },
+          { menu: 'Jurnal dan Laporan Keuangan', goal: 'Memeriksa jurnal otomatis, neraca ringkas, perubahan dana, dan buku sumber dana per kategori.', steps: ['Buka Jurnal & Laporan Keuangan.', 'Periksa buku sumber dana enam kategori: Fitrah, Maal, Profesi, Fidyah, Kafarat, dan Infak/Sedekah. Saldo berasal dari setoran terverifikasi dan tidak saling menutup.', 'Pastikan koreksi yang disetujui hanya mengubah kategori yang memiliki delta dan total subbuku sama dengan total efektif.', 'Periksa kartu saldo kas/bank, penerimaan, penyaluran, serta persediaan beras. Beras hanya berasal dari Fitrah.', 'Baca Neraca uang dan Neraca persediaan beras secara terpisah, lalu periksa jurnal dasar dan delta agregat tanpa menghitung koreksi dua kali.', 'Tekan Unduh jurnal XLSX untuk menyimpan rincian jurnal sebagai bahan pemeriksaan.'], preview: [['Subbuku', 'Enam kategori sumber dana'], ['Basis', 'Setoran Bendahara terverifikasi'], ['Beras', 'Khusus Zakat Fitrah'], ['Jurnal', 'Dasar + delta agregat'], ['Tombol', 'Unduh jurnal XLSX']], result: 'Anda dapat menelusuri penerimaan per sumber dana dan memastikan setiap kategori tetap terpisah.', caution: 'Jurnal ini belum merupakan laporan keuangan final yang diaudit. Bagan akun, dana terikat, kebijakan pengakuan, dan format sesuai standar perlu disepakati bersama pihak akuntansi dan Pengurus.' },
+          { menu: 'Koreksi Terkendali', goal: 'Meninjau koreksi per kategori dan melindungi saldo sumber dana.', steps: ['Buka Koreksi Terkendali dan cari permintaan berstatus Menunggu.', 'Periksa nilai efektif saat ini, target per kategori/media, delta positif/negatif setiap kategori, total, alasan, serta bukti transaksi.', 'Pastikan jumlah kategori uang dan beras sama dengan total efektif; beras hanya boleh berasal dari Zakat Fitrah. Jangan menyetujui pengajuan lama yang hanya membawa total.', 'Setujui bila bukti mendukung atau tolak dengan catatan yang jelas. Persetujuan mengubah subbuku kategori tanpa menimpa transaksi sumber.', 'Buka Jurnal dan Laporan Keuangan untuk memastikan delta masuk ke kategori yang tepat. Jika saldo kategori berkurang dan alokasi terdampak, pastikan status hold muncul.', 'Untuk pelepasan hold, lakukan verifikasi Bendahara dengan catatan; Pengurus berbeda akun harus meninjau dan memastikan saldo kategori cukup.'], preview: [['Nilai lama/tujuan', 'Per kategori dan media'], ['Validasi', 'Total tie-out · beras Fitrah'], ['Dampak', 'Subbuku dan alokasi terdampak'], ['Hold', 'Review Bendahara + Pengurus'], ['Keputusan', 'Audit tercatat']], result: 'Keputusan koreksi memperbarui sumber dana kategori, sementara alokasi yang terdampak ditahan sampai tervalidasi.', caution: 'Jangan mengubah atau menghapus transaksi asal. Koreksi lama tanpa rincian kategori harus dipetakan dari bukti, bukan ditebak.' },
           { menu: 'Alokasi & Persetujuan', goal: 'Menyiapkan rencana pembagian dari saldo yang sudah direkonsiliasi dan mengirimkannya kepada Pengurus.', steps: ['Buka Alokasi & Persetujuan. Periksa kartu Dana direkonsiliasi dan daftar rencana yang sudah ada.', 'Pilih Alokasi fleksibel bila akan membuat rencana berdasarkan saldo tersedia. Untuk uji acuan workbook, pilih Tahap 1 atau Tahap 2 sesuai kebutuhan evaluasi.', 'Pada alokasi fleksibel, isi nama rencana, anggaran uang, dan anggaran beras. Pastikan angkanya tidak melebihi saldo tersedia.', 'Baca peringatan bahwa pembagian rata pada prototype merupakan asumsi demonstrasi. Isi catatan dasar pembagian dan simpan sebagai draf.', 'Buka Rincian untuk memeriksa jumlah penerima dan nilai masing-masing.', 'Bila sudah diperiksa, tekan Ajukan. Status berubah menjadi Diajukan dan Pengurus dapat melakukan peninjauan.', 'Pantau keputusan. Bila ditolak, baca catatan dan diskusikan perbaikannya sebelum membuat pengajuan baru.'], preview: [['Saldo uang dan beras', 'Saldo hasil rekonsiliasi'], ['Anggaran', 'Isi sesuai keputusan'], ['Metode', 'Pembagian rata sementara untuk evaluasi'], ['Status awal', 'Draf'], ['Aksi', 'Ajukan kepada Pengurus']], result: 'Rencana tersimpan, diajukan, dan menunggu persetujuan Pengurus sebelum dapat menjadi dasar distribusi.', caution: 'Jangan menganggap pembagian rata sebagai ketentuan resmi. Rumus, prioritas mustahik, dan alokasi saldo harus disetujui stakeholder terlebih dahulu.' },
           { menu: 'Batch & Penyaluran Lapangan', goal: 'Membagi penerima dari alokasi yang disetujui menjadi Batch 1, Batch 2, dan seterusnya.', steps: ['Buka Batch & Penyaluran Lapangan setelah Pengurus menyetujui rencana alokasi.', 'Tekan Buat batch distribusi.', 'Isi nama batch, misalnya Batch 1 Sebelum Idulfitri. Pilih alokasi sumber yang sudah disetujui.', 'Pilih Relawan pelaksana dan tanggal rencana.', 'Kolom ID Mustahik dapat dikosongkan bila seluruh penerima yang belum ditugaskan dari alokasi itu akan dimasukkan. Bila hanya sebagian, masukkan ID sesuai petunjuk dan pisahkan dengan koma atau baris baru.', 'Tekan Simpan batch. Periksa nama Relawan, jumlah penerima, dan progres batch.', 'Ulangi untuk membuat batch berikutnya sesuai jadwal dan kapasitas lapangan.'], preview: [['Nama batch', 'Batch 1 Sebelum Idulfitri'], ['Alokasi sumber', 'Pilih rencana Disetujui'], ['Relawan pelaksana', 'Pilih akun Relawan'], ['Tanggal rencana', 'Tanggal pelaksanaan'], ['Tombol', 'Simpan batch']], result: 'Daftar tugas batch muncul di akun Relawan yang ditunjuk.', caution: 'Jangan memasukkan ID penerima yang tidak termasuk alokasi. Penerima yang sudah dicatat menerima bantuan tidak boleh dicatat dua kali.' },
           { menu: 'Laporan & Statistik', goal: 'Menyusun rekap operasional penerimaan, rekonsiliasi, distribusi, dan mustahik.', steps: ['Buka Laporan & Statistik.', 'Pilih Periode yang ingin diperiksa.', 'Pilih Jenis laporan, misalnya Semua ZIS, Penerimaan, Rekonsiliasi kas, Distribusi, atau Mustahik dan wilayah.', 'Periksa kartu ringkasan dan rincian yang tampil. Uang dan beras tetap menggunakan satuan masing-masing.', 'Gunakan Unduh CSV untuk olah data sederhana, Unduh XLSX untuk lembar kerja, atau Cetak / PDF untuk dokumen yang siap ditinjau.', 'Periksa kembali filter periode dan jenis laporan sebelum menggunakan atau membagikan hasil ekspor.'], preview: [['Periode', 'Pilih periode pelaporan'], ['Jenis laporan', 'Semua · Penerimaan · Kas · Distribusi · Mustahik'], ['Rincian', 'Penerimaan · Rekonsiliasi · Distribusi · Mustahik'], ['Ekspor', 'CSV · XLSX · PDF']], result: 'File rekap operasional terunduh dan dapat digunakan untuk pemeriksaan internal lembaga.', caution: 'Ekspor hanya berisi data sesuai filter pada prototype. Periksa periode, lingkup lembaga, dan kelengkapan data sebelum membagikan file.' },
@@ -3638,7 +3977,7 @@
           { menu: 'Penerimaan dan Verifikasi', goal: 'Membaca histori transaksi dan statusnya sebagai bahan pengawasan.', steps: ['Buka Penerimaan & Verifikasi.', 'Periksa nomor transaksi, Muzakki, petugas, label Sumber Input beserta inisial pencatat, jumlah uang, jumlah beras, dan status.', 'Gunakan rincian struk atau laporan terkait untuk menelusuri transaksi tertentu.', 'Bila menemukan kejanggalan, catat nomor transaksi dan koordinasikan dengan Amil atau Bendahara. Anda tidak dapat mengesahkan atau mengubah transaksi.'], preview: [['Nomor', 'Kode transaksi'], ['Sumber Input', 'Amil / Konter / Mandiri / Publik + inisial'], ['Jumlah', 'Rupiah dan kilogram'], ['Status', 'Pending / Terverifikasi / Setoran'], ['Akses', 'Baca saja']], result: 'Anda dapat menelusuri transaksi tanpa mengubahnya.' },
           { menu: 'Serah Terima dan Rekonsiliasi', goal: 'Memeriksa berita acara per shift, kas aktual, dan pencocokan rekening.', steps: ['Buka Serah Terima & Rekonsiliasi.', 'Periksa kode setoran, nama Amil, jumlah transaksi, catatan sistem, nilai aktual fisik, dan status.', 'Buka bagian Mutasi rekening untuk melihat nilai yang dicatat Bendahara, pemeriksa, dan status setoran.', 'Bila terdapat selisih, catat kode setoran dan minta penjelasan atau bukti pendukung dari Bendahara.'], preview: [['Berita acara', 'Kode · Amil · Jumlah transaksi'], ['Kas fisik', 'Uang dan beras aktual'], ['Mutasi rekening', 'Nilai dan pemeriksa'], ['Status', 'Menunggu · Selisih · Terverifikasi'], ['Akses', 'Baca saja']], result: 'Anda dapat memantau tahap serah terima dan mengidentifikasi setoran yang belum selesai.' },
           { menu: 'Alokasi dan Persetujuan Program', goal: 'Meninjau rencana pembagian bantuan dan mengambil keputusan resmi pada prototype.', steps: ['Buka Alokasi & Persetujuan.', 'Cari rencana dengan status Diajukan. Rencana berstatus Draf belum meminta persetujuan Anda.', 'Tekan Tinjau pada baris rencana tersebut.', 'Periksa daftar Mustahik, nilai uang, jumlah beras, total penerima, sumber dana, dan catatan dasar pembagian.', 'Pilih Setujui bila rencana sesuai keputusan dan bukti yang tersedia. Pilih Tolak bila belum layak.', 'Isi catatan keputusan. Jika menolak, alasan wajib ditulis agar Bendahara mengetahui hal yang perlu diperbaiki.', 'Tekan Simpan keputusan dan periksa status rencana pada daftar.'], preview: [['Rencana', 'Nama dan sumber alokasi'], ['Penerima', 'Daftar Mustahik'], ['Nominal', 'Uang dan beras'], ['Keputusan', 'Setujui / Tolak'], ['Tombol', 'Simpan keputusan']], result: 'Status rencana menjadi Disetujui atau Ditolak dan keputusan tersimpan pada catatan audit.', caution: 'Persetujuan ini tidak berarti bantuan sudah dibagikan. Bendahara tetap harus membuat batch dan Relawan mencatat serah terima.' },
-          { menu: 'Jurnal dan Laporan Keuangan', goal: 'Memeriksa saldo kas, dana zakat, persediaan beras, dan jurnal yang dibuat otomatis.', steps: ['Buka Jurnal & Laporan Keuangan.', 'Periksa neraca uang dan neraca beras secara terpisah.', 'Baca laporan perubahan dana untuk membandingkan penerimaan dengan penyaluran.', 'Periksa jurnal umum berdasarkan tanggal, referensi, keterangan, akun debit, dan akun kredit.', 'Bila ada nilai tidak wajar, catat referensinya dan minta klarifikasi Bendahara.'], preview: [['Neraca', 'Kas / Bank dan Dana Zakat'], ['Persediaan', 'Beras dalam kg'], ['Perubahan dana', 'Penerimaan dan distribusi'], ['Jurnal', 'Debit · Kredit · Referensi'], ['Akses', 'Baca saja']], result: 'Anda dapat melakukan pengawasan atas pencatatan keuangan tanpa mengubah jurnal.' },
+          { menu: 'Jurnal dan Laporan Keuangan', goal: 'Memeriksa saldo kas, persediaan, jurnal, dan pemisahan setiap sumber dana.', steps: ['Buka Jurnal & Laporan Keuangan.', 'Periksa buku sumber dana enam kategori dan pastikan koreksi tercatat pada kategori yang tepat.', 'Pastikan Maal, Profesi, dan Infak/Sedekah tetap terpisah walau tidak masuk alokasi internal; beras hanya berasal dari Zakat Fitrah.', 'Periksa neraca uang dan neraca beras secara terpisah serta bandingkan dengan penerimaan/penyaluran.', 'Periksa jurnal umum. Bila ada koreksi tidak terpetakan atau saldo tidak seimbang, minta Bendahara menyelesaikan sebelum alokasi baru.'], preview: [['Subbuku', 'Enam kategori terpisah'], ['Persediaan', 'Beras khusus Fitrah'], ['Perubahan dana', 'Penerimaan dan distribusi'], ['Jurnal', 'Debit · Kredit · Referensi'], ['Akses', 'Baca saja']], result: 'Anda dapat mengawasi pencatatan dan pemisahan sumber dana tanpa mengubah jurnal.' },
           { menu: 'Laporan & Statistik', goal: 'Menyiapkan bahan laporan periodik dan memeriksa rekap dari seluruh tahapan.', steps: ['Buka Laporan & Statistik.', 'Pilih Periode yang ingin diawasi.', 'Pilih jenis laporan yang ingin ditinjau. Gunakan Semua ZIS untuk ringkasan menyeluruh.', 'Periksa rekap menurut kategori, wilayah Muzakki, transaksi, serah terima, distribusi, dan Mustahik.', 'Unduh CSV atau XLSX untuk analisis. Gunakan Cetak / PDF untuk salinan yang mudah dibaca.', 'Periksa kembali filter periode dan jenis laporan sebelum menyampaikan hasil kepada pihak lain.'], preview: [['Filter periode', 'Pilih periode'], ['Jenis laporan', 'Semua · Penerimaan · Kas · Distribusi · Mustahik'], ['Ringkasan periode', 'Rekap lembaga dan periode'], ['Ekspor', 'CSV · XLSX · PDF']], result: 'Laporan tersimpan sebagai file untuk pemeriksaan atau pembahasan dengan stakeholder.' },
           { menu: 'Audit dan Arsip', goal: 'Meninjau aktivitas sistem dan membantu menemukan penyebab anomali.', steps: ['Buka Audit dan Arsip.', 'Periksa status hash chain, jumlah aktivitas, hash terakhir, dan antrean sinkronisasi.', 'Gunakan tabel log untuk menelusuri waktu, pengguna, jenis kegiatan, dan detail perubahan.', 'Cocokkan aktivitas penting dengan nomor transaksi, setoran, koreksi, atau alokasi yang terkait.', 'Bila ada log tidak konsisten, minta Admin dan Bendahara melakukan pemeriksaan lanjutan.'], preview: [['Status integritas', 'Konsisten / Perlu audit'], ['Riwayat', 'Waktu · Pengguna · Aktivitas'], ['Hash', 'SHA-256 berantai'], ['Akses', 'Read-only']], result: 'Anda memperoleh jejak aktivitas sebagai bahan pengawasan dan audit internal.', caution: 'Hash chain lokal hanya membantu mendeteksi perubahan pada data demo. Ini belum menjadi audit immutable tingkat server.' }
         ],
@@ -3659,7 +3998,7 @@
       ],
       Pengurus: [
         { menu: 'Pelacakan Shift Amil', goal: 'Memantau seluruh aktivitas pelayanan Amil pada lembaga aktif dengan akses baca saja.', steps: ['Buka Pelacakan Shift Amil dari kelompok Manajemen & Sistem.', 'Tinjau waktu mulai, waktu selesai, durasi, status, jumlah transaksi, total uang, dan total beras setiap shift.', 'Gunakan filter Amil, rentang tanggal, dan status untuk menemukan catatan tertentu.', 'Urutkan riwayat berdasarkan waktu, durasi, jumlah transaksi, atau total penerimaan.', 'Buka detail transaksi atau unduh laporan CSV/XLSX sesuai filter yang aktif.'], preview: [['Cakupan', 'Seluruh Amil pada lembaga aktif'], ['Akses', 'Baca saja'], ['Filter dan urutan', 'Tersedia'], ['Ekspor', 'CSV dan XLSX'], ['Input / edit shift', 'Tidak tersedia']], result: 'Pengurus memperoleh ringkasan dan jejak aktivitas pelayanan Amil tanpa dapat mengubah data shift.', caution: 'Total shift dihitung dari transaksi yang sudah disahkan dan terkait melalui shiftId; transaksi Pending tidak dihitung sebagai transaksi yang diterima.' },
-        { menu: 'Koreksi Terkendali', goal: 'Mengawasi permintaan koreksi tanpa mengambil alih keputusan operasional Bendahara.', steps: ['Buka Koreksi Terkendali.', 'Baca transaksi sumber, pemohon, nilai lama, nilai usulan, alasan, dan keputusan Bendahara.', 'Gunakan informasi tersebut untuk memastikan koreksi mempunyai alasan yang dapat ditelusuri.', 'Bila ada hal yang tidak wajar, minta penjelasan Amil, Operator, atau Bendahara melalui prosedur lembaga.', 'Tidak ada tombol untuk mengubah atau menyetujui koreksi pada role Pengurus. Catatan sumber harus tetap terjaga.'], preview: [['Transaksi', 'Nomor sumber'], ['Pemohon', 'Amil / Operator'], ['Nilai', 'Lama → usulan'], ['Status', 'Menunggu / Disetujui / Ditolak'], ['Akses', 'Baca saja']], result: 'Pengurus dapat mengawasi seluruh permintaan koreksi dan keputusan yang dibuat Bendahara.', caution: 'Hak keputusan koreksi berada pada Bendahara dalam prototype. Pengurus tidak mengedit transaksi sumber.' },
+        { menu: 'Koreksi Terkendali', goal: 'Mengawasi rincian koreksi dan peninjauan alokasi terdampak tanpa mengambil alih keputusan Bendahara.', steps: ['Buka Koreksi Terkendali dan baca target serta delta per kategori, alasan, bukti, dan keputusan Bendahara.', 'Pastikan total delta kategori konsisten dengan total efektif dan setiap sumber tetap terpisah.', 'Tinjau alokasi yang berstatus Ditahan pascakoreksi setelah Bendahara melakukan verifikasi.', 'Pastikan pelepasan dilakukan oleh akun Pengurus yang berbeda dari pemeriksa Bendahara dan saldo kategori mencukupi.', 'Minta pemetaan bukti bila koreksi historis belum memiliki kategori; sistem tidak boleh menebak sumber dana.'], preview: [['Transaksi', 'Kategori · delta · total'], ['Pemohon', 'Amil / Operator'], ['Alokasi', 'Hold pascakoreksi'], ['Pelepasan', 'Bendahara + Pengurus'], ['Akses', 'Tinjau sesuai kewenangan']], result: 'Pengurus mengawasi ketepatan subbuku sumber dan pelepasan alokasi yang terkena dampak koreksi.', caution: 'Pengurus tidak mengubah transaksi sumber atau mengambil alih keputusan koreksi Bendahara.' },
         { menu: 'Acuan Workbook 1447H', goal: 'Membandingkan keputusan distribusi dan Mustahik terhadap referensi workbook yang digunakan dalam prototype.', steps: ['Buka Acuan Workbook 1447H bila tersedia pada lembaga aktif.', 'Periksa bagian data Mustahik, pembagian tahap 1, dan tahap 2.', 'Cocokkan jumlah penerima dan total nominal yang ditampilkan.', 'Perhatikan catatan formula, saldo agregat, dan anomali yang masih memerlukan keputusan.', 'Gunakan bagian ini sebagai bahan rapat validasi, bukan sebagai bukti pembayaran atau saldo bank.'], preview: [['Referensi', 'Workbook 1447H / 2026M'], ['Bagian', 'Mustahik · Penyaluran'], ['Catatan', 'Anomali dan saldo agregat'], ['Tindak lanjut', 'Validasi stakeholder']], result: 'Pengurus dapat memeriksa dasar perhitungan sebelum menyetujui program penyaluran.', caution: 'Angka workbook merupakan referensi perencanaan. Rekonsiliasi uang aktual tetap mengacu pada berita acara dan rekening.' }
       ]
     }
@@ -5182,8 +5521,10 @@
       if (!mustahik || !person) throw new Error('Data penerima tidak ditemukan')
       if (scannedRegistrationId && scannedRegistrationId !== mustahik.registrationId) throw new Error('ID Pendaftaran pada QR tidak cocok dengan kartu yang diterbitkan sistem')
       if (db.distributions.some((x) => x.tenantId === currentTenantId() && x.batchId === batch.id && x.mustahikId === mustahikId)) throw new Error('Bantuan untuk penerima ini sudah tercatat')
-      const alloc = db.allocations.find((x) => x.id === batch.allocationId)
+      const alloc = db.allocations.find((x) => x.id === batch.allocationId && x.tenantId === currentTenantId())
       assertAllocationFundSupported(alloc)
+      assertAllocationNotCorrectionHeld(alloc)
+      if (alloc.status !== 'disetujui') throw new Error('Alokasi sumber tidak lagi berstatus disetujui; konfirmasi ditahan.')
       if (!distributionAsnafAllowed(alloc.fundCategory, mustahik)) throw new Error(`Mustahik dengan asnaf ${mustahik.finalStatus || mustahik.asnaf || 'belum ditetapkan'} tidak memenuhi ketentuan penerima untuk ${alloc.fundCategory}.`)
       const item = alloc.items.find((x) => x.mustahikId === mustahikId)
       if (!item) throw new Error('Rincian penerima tidak ditemukan pada alokasi sumber')
@@ -5192,7 +5533,7 @@
   }
 
   function openBatchModal() {
-    const allocations = A.scoped('allocations').filter((x) => x.periodId === currentPeriod()?.id && x.status === 'disetujui')
+    const allocations = A.scoped('allocations').filter((x) => x.periodId === currentPeriod()?.id && x.status === 'disetujui' && !(x.correctionHold && !x.correctionHold.releasedAt))
     const volunteers = A.scoped('users').filter((x) => x.role === 'Relawan' && x.active)
     if (!allocations.length) throw new Error('Belum ada alokasi internal berkategori sumber dana yang disetujui Pengurus. Acuan workbook dan alokasi lama tanpa kategori tidak dapat masuk batch.')
     if (!volunteers.length) throw new Error('Belum ada akun Relawan aktif pada lembaga')
@@ -5376,10 +5717,11 @@
         case 'deposit-stage2-open': if (activeUser()?.role !== 'Bendahara') throw new Error('Akses baca saja'); depositStage2Modal(id); break
         case 'allocation-view': { const x = A.scoped('allocations').find((a) => a.id === id); if (!x) throw new Error('Alokasi tidak ditemukan'); A.modal(x.name, A.table(['Mustahik', 'Uang', 'Beras'], x.items.map((i) => { const mustahik = db.mustahiks.find((m) => m.id === i.mustahikId && m.tenantId === currentTenantId()); const person = db.persons.find((p) => p.id === mustahik?.personId && p.tenantId === currentTenantId()); return [esc(A.displayName(person, i.mustahikId)), money(i.money), kilos(i.rice)] }))); break }
         case 'allocation-flexible': flexibleAllocationModal(); break
+        case 'allocation-correction-hold-open': allocationCorrectionHoldModal(id); break
         case 'workbook-stage-1': window.dispatchEvent(new CustomEvent('sizisnur-v5-workbook', { detail: { stage: 1 } })); break
         case 'workbook-stage-2': window.dispatchEvent(new CustomEvent('sizisnur-v5-workbook', { detail: { stage: 2 } })); break
-        case 'allocation-submit-v5': { if (activeUser()?.role !== 'Bendahara') throw new Error('Hanya Bendahara yang mengajukan alokasi'); const x = A.scoped('allocations').find((a) => a.id === id); if (!x || x.status !== 'draf') throw new Error('Rencana bukan draf'); assertAllocationFundSupported(x); x.items.forEach((item) => { const recipient = db.mustahiks.find((m) => m.id === item.mustahikId && m.tenantId === currentTenantId()); if (!distributionAsnafAllowed(x.fundCategory, recipient)) throw new Error(`Penerima ${item.mustahikId} tidak lagi memenuhi aturan asnaf untuk ${x.fundCategory}. Perbarui alokasi terlebih dahulu.`) }); x.status = 'diajukan'; x.submittedAt = timestamp(); A.aud('ALOKASI_AJUKAN', `Bendahara mengajukan ${x.id} dari ${x.fundCategory}`); A.persist(); A.render(); break }
-        case 'allocation-review-v5': { if (activeUser()?.role !== 'Pengurus') throw new Error('Hanya Pengurus yang meninjau alokasi'); const x = A.scoped('allocations').find((a) => a.id === id); if (!x || x.status !== 'diajukan') throw new Error('Rencana tidak menunggu keputusan'); assertAllocationFundSupported(x); A.modal('Persetujuan Pengurus', `<div class="alert light">Sumber dana: <b>${esc(x.fundCategory)}</b>. Periksa daftar penerima, jumlah bantuan, dan asnaf. Aturan penerima: ${x.fundCategory === 'Zakat Fitrah' ? 'seluruh 8 golongan asnaf' : 'Fakir dan Miskin'}.</div><form data-v5-form="allocation-review" data-id="${esc(id)}">${A.sel('Keputusan', 'decision', [['disetujui', 'Setujui'], ['ditolak', 'Tolak']])}${A.textarea('Catatan keputusan', 'note', '')}${formButton('Simpan keputusan')}</form>`); break }
+        case 'allocation-submit-v5': { if (activeUser()?.role !== 'Bendahara') throw new Error('Hanya Bendahara yang mengajukan alokasi'); const x = A.scoped('allocations').find((a) => a.id === id); if (!x || x.status !== 'draf') throw new Error('Rencana bukan draf'); assertAllocationFundSupported(x); assertAllocationNotCorrectionHeld(x); x.items.forEach((item) => { const recipient = db.mustahiks.find((m) => m.id === item.mustahikId && m.tenantId === currentTenantId()); if (!distributionAsnafAllowed(x.fundCategory, recipient)) throw new Error(`Penerima ${item.mustahikId} tidak lagi memenuhi aturan asnaf untuk ${x.fundCategory}. Perbarui alokasi terlebih dahulu.`) }); x.status = 'diajukan'; x.submittedAt = timestamp(); A.aud('ALOKASI_AJUKAN', `Bendahara mengajukan ${x.id} dari ${x.fundCategory}`); A.persist(); A.render(); break }
+        case 'allocation-review-v5': { if (activeUser()?.role !== 'Pengurus') throw new Error('Hanya Pengurus yang meninjau alokasi'); const x = A.scoped('allocations').find((a) => a.id === id); if (!x || x.status !== 'diajukan') throw new Error('Rencana tidak menunggu keputusan'); assertAllocationFundSupported(x); assertAllocationNotCorrectionHeld(x); A.modal('Persetujuan Pengurus', `<div class="alert light">Sumber dana: <b>${esc(x.fundCategory)}</b>. Periksa daftar penerima, jumlah bantuan, dan asnaf. Aturan penerima: ${x.fundCategory === 'Zakat Fitrah' ? 'seluruh 8 golongan asnaf' : 'Fakir dan Miskin'}.</div><form data-v5-form="allocation-review" data-id="${esc(id)}">${A.sel('Keputusan', 'decision', [['disetujui', 'Setujui'], ['ditolak', 'Tolak']])}${A.textarea('Catatan keputusan', 'note', '')}${formButton('Simpan keputusan')}</form>`); break }
         case 'batch-new': openBatchModal(); break
         case 'batch-view': batchView(id); break
         case 'volunteer-lookup': scanVolunteer(); break
@@ -5388,6 +5730,7 @@
         case 'correction-new': openCorrectionRequest(id); break
         case 'correction-review-open': openCorrectionReview(id); break
         case 'correction-cancel-open': openCorrectionCancel(id); break
+        case 'correction-category-map-open': openCategoryMapping(id); break
         case 'export-report-csv': reportCsv(); break
         case 'export-report-xlsx': exportXlsx(`SiZisNur-Rekap-${dateToday()}.xlsx`, reportRows(), 'Rekap ZIS'); break
         case 'export-report-pdf': {
@@ -5596,11 +5939,28 @@
     document.querySelector('[data-v5-form="deposit-create"] select[name="shiftId"]')?.addEventListener('change', update)
     update()
   }
+  function correctionCategoryInputFields(tx, initialLines, prefix = 'category') {
+    const descriptors = correctionCategoryDescriptors(tx)
+    const values = categoryLinesForDescriptors(initialLines, descriptors)
+    const fields = descriptors.map((descriptor, index) => {
+      const fieldName = `${prefix}_${index}`
+      const value = String(values[index]?.value ?? 0)
+      const format = descriptor.type === 'beras' ? 'inputmode="decimal" data-format="kg" required' : 'inputmode="numeric" data-format="idr" required'
+      return A.fld(descriptor.label, fieldName, value, 'text', format)
+    }).join('')
+    return { descriptors, fields, values }
+  }
+  function categoryLinesTable(lines) {
+    return A.table(['Sumber dana', 'Nominal efektif'], lines.filter((line) => Number(line.value || 0) > 0.001).map((line) => [esc(`${line.category} · ${line.type === 'beras' ? 'Beras' : 'Uang'}`), line.type === 'beras' ? kilos(line.value) : money(line.value)]))
+  }
   function openCorrectionRequest(txId) {
     const tx = A.scoped('transactions').find((x) => x.id === txId)
     if (!tx || !['Amil', 'Operator'].includes(activeUser()?.role)) throw new Error('Permintaan koreksi hanya dapat diajukan Amil atau Operator')
+    const ledger = effectiveCategoryLedger(tx)
+    if (ledger.unmapped.length || ledger.integrityErrors.length) throw new Error('Transaksi memiliki koreksi historis yang belum dipetakan ke kategori. Minta Bendahara menyelesaikan pemetaan sumber dana sebelum pengajuan koreksi baru.')
     const total = effectiveTotals(tx)
-    A.modal(`Ajukan koreksi ${tx.serial}`, `<div class="alert warn">Data transaksi asli tidak akan ditimpa. Koreksi mengubah total uang/beras, bukan membagi delta ke kategori. Permintaan menunggu persetujuan Bendahara; satu transaksi hanya dapat memiliki satu pengajuan aktif.</div><form data-v5-form="correction-request" data-id="${esc(txId)}"><div class="grid-form">${A.fld('Uang yang seharusnya (Rp)', 'newMoney', total.money, 'text', 'inputmode="numeric" data-format="idr" required')}${A.fld('Beras yang seharusnya (kg)', 'newRice', total.rice, 'text', 'inputmode="decimal" data-format="kg" required')}</div>${A.textarea('Alasan koreksi (wajib)', 'reason', '')}${formButton('Kirim permintaan koreksi')}</form>`)
+    const inputs = correctionCategoryInputFields(tx, ledger.lines)
+    A.modal(`Ajukan koreksi ${tx.serial}`, `<div class="alert warn">Transaksi asal tetap utuh. Isi nominal tujuan untuk setiap sumber dana secara terpisah. Jumlah seluruh kategori uang dan beras harus sama dengan total efektif setelah koreksi. Dana tidak boleh dipindahkan antar kategori tanpa dinyatakan pada rincian ini.</div><div class="mini-list"><div class="mini-item"><span>Total efektif sekarang</span><b>${money(total.money)} · ${kilos(total.rice)}</b></div></div><section class="card"><h4>Nominal sumber dana saat ini</h4>${categoryLinesTable(ledger.lines)}</section><form data-v5-form="correction-request" data-id="${esc(txId)}"><div class="grid-form">${inputs.fields}</div>${A.textarea('Alasan koreksi (wajib)', 'reason', '')}${formButton('Kirim koreksi per kategori')}</form>`)
   }
   function openCorrectionReview(correctionId) {
     const correction = A.scoped('corrections').find((x) => x.id === correctionId)
@@ -5608,7 +5968,52 @@
     const tx = db.transactions.find((x) => x.id === correction.transactionId && x.tenantId === correction.tenantId)
     if (!tx) throw new Error('Transaksi asal tidak ditemukan')
     const current = effectiveTotals(tx)
-    A.modal(`Tinjau koreksi ${tx.serial || ''}`, `<div class="mini-list"><div class="mini-item"><span>Nilai efektif saat ini</span><b>${money(current.money)} · ${kilos(current.rice)}</b></div><div class="mini-item"><span>Nilai saat diajukan</span><b>${money(correction.oldMoney)} · ${kilos(correction.oldRice)}</b></div><div class="mini-item"><span>Nilai tujuan</span><b>${money(correction.newMoney)} · ${kilos(correction.newRice)}</b></div><div class="mini-item"><span>Alasan</span><b>${esc(correction.reason)}</b></div></div><div class="alert light">Saat disetujui, sistem menghitung selisih terhadap nilai efektif terkini, memperbarui berita acara terkait, dan mencatat jurnal delta secara terpisah.</div><form data-v5-form="correction-review" data-id="${esc(correctionId)}">${A.sel('Keputusan', 'decision', [['disetujui', 'Setujui koreksi'], ['ditolak', 'Tolak koreksi']])}${A.textarea('Catatan Bendahara (wajib untuk penolakan)', 'note', '')}${formButton('Simpan keputusan')}</form>`)
+    const legacyPending = !Array.isArray(correction.categoryTargets)
+    const categoryPreview = legacyPending ? '<div class="alert danger">Pengajuan lama ini hanya membawa total dan tidak memiliki rincian sumber dana. Jangan setujui. Tolak pengajuan ini dan minta pemohon mengajukan ulang menggunakan rincian per kategori.</div>' : `<section class="card"><h4>Nominal tujuan per kategori</h4>${categoryLinesTable(correction.categoryTargets)}</section>`
+    const ledger = effectiveCategoryLedger(tx)
+    const ledgerWarning = ledger.unmapped.length || ledger.integrityErrors.length ? '<div class="alert danger">Buku sumber dana transaksi belum dipetakan secara konsisten. Selesaikan pemetaan historis sebelum menyetujui perubahan.</div>' : ''
+    const cannotApprove = legacyPending || ledger.unmapped.length > 0 || ledger.integrityErrors.length > 0
+    const decisionOptions = cannotApprove ? [['ditolak', 'Tolak pengajuan; ajukan ulang setelah pemetaan']] : [['disetujui', 'Setujui koreksi per kategori'], ['ditolak', 'Tolak koreksi']]
+    A.modal(`Tinjau koreksi ${tx.serial || ''}`, `<div class="mini-list"><div class="mini-item"><span>Nilai efektif saat ini</span><b>${money(current.money)} · ${kilos(current.rice)}</b></div><div class="mini-item"><span>Nilai saat diajukan</span><b>${money(correction.oldMoney)} · ${kilos(correction.oldRice)}</b></div><div class="mini-item"><span>Nilai tujuan</span><b>${money(correction.newMoney)} · ${kilos(correction.newRice)}</b></div><div class="mini-item"><span>Alasan</span><b>${esc(correction.reason)}</b></div></div>${categoryPreview}${ledgerWarning}<div class="alert light">Persetujuan akan memposting delta agregat dan delta per kategori. Kategori yang berkurang akan menahan alokasi terkait sampai Bendahara dan Pengurus menyelesaikan tinjauan silang. Setoran fisik dan riwayat rekening tidak ditimpa.</div><form data-v5-form="correction-review" data-id="${esc(correctionId)}">${A.sel('Keputusan', 'decision', decisionOptions)}${A.textarea('Catatan Bendahara (wajib untuk penolakan)', 'note', '')}${formButton('Simpan keputusan')}</form>`)
+  }
+  function openCategoryMapping(txId) {
+    const tx = A.scoped('transactions').find((item) => item.id === txId)
+    if (!tx || activeUser()?.role !== 'Bendahara') throw new Error('Pemetaan historis hanya dapat dilakukan Bendahara')
+    const ledger = effectiveCategoryLedger(tx)
+    if (!ledger.unmapped.length) throw new Error('Tidak ada koreksi agregat historis yang perlu dipetakan. Periksa sumber transaksi yang tidak valid secara terpisah.')
+    if (ledger.integrityErrors.length) throw new Error(`Sumber transaksi memiliki kesalahan integritas yang tidak dapat diselesaikan melalui pemetaan koreksi: ${ledger.integrityErrors[0].reason}`)
+    const total = effectiveTotals(tx)
+    const inputs = correctionCategoryInputFields(tx, ledger.lines)
+    A.modal(`Petakan koreksi historis · ${tx.serial || tx.id}`, `<div class="alert warn">Satu atau beberapa koreksi lama hanya menyimpan total. Sistem tidak menebak sumber dana. Bendahara harus memetakan saldo akhir setiap kategori berdasarkan bukti transaksi, dengan total wajib sama persis dengan nilai efektif ${money(total.money)} dan ${kilos(total.rice)}.</div><section class="card"><h4>Rincian transaksi asal (tidak diubah)</h4>${categoryLinesTable(rawCategoryLines(tx))}</section><form data-v5-form="correction-category-map" data-id="${esc(tx.id)}"><div class="grid-form">${inputs.fields}</div>${A.textarea('Dasar pemetaan / nomor bukti (wajib)', 'reason', '')}${formButton('Simpan pemetaan sumber dana')}</form>`)
+  }
+  function saveLegacyCategoryMapping(txId, data) {
+    if (activeUser()?.role !== 'Bendahara') throw new Error('Hanya Bendahara yang dapat memetakan koreksi historis')
+    const tx = A.scoped('transactions').find((item) => item.id === txId)
+    if (!tx) throw new Error('Transaksi tidak ditemukan pada lembaga aktif')
+    const ledger = effectiveCategoryLedger(tx)
+    if (!ledger.unmapped.length) throw new Error('Tidak ada koreksi agregat historis yang perlu dipetakan')
+    if (ledger.integrityErrors.length) throw new Error(`Sumber transaksi memiliki kesalahan integritas yang harus diperiksa terpisah: ${ledger.integrityErrors[0].reason}`)
+    const reason = String(data.reason || '').trim()
+    if (!reason) throw new Error('Dasar pemetaan / nomor bukti wajib diisi')
+    const descriptors = correctionCategoryDescriptors(tx)
+    const targets = readCorrectionCategoryTargets(data, descriptors)
+    const totals = categoryTargetTotals(targets)
+    const effective = effectiveTotals(tx)
+    if (!amountMatches(totals.money, effective.money) || !amountMatches(totals.rice, effective.rice)) {
+      throw new Error(`Pemetaan kategori harus berjumlah tepat ${money(effective.money)} dan ${kilos(effective.rice)}. Isian saat ini ${money(totals.money)} dan ${kilos(totals.rice)}.`)
+    }
+    const deltas = categoryLineDeltas(rawCategoryLines(tx), targets)
+    const approvedIds = db.corrections.filter((item) => item.tenantId === tx.tenantId && item.transactionId === tx.id && item.status === 'disetujui').map((item) => item.id)
+    const mappingId = newId('CM')
+    tx.categoryLedgerOverride = {
+      id: mappingId, lines: targets, includesCorrectionIds: approvedIds,
+      mappedAt: timestamp(), mappedBy: activeUser().id, reason,
+      effectiveTotals: { ...effective }, sourceCorrectionIds: approvedIds.slice(),
+      mappingDeltas: deltas,
+    }
+    const held = placeAllocationCorrectionHolds(tx, mappingId, deltas, `Pemetaan ulang sumber dana historis: ${reason}`)
+    A.aud('KOREKSI_PETA_KATEGORI', `Bendahara memetakan ${tx.serial || tx.id}; ${approvedIds.length} koreksi historis; ${held.length} alokasi ditahan; dasar: ${reason}`)
+    enqueueSync('correction.category_mapped', { transactionId: tx.id, mappingId })
   }
   function openCorrectionCancel(correctionId) {
     const correction = A.scoped('corrections').find((item) => item.id === correctionId)
@@ -5774,6 +6179,7 @@
           break
         }
         case 'allocation-flexible-create': createFlexibleAllocation(d); break
+        case 'allocation-correction-hold-review': applyAllocationCorrectionHoldReview(id, d.note); break
         case 'operator-transaction': await submitOperatorTransaction(d); A.clearModalDraft?.(form); return
         case 'amil-verify': {
           expirePending()
@@ -5861,6 +6267,7 @@
           const alloc = A.scoped('allocations').find((x) => x.id === d.allocationId && x.status === 'disetujui')
           if (!alloc) throw new Error('Alokasi harus disetujui Pengurus')
           assertAllocationFundSupported(alloc)
+          assertAllocationNotCorrectionHeld(alloc)
           const already = new Set(A.scoped('batches').filter((x) => x.allocationId === alloc.id).flatMap((x) => x.itemIds))
           const selected = d.mustahikIds.trim() ? d.mustahikIds.split(/[\s,]+/).filter(Boolean) : alloc.items.map((x) => x.mustahikId)
           const uniqueSelected = [...new Set(selected)]
@@ -5884,12 +6291,30 @@
           if (!tx || !['paid', 'disetor', 'kas_diterima', 'terverifikasi'].includes(tx.status)) throw new Error('Transaksi belum berada pada status yang dapat dikoreksi')
           if (db.corrections.some((item) => item.tenantId === tx.tenantId && item.transactionId === tx.id && item.status === 'menunggu')) throw new Error('Transaksi ini masih memiliki pengajuan koreksi yang menunggu keputusan. Selesaikan atau batalkan pengajuan tersebut terlebih dahulu.')
           if (!String(d.reason || '').trim()) throw new Error('Alasan koreksi wajib diisi')
-          const total = effectiveTotals(tx), newMoney = toNumber(d.newMoney), newRice = toKg(d.newRice)
-          if (newMoney < 0 || newRice < 0) throw new Error('Nominal koreksi tidak boleh negatif')
-          if (amountMatches(newMoney, total.money) && amountMatches(newRice, total.rice)) throw new Error('Nominal usulan sama dengan nominal efektif saat ini; tidak ada perubahan yang perlu diajukan')
-          db.corrections.push({ id: newId('CR'), tenantId: currentTenantId(), transactionId: tx.id, requestedBy: activeUser().id, createdAt: timestamp(), oldMoney: total.money, oldRice: total.rice, newMoney, newRice, deltaMoney: newMoney - total.money, deltaRice: newRice - total.rice, reason: String(d.reason).trim(), status: 'menunggu' })
-          A.aud('KOREKSI_REQUEST', `Permintaan koreksi ${tx.serial} diajukan oleh ${A.displayName(activeUser())}`)
-          enqueueSync('correction.requested', { correctionId: db.corrections[db.corrections.length - 1].id })
+          const currentLedger = effectiveCategoryLedger(tx)
+          if (currentLedger.unmapped.length || currentLedger.integrityErrors.length) throw new Error('Buku sumber dana belum terpetakan atau tidak seimbang. Minta Bendahara menyelesaikan pemetaan historis sebelum pengajuan baru.')
+          const total = effectiveTotals(tx)
+          const descriptors = correctionCategoryDescriptors(tx)
+          const categoryTargets = readCorrectionCategoryTargets(d, descriptors)
+          const targetErrors = categoryLinesIntegrityErrors(categoryTargets, 'Target koreksi')
+          if (targetErrors.length) throw new Error(targetErrors[0].reason)
+          const targetTotals = categoryTargetTotals(categoryTargets)
+          const deltas = categoryLineDeltas(currentLedger.lines, categoryTargets)
+          const aggregateDelta = categoryDeltaTotals(deltas)
+          if (deltas.length === 0) throw new Error('Nominal per kategori sama dengan kondisi sekarang; tidak ada perubahan yang perlu diajukan')
+          if (targetTotals.money < 0 || targetTotals.rice < 0) throw new Error('Total koreksi kategori tidak boleh negatif')
+          const correction = {
+            id: newId('CR'), tenantId: currentTenantId(), transactionId: tx.id, requestedBy: activeUser().id,
+            createdAt: timestamp(), oldMoney: total.money, oldRice: total.rice,
+            newMoney: targetTotals.money, newRice: targetTotals.rice,
+            deltaMoney: aggregateDelta.money, deltaRice: aggregateDelta.rice,
+            oldCategoryLines: currentLedger.lines.map((line) => ({ ...line })),
+            categoryTargets: categoryTargets.map((line) => ({ ...line })),
+            reason: String(d.reason).trim(), status: 'menunggu',
+          }
+          db.corrections.push(correction)
+          A.aud('KOREKSI_REQUEST', `Permintaan koreksi per kategori ${tx.serial} diajukan oleh ${A.displayName(activeUser())}`)
+          enqueueSync('correction.requested', { correctionId: correction.id })
           break
         }
         case 'correction-review': {
@@ -5901,11 +6326,28 @@
           if (d.decision === 'disetujui') {
             const tx = db.transactions.find((x) => x.id === correction.transactionId && x.tenantId === correction.tenantId && x.tenantId === currentTenantId())
             if (!tx) throw new Error('Transaksi asal tidak ditemukan')
+            if (!Array.isArray(correction.categoryTargets)) throw new Error('Pengajuan lama hanya berisi total dan tidak aman disetujui. Tolak pengajuan ini lalu minta pemohon mengajukan ulang per kategori.')
+            const currentLedger = effectiveCategoryLedger(tx)
+            if (currentLedger.unmapped.length || currentLedger.integrityErrors.length) throw new Error('Buku sumber dana belum dipetakan atau tidak seimbang. Selesaikan pemetaan historis terlebih dahulu.')
+            const targetErrors = categoryLinesIntegrityErrors(correction.categoryTargets, 'Target koreksi')
+            if (targetErrors.length) throw new Error(`${targetErrors[0].reason}. Pengajuan harus dibuat ulang dengan kategori dan media yang sah.`)
             const prior = effectiveTotals(tx)
+            const targets = normalizeCategoryLines(correction.categoryTargets)
+            const targetTotals = categoryTargetTotals(targets)
+            if (!amountMatches(targetTotals.money, correction.newMoney) || !amountMatches(targetTotals.rice, correction.newRice)) throw new Error('Rincian target kategori berubah atau tidak sama dengan total pengajuan. Minta pemohon mengajukan ulang.')
+            if (targets.some((line) => line.type === 'beras' && line.category !== 'Zakat Fitrah')) throw new Error('Beras hanya boleh dicatat sebagai Zakat Fitrah')
+            const categoryDeltas = categoryLineDeltas(currentLedger.lines, targets)
+            const categoryDeltaTotalsValue = categoryDeltaTotals(categoryDeltas)
+            const aggregateDeltaMoney = targetTotals.money - prior.money
+            const aggregateDeltaRice = targetTotals.rice - prior.rice
+            if (!amountMatches(categoryDeltaTotalsValue.money, aggregateDeltaMoney) || !amountMatches(categoryDeltaTotalsValue.rice, aggregateDeltaRice)) throw new Error('Jumlah delta antar kategori tidak sama dengan perubahan total transaksi. Persetujuan dihentikan untuk mencegah pencampuran dana.')
             correction.appliedFromMoney = prior.money
             correction.appliedFromRice = prior.rice
-            correction.deltaMoney = correction.newMoney - prior.money
-            correction.deltaRice = correction.newRice - prior.rice
+            correction.deltaMoney = aggregateDeltaMoney
+            correction.deltaRice = aggregateDeltaRice
+            correction.appliedFromCategoryLines = currentLedger.lines.map((line) => ({ ...line }))
+            correction.categoryDeltas = categoryDeltas.map((line) => ({ ...line }))
+            correction.categoryLedgerPostedAt = timestamp()
             if (correction.newMoney < 0 || correction.newRice < 0) throw new Error('Koreksi menghasilkan nilai negatif')
             correction.status = 'disetujui'
             correction.appliedAt = timestamp()
@@ -5914,6 +6356,8 @@
             if (correction.deltaMoney < 0) addJournal({ code: 'ADJ-', description: 'Pengurangan terkendali penerimaan transaksi', debit: Math.abs(correction.deltaMoney), credit: Math.abs(correction.deltaMoney), accountDebit: 'Dana Zakat', accountCredit: 'Kas/Bank', reference: correction.id, unit: 'IDR', by: activeUser().id })
             if (correction.deltaRice > 0) addJournal({ code: 'ADJ-RICE+', description: 'Penambahan terkendali penerimaan beras', debit: correction.deltaRice, credit: correction.deltaRice, accountDebit: 'Persediaan Beras', accountCredit: 'Dana Zakat - Beras', reference: correction.id, unit: 'kg', by: activeUser().id })
             if (correction.deltaRice < 0) addJournal({ code: 'ADJ-RICE-', description: 'Pengurangan terkendali penerimaan beras', debit: Math.abs(correction.deltaRice), credit: Math.abs(correction.deltaRice), accountDebit: 'Dana Zakat - Beras', accountCredit: 'Persediaan Beras', reference: correction.id, unit: 'kg', by: activeUser().id })
+            const heldAllocations = placeAllocationCorrectionHolds(tx, correction.id, categoryDeltas, `Koreksi ${correction.id} mengurangi saldo kategori sumber dana`)
+            correction.heldAllocationIds = heldAllocations.map((allocation) => allocation.id)
             syncDepositAfterCorrection(tx, correction)
           } else {
             correction.status = 'ditolak'
@@ -5925,6 +6369,8 @@
           enqueueSync('correction.reviewed', { correctionId: correction.id })
           break
         }
+        case 'correction-category-map': saveLegacyCategoryMapping(id, d); break
+        case 'allocation-correction-hold-review': applyAllocationCorrectionHoldReview(id, d.note); break
         case 'correction-cancel': {
           const actor = activeUser()
           if (!['Amil', 'Operator'].includes(actor?.role)) throw new Error('Hanya Amil atau Operator pemohon yang dapat membatalkan pengajuan')
@@ -5948,6 +6394,7 @@
           if (d.decision === 'ditolak' && !d.note.trim()) throw new Error('Alasan penolakan wajib diisi')
           if (d.decision === 'disetujui') {
             assertAllocationFundSupported(alloc)
+            assertAllocationNotCorrectionHeld(alloc)
             alloc.items.forEach((item) => { const recipient = db.mustahiks.find((m) => m.id === item.mustahikId && m.tenantId === currentTenantId()); if (!distributionAsnafAllowed(alloc.fundCategory, recipient)) throw new Error(`Mustahik ${item.mustahikId} tidak memenuhi aturan asnaf untuk ${alloc.fundCategory}.` ) })
           }
           alloc.status = d.decision; alloc.reviewedBy = activeUser().id; alloc.reviewedAt = timestamp(); alloc.reviewNote = d.note

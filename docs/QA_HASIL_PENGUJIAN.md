@@ -1,6 +1,17 @@
-# Hasil Pemeriksaan SiZisNur V5
+# Hasil QA SiZisNur Prototype
 
-## Koreksi Terkendali dan sinkronisasi rekonsiliasi Bendahara — 11 Desember 2026
+## Koreksi per kategori dan buku sumber dana terpisah — 11 Desember 2026
+
+- `node --test tests/*.test.cjs` — **43/43 test lulus dari 41 file test** setelah integrasi koreksi per kategori.
+- `tests/correction-reconciliation.test.cjs` — menguji target dan delta per kategori, tie-out ke total efektif, transfer saldo Fidyah/Kafarat, subbuku tenant-wide dari setoran `terverifikasi`, koreksi historis yang perlu dipetakan, hold alokasi, review Bendahara/Pengurus dengan akun berbeda, serta validasi asnaf sepanjang penyaluran.
+- `tests/ramadan-fund-policy.test.cjs` — tetap memastikan Zakat Fitrah hanya di Ramadhan, media beras khusus Fitrah, Fitrah untuk delapan asnaf, dan Fidyah/Kafarat hanya Fakir/Miskin.
+- Pemeriksaan sintaks `node --check` terhadap seluruh `js/*.js` dan `service-worker.js` — lulus.
+- Cache Service Worker: `sizisnur-shell-20261211-category-correction-v2`.
+- Uji dilakukan pada source prototype dan harness Node.js. Pemeriksaan visual/browser nyata, validasi backend, dan audit akuntansi eksternal tetap diperlukan sebelum penggunaan produksi.
+
+## Riwayat QA sebelum koreksi per kategori
+
+### Koreksi Terkendali dan sinkronisasi rekonsiliasi Bendahara — 11 Desember 2026
 
 - Menguji persetujuan koreksi sebelum Tahap 1: nominal harapan berita acara berubah, angka kas fisik tidak dibuat otomatis, tahap 1 menghitung dengan nominal efektif terbaru, dan tahap 2 hanya selesai bila mutasi rekening cocok.
 - Menguji persetujuan setelah setoran terverifikasi: bukti kas dan rekening lama tetap tersimpan, setoran kembali ke Tahap 1 atau Tahap 2 yang terdampak, dan verifikasi ulang tidak menggandakan jurnal dasar.

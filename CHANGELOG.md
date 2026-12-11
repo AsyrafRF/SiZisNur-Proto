@@ -1,5 +1,15 @@
 # Changelog SiZisNur Prototype
 
+## Koreksi per kategori dan buku sumber dana terpisah — 11 Desember 2026
+
+- Mengganti koreksi agregat-only menjadi target nominal per kategori/media. `categoryTargets` wajib tie-out dengan total efektif transaksi; persetujuan menghitung serta menyimpan `categoryDeltas` tanpa menimpa rincian `transactions.lines`. Media beras hanya dapat dicatat pada Zakat Fitrah.
+- Menambahkan buku sumber dana enam kategori (Zakat Fitrah, Zakat Maal, Zakat Profesi, Fidyah, Kafarat, Infak/Sedekah) pada Jurnal dan Laporan Keuangan. Saldo dihitung tenant-wide dari transaksi pada setoran berstatus `terverifikasi`, independen dari visibilitas transaksi role aktif. Maal, Profesi, dan Infak/Sedekah tetap terpisah sebagai arsip-only, bukan saldo alokasi internal.
+- Menyelaraskan saldo alokasi Fitrah/Fidyah/Kafarat dengan buku kategori dan komitmen dalam kategori yang sama. Koreksi yang mengurangi sumber dana menahan alokasi aktif yang terdampak; pelepasan memerlukan pemeriksaan Bendahara, persetujuan Pengurus dari akun berbeda, seluruh sumber terpetakan, dan saldo kategori yang cukup. Batch/konfirmasi lanjutan ditahan, sedangkan histori penyaluran yang sudah tercatat tidak ditimpa.
+- Menambahkan pemetaan eksplisit bagi koreksi historis yang hanya membawa delta total. Saldo alokasi ditahan sampai Bendahara memetakan komposisi kategori dari bukti dan totalnya cocok. Sistem tidak menebak kategori; pengajuan lama yang masih menunggu harus ditolak dan diajukan ulang per kategori.
+- Mempertahankan jurnal dasar dan jurnal delta agregat sebagai pencatatan kas tanpa menggandakan debit/kredit per kategori; rincian kategori berada di subbuku koreksi. Mengoreksi hitungan jumlah koreksi per kategori pada laporan sumber dana.
+- Memperbarui README, kebijakan periode/distribusi, panduan per role, skenario UAT, dokumen koreksi/rekonsiliasi, hasil QA, serta tutorial dalam aplikasi. Cache Service Worker dinaikkan ke `sizisnur-shell-20261211-category-correction-v2`.
+- Verifikasi: `node --test tests/*.test.cjs` — **43/43 test lulus dari 41 file test**; pemeriksaan sintaks seluruh `js/*.js` dan `service-worker.js` lulus.
+
 ## Koreksi Terkendali dan sinkronisasi rekonsiliasi Bendahara — 11 Desember 2026
 
 - Menyelaraskan nominal efektif setelah koreksi disetujui dengan nominal harapan pada seluruh berita acara setoran yang terkait. Tahap 1 membandingkan kas fisik terhadap nominal efektif terbaru, sedangkan Tahap 2 memblokir verifikasi bila fisik belum cocok dengan nilai tersebut.
