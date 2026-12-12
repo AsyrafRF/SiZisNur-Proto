@@ -13,6 +13,8 @@ const landing = read('js/revision-v5.js')
 const publicPages = read('js/site-pages.js')
 const serviceWorker = read('service-worker.js')
 const changelog = read('CHANGELOG.md')
+const vercel = JSON.parse(read('vercel.json'))
+const netlify = read('netlify.toml')
 
 test('changelog is a standalone public page and reads the project source file', () => {
   assert.match(html, /<html lang="id">/)
@@ -36,12 +38,20 @@ test('changelog entries are presented in a searchable vertical node timeline', (
 })
 
 test('landing and public information footers link to the changelog', () => {
-  assert.match(landing, /href="changelog\/">Riwayat pembaruan<\/a>/)
-  assert.match(publicPages, /href="changelog\/">Riwayat pembaruan<\/a>/)
+  assert.match(landing, /href="\/changelog\/index\.html">Riwayat pembaruan<\/a>/)
+  assert.match(publicPages, /href="\/changelog\/index\.html">Riwayat pembaruan<\/a>/)
+})
+
+test('changelog remains a static document outside the SPA fallback routes', () => {
+  const vercelRoutes = vercel.rewrites.filter((route) => route.destination === '/changelog/index.html')
+  assert.deepEqual(vercelRoutes.map((route) => route.source), ['/changelog', '/changelog/'])
+  assert.match(netlify, /from = "\/changelog"[\s\S]*?to = "\/changelog\/index\.html"[\s\S]*?status = 200/)
+  assert.match(netlify, /from = "\/changelog\/"[\s\S]*?to = "\/changelog\/index\.html"[\s\S]*?status = 200/)
+  assert.doesNotMatch(read('js/router.js'), /changelog:\s*\{\s*path:/, 'the standalone document is not a renderer state route')
 })
 
 test('changelog page and markdown source are included in the offline shell cache', () => {
-  assert.match(serviceWorker, /sizisnur-shell-20261212-client-router-v1/)
+  assert.match(serviceWorker, /sizisnur-shell-20261212-client-router-v2/)
   for (const asset of ['./CHANGELOG.md', './changelog/', './changelog/index.html', './changelog/changelog.css', './changelog/changelog.js']) {
     assert.ok(serviceWorker.includes(`'${asset}'`), `offline shell should cache ${asset}`)
   }

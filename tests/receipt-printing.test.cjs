@@ -4,6 +4,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
 const crypto = require('node:crypto')
+const { createBrowserPrintMock } = require('./helpers/browser-print.cjs')
 
 const root = path.join(__dirname, '..')
 let source = fs.readFileSync(path.join(root, 'js', 'app.js'), 'utf8').replace(/\r\n/g, '\n')
@@ -20,8 +21,9 @@ const localStorage = new MemoryStorage()
 const sessionStorage = new MemoryStorage()
 const elements = { app: { innerHTML: '' }, 'modal-root': { innerHTML: '' }, 'toast-host': { innerHTML: '' } }
 const listeners = {}
-const printDocuments = []
-const popupCalls = []
+const printMock = createBrowserPrintMock()
+const printDocuments = printMock.printDocuments
+const popupCalls = printMock.popupCalls
 const document = {
   body: { classList: createClassList() },
   getElementById(id) { return elements[id] || (elements[id] = { innerHTML: '', textContent: '', dataset: {} }) },
@@ -32,21 +34,14 @@ const document = {
 }
 const window = {
   localStorage, sessionStorage, crypto: crypto.webcrypto,
+  location: { href: 'https://demo.sizisnur.invalid/', origin: 'https://demo.sizisnur.invalid' },
   addEventListener() {}, scrollTo() {},
-  open(...args) {
-    popupCalls.push(args)
-    const doc = {
-      html: '',
-      write(html) { this.html = html; printDocuments.push(html) },
-      close() {},
-    }
-    return { document: doc, focus() {} }
-  },
+  open: (...args) => printMock.open(...args),
 }
 const navigator = { onLine: true, userAgent: 'receipt-print-test' }
 const context = {
   window, document, elements, localStorage, sessionStorage, navigator,
-  console, Date, Math, JSON, Map, Set, URL, Blob: function Blob() {},
+  console, Date, Math, JSON, Map, Set, URL: printMock.URL, Blob: printMock.Blob,
   FormData: function FormData() {}, Intl, Number, String, Object, Array,
   RegExp, Error, Promise, Uint8Array, Uint32Array, TextEncoder, TextDecoder,
   btoa, atob, setInterval() {}, clearInterval() {},

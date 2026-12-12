@@ -97,6 +97,13 @@ function createRouterHarness(initialUrl = 'https://example.test/', options = {})
   }
 }
 
+test('leaves the standalone changelog document outside the SPA route registry', () => {
+  const harness = createRouterHarness('https://example.test/')
+  assert.equal(harness.window.__SIZISNUR_ROUTER.resolve('https://example.test/changelog/index.html'), null)
+  assert.equal(harness.bridge.state.page, 'landing')
+  assert.equal(new URL(harness.url).pathname, '/')
+})
+
 test('loads a deep-linked application page without replacing the SPA renderer', () => {
   const harness = createRouterHarness('https://example.test/app/penerimaan-verifikasi', {
     user: { id: 'u1', role: 'Admin' },

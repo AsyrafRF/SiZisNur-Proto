@@ -90,7 +90,7 @@ assert.match(publicCss, /body\.dark \.pi-card-scan\s*\{/);
 assert.match(publicCss, /body\.dark \.pi-card-delivery-dialog\s*\{/);
 assert.match(css, /\.pi-receipt-preview\s*\{[^}]*background:\s*#fff/s);
 
-assert.match(serviceWorker, /sizisnur-shell-20261212-client-router-v1/,
+assert.match(serviceWorker, /sizisnur-shell-20261212-client-router-v2/,
   'service worker cache must be bumped so browsers receive the updated UI assets');
 
 console.log('PASS — Master Wilayah, badge RW/RT, tombol responsif, status akun, Profil Lembaga, dan panel intake mengikuti tema dengan kontras dark-mode yang tervalidasi');

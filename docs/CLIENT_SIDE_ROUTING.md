@@ -48,6 +48,12 @@ Navigasi UI yang sudah ada tetap menjalankan handler sebelumnya. Router mengamat
 
 Subview autentikasi dipertahankan pada satu halaman login melalui parameter `view`, misalnya `/masuk?view=demo` atau `/masuk?view=register-muzakki`. Token formulir publik selalu dibaca dari parameter `portal`, meskipun tautan lama dibuat pada path berbeda; URL kemudian dinormalisasi menjadi `/formulir-publik?portal=...`.
 
+## Halaman statis di luar SPA
+
+`/changelog/index.html` adalah halaman HTML mandiri dengan stylesheet dan script timeline tersendiri; halaman ini bukan nilai `state.page` dan sengaja tidak didaftarkan pada `ROUTES`. Tautan footer harus mengarah langsung ke `/changelog/index.html`, bukan `/changelog/`, agar rewrite catch-all hosting tidak mengirimnya ke shell SPA dan menghasilkan 404. Netlify dan Vercel juga memiliki alias `/changelog` dan `/changelog/` menuju berkas statis tersebut. Navigasi ke dokumen ini memakai perpindahan dokumen browser (Back/Forward tetap bekerja secara native); setelah kembali ke aplikasi, navigasi halaman aplikasi kembali dikelola SPA router.
+
+Jangan menambahkan route changelog ke `ROUTES` kecuali halaman tersebut benar-benar dipindahkan ke renderer SPA dan lifecycle pencarian/timeline-nya diintegrasikan.
+
 ## Menambah rute
 
 1. Tambahkan state halaman yang sudah didukung aplikasi ke registry `ROUTES` di bagian atas `js/router.js`, dengan `path` unik dan `title` halaman.

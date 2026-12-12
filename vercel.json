@@ -1,5 +1,7 @@
 {
   "rewrites": [
+    { "source": "/changelog", "destination": "/changelog/index.html" },
+    { "source": "/changelog/", "destination": "/changelog/index.html" },
     { "source": "/((?!.*\\.).*)", "destination": "/index.html" }
   ]
 }

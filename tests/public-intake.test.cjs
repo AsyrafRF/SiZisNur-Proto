@@ -4,6 +4,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
 const crypto = require('node:crypto')
+const { createBrowserPrintMock } = require('./helpers/browser-print.cjs')
 const { TextEncoder, TextDecoder } = require('node:util')
 const btoa = (value) => Buffer.from(value, 'binary').toString('base64')
 const atob = (value) => Buffer.from(value, 'base64').toString('binary')
@@ -25,7 +26,8 @@ const localStorage = new MemoryStorage()
 const sessionStorage = new MemoryStorage()
 const elements = { app: { innerHTML: '' }, 'modal-root': { innerHTML: '' }, 'toast-host': { innerHTML: '' } }
 const listeners = {}
-const printedDocuments = []
+const printMock = createBrowserPrintMock()
+const printedDocuments = printMock.printDocuments
 const document = {
   body: { classList: createClassList() },
   getElementById(id) { return elements[id] || (elements[id] = { innerHTML: '', textContent: '', hidden: false, dataset: {} }) },
@@ -38,11 +40,11 @@ class MockFormData {
   constructor(form) { this.data = form.data || {} }
   entries() { return Object.entries(this.data) }
 }
-const location = { href: 'https://demo.sizisnur.invalid/index.html?welcome=1', search: '?welcome=1', protocol: 'https:' }
-const window = { localStorage, sessionStorage, crypto: crypto.webcrypto, location, URL, addEventListener() {}, scrollTo() {}, open() { return { document: { write(html) { printedDocuments.push(html) }, close() {} }, focus() {} } }, confirm() { return true } }
+const location = { href: 'https://demo.sizisnur.invalid/index.html?welcome=1', origin: 'https://demo.sizisnur.invalid', search: '?welcome=1', protocol: 'https:' }
+const window = { localStorage, sessionStorage, crypto: crypto.webcrypto, location, URL: printMock.URL, addEventListener() {}, scrollTo() {}, open: (...args) => printMock.open(...args), confirm() { return true } }
 const context = {
   window, document, elements, localStorage, sessionStorage, location, navigator: { clipboard: null },
-  console: { ...console, error() {} }, Date, Math, JSON, Map, Set, URL, Blob, FormData: MockFormData,
+  console: { ...console, error() {} }, Date, Math, JSON, Map, Set, URL: printMock.URL, Blob: printMock.Blob, FormData: MockFormData,
   Intl, Number, String, Object, Array, RegExp, Error, Promise, Uint8Array, Uint32Array, TextEncoder, TextDecoder, btoa, atob,
   setTimeout() { return 0 }, clearTimeout() {}, setInterval() {}, clearInterval() {},
 }

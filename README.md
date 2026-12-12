@@ -85,6 +85,8 @@ Rute halaman publik antara lain `/`, `/tentang-kami`, `/kebijakan-privasi`, `/pu
 
 Agar URL dalam dapat dibuka langsung atau dimuat ulang, project menyertakan rewrite SPA untuk Netlify dan Vercel. Hosting statis lain perlu mengarahkan URL rute aplikasi yang tidak menunjuk berkas fisik kembali ke `index.html`. Project ini ditujukan untuk dipublikasikan pada root domain/origin; ketika diuji lokal, jalankan server pada folder project seperti instruksi di atas.
 
+Halaman riwayat pembaruan adalah dokumen statis terpisah di `/changelog/index.html`, bukan state halaman SPA. Footer memakai URL berkas eksplisit agar dokumen tersebut tidak tertangkap fallback SPA; alias `/changelog` dan `/changelog/` juga diarahkan ke berkas statis pada konfigurasi hosting.
+
 ## 7. Pelacakan Shift Amil otomatis
 
 Amil membuka pelayanan melalui tombol **Mulai Shift** pada halaman **Penerimaan & Verifikasi**. Sistem membuat catatan shift dengan waktu mulai dan menghubungkan transaksi pada saat pembayaran disahkan Amil (status `Paid`) melalui `shiftId` yang sudah digunakan pada serah-terima Bendahara. Transaksi Pending/batal tidak dihitung sebagai transaksi yang diterima. Total uang dan beras dihitung dari rincian transaksi serta koreksi yang telah disetujui.

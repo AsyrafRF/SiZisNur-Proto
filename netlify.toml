@@ -1,3 +1,14 @@
+# Keep the standalone changelog document outside the SPA application shell.
+[[redirects]]
+  from = "/changelog"
+  to = "/changelog/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/changelog/"
+  to = "/changelog/index.html"
+  status = 200
+
 # SPA deep links must serve the existing application shell on first load.
 [[redirects]]
   from = "/*"
