@@ -1809,7 +1809,9 @@
       const win = window.open('', '_blank', 'width=460,height=900,resizable=yes,scrollbars=yes')
       if (!win) { toast('Popup diblokir. Izinkan popup agar bisa mencetak.', 'error'); return }
       const title = `SiZisNur ${tx.serial || tx.id}`
-      win.document.write(`<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title>${receiptThermalStyleV5()}</head><body><div class="thermal-screen-actions"><button type="button" onclick="window.print()">Cetak struk</button><span>Pratinjau 80 mm · Pilih roll 80 mm di dialog cetak</span></div>${receiptThermalMarkupV5(tx)}</body></html>`)
+      const basePath = window.__SIZISNUR_ROUTER?.basePath || '/'
+      const baseHref = new URL(basePath, window.location.origin).href
+      win.document.write(`<!doctype html><html lang="id"><head><meta charset="utf-8"><base href="${esc(baseHref)}"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title>${receiptThermalStyleV5()}</head><body><div class="thermal-screen-actions"><button type="button" onclick="window.print()">Cetak struk</button><span>Pratinjau 80 mm · Pilih roll 80 mm di dialog cetak</span></div>${receiptThermalMarkupV5(tx)}</body></html>`)
       win.document.close()
       win.focus()
       return
