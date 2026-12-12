@@ -85,7 +85,7 @@ Semua data pada prototype adalah data demo lokal. Jangan memakai identitas warga
 13. Masuk sebagai Amil. Buka shift.
 14. Scan QR Operator atau Muzakki mandiri melalui kamera dan unggah gambar QR. Pastikan kedua jalur menghasilkan pemeriksaan yang sama: identitas Muzakki, lembaga, nilai, rincian jenis zakat dan identitas Amil terlihat.
 15. Bila ada ketidaksesuaian pada transaksi Pending dari kanal lain, cari dengan QR/nomor seri lalu gunakan **Tolak transaksi**. Pastikan Amil dapat menolak transaksi lintas sumber yang belum disahkan, alasan tersimpan, dan transaksi muncul dalam cakupan histori Amil yang menolaknya.
-16. Coba sahkan transaksi tanpa menandai penerimaan fisik atau akad. Sistem harus menolak. Untuk transaksi yang benar, konfirmasi penerimaan uang/beras dan akad, sahkan transaksi, lalu pastikan bukti setor zakat muncul.
+16. Coba sahkan transaksi tanpa menandai penerimaan fisik atau akad. Sistem harus menolak. Untuk transaksi yang benar, konfirmasi penerimaan uang/beras dan akad, sahkan transaksi, lalu pastikan bukti penerimaan zakat muncul.
 17. Tutup shift dan pastikan ringkasan jumlah transaksi, uang, dan beras tersimpan. Coba scan ulang QR yang telah dibayar; sistem tidak boleh memproses ulang.
 
 ## D. Serah terima dan rekonsiliasi Bendahara

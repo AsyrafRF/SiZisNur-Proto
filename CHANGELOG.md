@@ -641,7 +641,7 @@ Pembaruan dilakukan dengan mempertahankan acuan workbook 1447H/2026M dan data mu
 - Menambahkan self-service Muzakki dengan keanggotaan multi-lembaga, data keluarga, kalkulator, riwayat dan satu transaksi aktif per lembaga/periode. Pemeriksaan juga mempertimbangkan identitas orang pada transaksi Walk-in yang belum tertaut akun.
 - Menambahkan transaksi Pending untuk jalur mandiri dan Walk-in, QR lembaga-bound dan masa berlaku 24 jam atau sampai periode ditutup.
 - Memisahkan fungsi Operator dari penerimaan uang dan verifikasi. Amil dapat memakai fungsi input konter, tetapi Operator tidak dapat memakai fungsi Amil.
-- Menambahkan shift Amil, pemindaian QR, ringkasan akad, validasi pembayaran dan bukti setor zakat.
+- Menambahkan shift Amil, pemindaian QR, ringkasan akad, validasi pembayaran dan bukti penerimaan zakat.
 
 ### Kas, koreksi dan distribusi
 
