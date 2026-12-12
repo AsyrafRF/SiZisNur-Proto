@@ -347,7 +347,6 @@ html.sn-aos-fallback .landing-page [data-aos="fade"] { transform: none; }
   object-fit: contain;
   background: #fff;
 }
-
 @media (max-width: 900px) {
   .shell { grid-template-columns: minmax(0, 1fr); }
   .side {
@@ -373,12 +372,25 @@ html.sn-aos-fallback .landing-page [data-aos="fade"] { transform: none; }
     backdrop-filter: blur(2px);
   }
 }
+/* Ubah dari 760px menjadi 1120px agar tidak bertabrakan dengan jam & kalender Hijriah */
+@media (max-width: 1285px) {
+  .topbar {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, auto);
+    gap: 10px;
+    min-height: 64px;
+    padding: 8px 14px;
+  }
+  .topbar-desktop-actions { display: none; }
+  .topbar-account { display: block; }
+  .account-chip { min-height: 38px; gap: 6px; padding: 4px 10px 4px 5px; }
+  .account-chip .avatar { width: 27px; height: 27px; flex-basis: 27px; }
+}
+/* Sembunyikan kalender & breadcrumb saat layar lebih sempit (tablet kecil / ponsel) */
 @media (max-width: 760px) {
   .topbar {
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 8px;
-    min-height: 64px;
-    padding: 8px 12px;
+    padding-inline: 12px;
   }
   .topbar-left { gap: 7px; }
   .topbar-left .mobile-menu {
@@ -402,10 +414,6 @@ html.sn-aos-fallback .landing-page [data-aos="fade"] { transform: none; }
     font-size: 11px;
   }
   .topbar .top-actions { gap: 0; }
-  .topbar-desktop-actions { display: none; }
-  .topbar-account { display: block; }
-  .account-chip { min-height: 38px; gap: 6px; padding: 4px 9px 4px 5px; }
-  .account-chip .avatar { width: 27px; height: 27px; flex-basis: 27px; }
   .account-dropdown { top: calc(100% + 8px); }
   .content { padding: 19px 14px; }
 }
