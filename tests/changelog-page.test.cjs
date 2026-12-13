@@ -21,7 +21,7 @@ test('changelog is a standalone public page and reads the project source file', 
   assert.match(html, /href="\/changelog\/changelog\.css"/)
   assert.match(html, /src="\/changelog\/changelog\.js" defer/)
   assert.match(html, /id="changelog-timeline"/)
-  assert.match(script, /const CHANGELOG_URL = '\/CHANGELOG\.md'/)
+  assert.match(script, /const CHANGELOG_URL = ['"]\/CHANGELOG\.md['"]/)
   assert.match(script, /fetch\(CHANGELOG_URL/)
   assert.match(script, /function parseChangelog\(/)
   assert.equal((changelog.match(/^##\s+/gm) || []).length, 70, 'all top-level changelog entries should remain the source of timeline cards')
@@ -108,6 +108,13 @@ test('runtime parser renders every dated heading as a timeline node', async () =
   const context = {
     document,
     window,
+    IntersectionObserver: class MockIntersectionObserver {
+      constructor(callback) { this.callback = callback }
+      observe(target) { this.callback([{ isIntersecting: true, target }], this) }
+      unobserve() {}
+      disconnect() {}
+    },
+    requestAnimationFrame: (cb) => cb(),
     fetch: async () => ({ ok: true, text: async () => sourceMarkdown }),
     console: { error() {} },
   }
@@ -122,4 +129,12 @@ test('runtime parser renders every dated heading as a timeline node', async () =
   assert.match(document.getElementById('source-updated').textContent, /12 Desember 2026/)
   assert.equal(document.getElementById('entry-count').textContent, '70')
   assert.equal(document.getElementById('load-state').hidden, true)
+})
+
+test('changelog page has AOS reveals, animated hero orbit, lazyload, and quick scroll buttons', () => {
+  assert.match(html, /data-sn-aos=/)
+  assert.match(styles, /@keyframes sn-hero-float/)
+  assert.match(styles, /@keyframes sn-orbit-spin-cw/)
+  assert.match(script, /BATCH_SIZE/)
+  assert.match(script, /sn-quick-nav/)
 })

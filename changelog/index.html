@@ -29,7 +29,7 @@
     <main>
       <section class="lp-page-hero sn-changelog-hero">
         <div class="lp-container">
-          <div class="sn-hero-copy">
+          <div class="sn-hero-copy" data-sn-aos="fade-up">
             <span class="lp-section-kicker">CATATAN VERSI · CHANGELOG</span>
             <h1>Perjalanan pengembangan, <span>tercatat dengan jelas.</span></h1>
             <p>Jelajahi perubahan fitur, penyelarasan alur, peningkatan antarmuka, dan catatan teknis SiZisNur dari waktu ke waktu. Seluruh entri pada halaman ini bersumber langsung dari berkas <code>CHANGELOG.md</code>.</p>
@@ -40,7 +40,7 @@
               <a href="/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Buka berkas sumber ↗</a>
             </div>
           </div>
-          <div class="sn-hero-mark" aria-hidden="true">
+          <div class="sn-hero-mark" aria-hidden="true" data-sn-aos="fade-left" data-sn-delay="120">
             <div class="sn-hero-orbit sn-hero-orbit-one"></div>
             <div class="sn-hero-orbit sn-hero-orbit-two"></div>
             <div class="sn-hero-emblem"><img src="/assets/sizisnur-logo-mark.png" alt=""><span>SN</span></div>
@@ -53,12 +53,21 @@
       <section class="sn-changelog-content" aria-labelledby="timeline-heading">
         <div class="lp-container">
           <div class="sn-stats-grid" aria-label="Ringkasan riwayat pembaruan">
-            <article class="sn-stat-card"><span class="sn-stat-icon" aria-hidden="true">↻</span><div><strong id="entry-count">—</strong><span>Catatan pembaruan</span></div></article>
-            <article class="sn-stat-card"><span class="sn-stat-icon" aria-hidden="true">◷</span><div><strong id="latest-date">—</strong><span>Pembaruan terbaru</span></div></article>
-            <article class="sn-stat-card"><span class="sn-stat-icon" aria-hidden="true">⌁</span><div><strong id="history-range">—</strong><span>Rentang riwayat</span></div></article>
+            <article class="sn-stat-card" data-sn-aos="fade-up" data-sn-delay="0">
+              <span class="sn-stat-icon" aria-hidden="true">↻</span>
+              <div><strong id="entry-count">—</strong><span>Catatan pembaruan</span></div>
+            </article>
+            <article class="sn-stat-card" data-sn-aos="fade-up" data-sn-delay="80">
+              <span class="sn-stat-icon" aria-hidden="true">◷</span>
+              <div><strong id="latest-date">—</strong><span>Pembaruan terbaru</span></div>
+            </article>
+            <article class="sn-stat-card" data-sn-aos="fade-up" data-sn-delay="160">
+              <span class="sn-stat-icon" aria-hidden="true">⌁</span>
+              <div><strong id="history-range">—</strong><span>Rentang riwayat</span></div>
+            </article>
           </div>
 
-          <div class="sn-timeline-heading">
+          <div class="sn-timeline-heading" data-sn-aos="fade-up">
             <div>
               <span class="lp-section-kicker">LOG PENGEMBANGAN</span>
               <h2 id="timeline-heading">Riwayat pembaruan SiZisNur</h2>
@@ -67,7 +76,7 @@
             <a class="sn-source-link" href="/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Lihat CHANGELOG.md <span aria-hidden="true">↗</span></a>
           </div>
 
-          <div class="sn-timeline-tools">
+          <div class="sn-timeline-tools" data-sn-aos="fade-up" data-sn-delay="60">
             <label class="sn-search-wrap" for="changelog-search">
               <span aria-hidden="true">⌕</span>
               <input id="changelog-search" type="search" autocomplete="off" placeholder="Cari fitur, tanggal, atau kata kunci…" aria-label="Cari catatan pembaruan">
@@ -88,7 +97,10 @@
             <strong>Belum ada catatan yang cocok.</strong>
             <p>Coba kata kunci lain atau hapus teks pencarian.</p>
           </div>
-          <div class="sn-changelog-note"><span aria-hidden="true">i</span><p>Catatan historis dipertahankan sesuai isi sumber. Perubahan yang lebih baru dapat memperbarui atau menggantikan keputusan yang tercatat pada entri sebelumnya; baca urutan tanggal dan konteks setiap entri sebelum menarik kesimpulan.</p></div>
+          <div class="sn-changelog-note" data-sn-aos="fade-up">
+            <span aria-hidden="true">i</span>
+            <p>Catatan historis dipertahankan sesuai isi sumber. Perubahan yang lebih baru dapat memperbarui atau menggantikan keputusan yang tercatat pada entri sebelumnya; baca urutan tanggal dan konteks setiap entri sebelum menarik kesimpulan.</p>
+          </div>
         </div>
       </section>
     </main>
