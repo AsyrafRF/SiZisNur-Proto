@@ -1,7 +1,7 @@
 (() => {
   'use strict'
 
-  const CHANGELOG_URL = '../CHANGELOG.md'
+  const CHANGELOG_URL = '/CHANGELOG.md'
   const THEME_KEY = 'sizisnur_theme'
   const months = {
     januari: 0, februari: 1, maret: 2, april: 3, mei: 4, juni: 5,

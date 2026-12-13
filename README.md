@@ -24,7 +24,7 @@
 Prototype interaktif untuk alur pengelolaan zakat, infak, dan sedekah (ZIS).  
 
 **<kbd>Teknologi</kbd>**\
-HTML, CSS, JavaScript murni, SPA client-side dengan History API router, penyimpanan browser `localStorage`, service worker untuk cache shell, dan generator QR lokal.  
+HTML, CSS, Vanilla JavaScript, SPA client-side dengan History API router, penyimpanan browser `localStorage`, service worker untuk cache shell, dan generator QR lokal.  
 
 **<kbd>Status</kbd>**\
 Bahan evaluasi stakeholder. Bukan aplikasi transaksi zakat produksi dan belum boleh dipakai untuk mengelola uang, beras, atau data warga yang sebenarnya.
@@ -91,7 +91,7 @@ Rute halaman publik antara lain `/`, `/tentang-kami`, `/kebijakan-privasi`, `/pu
 
 Agar URL dalam dapat dibuka langsung atau dimuat ulang, project menyertakan rewrite SPA untuk Netlify dan Vercel. Hosting statis lain perlu mengarahkan URL rute aplikasi yang tidak menunjuk berkas fisik kembali ke `index.html`. Project ini ditujukan untuk dipublikasikan pada root domain/origin; ketika diuji lokal, jalankan server pada folder project seperti instruksi di atas.
 
-Halaman riwayat pembaruan adalah dokumen statis terpisah di `/changelog/index.html`, bukan state halaman SPA. Footer memakai URL berkas eksplisit agar dokumen tersebut tidak tertangkap fallback SPA; alias `/changelog` dan `/changelog/` juga diarahkan ke berkas statis pada konfigurasi hosting.
+Halaman riwayat pembaruan adalah dokumen statis terpisah di `/changelog/index.html`, bukan state halaman SPA. Footer memakai URL `/changelog` yang diatur agar dokumen tersebut tidak tertangkap fallback SPA; alias `/changelog/index.html` dan `/changelog/` juga diarahkan ke berkas statis pada konfigurasi hosting.
 
 ## 7. Pelacakan Shift Amil otomatis
 
@@ -350,7 +350,7 @@ README.md
 
 | Komponen        | Implementasi                                    |
 | --------------- | ----------------------------------------------- |
-| Frontend        | HTML, CSS, Vanilla JavaScript                   |
+| Frontend        | HTML, CSS, Vanilla JS                   |
 | Arsitektur      | Script modular berbasis IIFE dan global bridge  |
 | Penyimpanan     | `localStorage`                                  |
 | Autentikasi     | Simulasi browser-side, PBKDF2                   |

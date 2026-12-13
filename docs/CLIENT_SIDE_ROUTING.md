@@ -50,7 +50,7 @@ Subview autentikasi dipertahankan pada satu halaman login melalui parameter `vie
 
 ## Halaman statis di luar SPA
 
-`/changelog/index.html` adalah halaman HTML mandiri dengan stylesheet dan script timeline tersendiri; halaman ini bukan nilai `state.page` dan sengaja tidak didaftarkan pada `ROUTES`. Tautan footer harus mengarah langsung ke `/changelog/index.html`, bukan `/changelog/`, agar rewrite catch-all hosting tidak mengirimnya ke shell SPA dan menghasilkan 404. Netlify dan Vercel juga memiliki alias `/changelog` dan `/changelog/` menuju berkas statis tersebut. Navigasi ke dokumen ini memakai perpindahan dokumen browser (Back/Forward tetap bekerja secara native); setelah kembali ke aplikasi, navigasi halaman aplikasi kembali dikelola SPA router.
+`/changelog/index.html` adalah halaman HTML mandiri dengan stylesheet dan script timeline tersendiri; halaman ini bukan nilai `state.page` dan sengaja tidak didaftarkan pada `ROUTES`. Tautan footer harus mengarah langsung ke URL bersih `/changelog` (bukan `/changelog/index.html` maupun `/changelog/`) karena konfigurasi hosting telah mengecualikan `/changelog` dari rewrite catch-all SPA dan mengalihkan variasi URL lainnya secara kanonis ke `/changelog`. Navigasi ke dokumen ini memakai perpindahan dokumen browser (Back/Forward tetap bekerja secara native); setelah kembali ke aplikasi, navigasi halaman aplikasi kembali dikelola SPA router.
 
 Jangan menambahkan route changelog ke `ROUTES` kecuali halaman tersebut benar-benar dipindahkan ke renderer SPA dan lifecycle pencarian/timeline-nya diintegrasikan.
 

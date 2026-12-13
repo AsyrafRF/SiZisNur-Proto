@@ -1,15 +1,23 @@
-# Keep the standalone changelog document outside the SPA application shell.
+# Canonicalize /changelog/index.html and /changelog/ to clean /changelog URL
+[[redirects]]
+  from = "/changelog/index.html"
+  to = "/changelog"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/changelog/"
+  to = "/changelog"
+  status = 301
+  force = true
+
+# Serve the standalone changelog file cleanly at /changelog
 [[redirects]]
   from = "/changelog"
   to = "/changelog/index.html"
   status = 200
 
-[[redirects]]
-  from = "/changelog/"
-  to = "/changelog/index.html"
-  status = 200
-
-# SPA deep links must serve the existing application shell on first load.
+# SPA deep links
 [[redirects]]
   from = "/*"
   to = "/index.html"
