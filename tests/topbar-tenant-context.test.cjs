@@ -84,8 +84,19 @@ const appSource = fs.readFileSync(path.join(root, 'js/app.js'), 'utf8')
 const styles = fs.readFileSync(path.join(root, 'css/ui-enhancements.css'), 'utf8')
 const sw = fs.readFileSync(path.join(root, 'service-worker.js'), 'utf8')
 assert.match(appSource, /new Intl\.DateTimeFormat\(locale,\{day:'numeric',month:'long',year:'numeric'\}\)/)
-assert.match(styles, /@media \(max-width: 1285px\)[\s\S]*?\.topbar-desktop-actions \{ display: none; \}/, 'desktop actions collapse at the wide-tablet breakpoint')
-assert.match(styles, /@media \(max-width: 760px\)[\s\S]*?\.topbar-calendar \{ display: none; \}/, 'the clock and Hijri calendar hide only at the compact breakpoint')
-assert.match(styles, /\.account-dropdown\[hidden\] \{ display: none !important; \}/)
+assert.match(
+  styles,
+  /@media\s*\(max-width:\s*1285px\)[\s\S]*?\.topbar-desktop-actions\s*(?:,[^{]*)?\{\s*display\s*:\s*none\s*;?\s*\}/,
+  'desktop actions collapse at the wide-tablet breakpoint'
+)
+assert.match(
+  styles,
+  /@media\s*\(max-width:\s*760px\)[\s\S]*?\.topbar-calendar\s*(?:,[^{]*)?\{\s*display\s*:\s*none\s*;?\s*\}/,
+  'the clock and Hijri calendar hide only at the compact breakpoint'
+)
+assert.match(
+  styles,
+  /\.account-dropdown\[hidden\]\s*(?:,[^{]*)?\{\s*display\s*:\s*none\s*!important\s*;?\s*\}/
+)
 assert.match(sw, /sizisnur-shell-20261213-logout-confirmation-v1/)
 console.log('Topbar tenant context, local Hijri clock, compact account menu and membership logo checks passed.')
