@@ -87,5 +87,5 @@ assert.match(appSource, /new Intl\.DateTimeFormat\(locale,\{day:'numeric',month:
 assert.match(styles, /@media \(max-width: 1285px\)[\s\S]*?\.topbar-desktop-actions \{ display: none; \}/, 'desktop actions collapse at the wide-tablet breakpoint')
 assert.match(styles, /@media \(max-width: 760px\)[\s\S]*?\.topbar-calendar \{ display: none; \}/, 'the clock and Hijri calendar hide only at the compact breakpoint')
 assert.match(styles, /\.account-dropdown\[hidden\] \{ display: none !important; \}/)
-assert.match(sw, /sizisnur-shell-20261212-client-router-v3/)
+assert.match(sw, /sizisnur-shell-20261213-logout-confirmation-v1/)
 console.log('Topbar tenant context, local Hijri clock, compact account menu and membership logo checks passed.')

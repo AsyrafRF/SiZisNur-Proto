@@ -519,7 +519,7 @@
           renderRoot(); break
         }
         case 'theme': window.localStorage.setItem('sizisnur_theme', window.localStorage.getItem('sizisnur_theme') === 'dark' ? 'light' : 'dark'); renderRoot(); break
-        case 'logout': A.logout(); break
+        case 'logout': A.requestLogout(); break
         default: break
       }
     } catch (error) { A.toast(error.message || String(error), 'error') }

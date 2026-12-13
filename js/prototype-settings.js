@@ -363,7 +363,7 @@
           break
         }
         case 'reset-theme': window.localStorage.removeItem(A.THEMEKEY); A.render(); A.toast('Preferensi tema dikembalikan ke terang.'); break
-        case 'logout': A.logout(); break
+        case 'logout': A.requestLogout(); break
         default: break
       }
       if (action.startsWith('ask-') || action === 'cancel-confirm') return

@@ -1,5 +1,13 @@
 # Changelog SiZisNur Prototype
 
+## Konfirmasi logout lintas role — 13 Desember 2026
+
+- Tombol **Keluar / Keluar dari akun** pada workspace seluruh role lembaga, dropdown akun mobile, konsol Admin SiZisNur/root, Pengaturan Prototype, dan halaman pembatasan akses kini membuka dialog konfirmasi bertema SiZisNur terlebih dahulu.
+- Pengguna dapat memilih **Tetap di sini** untuk membatalkan atau **Ya, keluar** untuk melanjutkan logout. Sesi baru diakhiri setelah pilihan konfirmasi kedua.
+- Jalur `logout()` programatik tetap dipertahankan untuk kedaluwarsa sesi dan penegakan akses; penutupan shift otomatis Amil saat logout yang benar-benar dijalankan juga tetap menggunakan hook V5 yang sama.
+- Tidak mengubah schema, storage key, autentikasi, otorisasi role, pergantian akun, tenant context, maupun workflow transaksi/keuangan. Ditambahkan tes regresi untuk semua role dan seluruh entrypoint logout eksplisit.
+- Cache Service Worker dinaikkan ke `sizisnur-shell-20261213-logout-confirmation-v1`.
+
 ## Rute URL client-side dan navigasi Back/Forward — 12 Desember 2026
 
 - Menambahkan `js/router.js` sebagai lapisan routing terpusat di atas SPA Vanilla JavaScript yang sudah ada. Pemetaan URL menggunakan `state.page` dan renderer yang sama; navigasi internal memperbarui URL melalui History API tanpa reload dokumen.
