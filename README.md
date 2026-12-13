@@ -20,17 +20,23 @@
 
 # SiZisNur — Prototype Platform Pengelolaan Zakat, Infak & Sedekah
 
-# SiZisNur V5 — Prototype Revisi 7 Actor
+**<kbd>Jenis aplikasi</kbd>**\
+Prototype interaktif untuk alur pengelolaan zakat, infak, dan sedekah (ZIS).  
 
-**Jenis aplikasi:** prototype interaktif untuk alur pengelolaan zakat, infak, dan sedekah (ZIS).  
-**Teknologi:** HTML, CSS, JavaScript murni, SPA client-side dengan History API router, penyimpanan browser `localStorage`, service worker untuk cache shell, dan generator QR lokal.  
-**Status:** bahan evaluasi stakeholder. Bukan aplikasi transaksi zakat produksi dan belum boleh dipakai untuk mengelola uang, beras, atau data warga yang sebenarnya.
+**<kbd>Teknologi</kbd>**\
+HTML, CSS, JavaScript murni, SPA client-side dengan History API router, penyimpanan browser `localStorage`, service worker untuk cache shell, dan generator QR lokal.  
 
-**Istilah antarmuka:** kata **Lembaga** digunakan untuk organisasi pengelola ZIS yang terdaftar, misalnya masjid atau komunitas. Nama teknis internal seperti `tenantId` dan `db.tenants` tetap dipakai demi kompatibilitas data. Lihat *[docs/GLOSARIUM_TERMINOLOGI.md](/docs/GLOSARIUM_TERMINOLOGI.md)*.
+**<kbd>Status</kbd>**\
+Bahan evaluasi stakeholder. Bukan aplikasi transaksi zakat produksi dan belum boleh dipakai untuk mengelola uang, beras, atau data warga yang sebenarnya.
+
+**<kbd>Istilah antarmuka</kbd>**\
+Kata **Lembaga** digunakan untuk organisasi pengelola ZIS yang terdaftar, misalnya masjid atau komunitas. Nama teknis internal seperti `tenantId` dan `db.tenants` tetap dipakai demi kompatibilitas data. Lihat *[docs/GLOSARIUM_TERMINOLOGI.md](/docs/GLOSARIUM_TERMINOLOGI.md)*.
 
 ## 1. Konteks dan tujuan pembaruan
 
-Project awal merupakan prototype web statis SiZisNur dengan contoh lembaga, dashboard, penerimaan zakat, data Muzakki dan Mustahik, setoran Bendahara, penyaluran, laporan, serta acuan angka workbook 1447H/2026M. Revisi 12–13 November 2026 mengubah pembagian actor menjadi tujuh peran dan menyelaraskan alur dari persiapan data sampai laporan akhir.
+SiZisNur adalah aplikasi web <kbd>simulasi (prototype)</kbd> pengelolaan zakat, infak, dan sedekah (ZIS) untuk masjid dan komunitas perumahan yang memudahkan warga menghitung kewajiban, merencanakan pembayaran lewat akun mandiri atau formulir publik, lalu membawa struk QR untuk diverifikasi di meja panitia. Di sisi pengelola, aplikasi ini memisahkan tugas tujuh peran—mulai dari Admin, Muzakki, Operator, Amil, Bendahara, Relawan, hingga Pengurus—untuk mencatat penerimaan uang maupun beras, mencocokkan setoran dan koreksi, menyalurkan bantuan ke penerima yang layak dengan pemindaian QR, memantau ringkasan transparansi lewat Portal Publik, serta mengunduh laporan arsip, _**meski seluruh datanya masih tersimpan sementara di browser sebagai bahan evaluasi sebelum digunakan secara nyata**_.
+
+Project awal merupakan prototype web statis SiZisNur dengan contoh lembaga, dashboard, penerimaan zakat, data Muzakki dan Mustahik, setoran Bendahara, penyaluran, laporan, serta acuan angka workbook 1447H/2026M (Masjid An-Nur VPA & Marbella 2 Batam). Revisi 12–13 November 2026 mengubah pembagian actor menjadi tujuh peran dan menyelaraskan alur dari persiapan data sampai laporan akhir.
 
 Pembaruan ini mempertahankan modul dan angka workbook yang sudah ada, lalu menambahkan alur mandiri Muzakki, transaksi Pending yang diverifikasi Amil, serah terima kas multi-tahap, koreksi terkendali, batch distribusi, panduan tiap role, dukungan, laporan operasional umum, dan evaluasi keputusan yang masih memerlukan persetujuan stakeholder. Revisi 13 November mengembalikan kalkulasi otomatis ke form transaksi Muzakki, Operator, dan Amil serta menambahkan pemisahan kelebihan pembayaran dan konfirmasi sebelum simpan. Revisi 14 November menambahkan aktor **Admin SiZisNur** sebagai pengelola root platform yang terpisah dari tujuh role lembaga, memperluas Portal Publik untuk seluruh lembaga aktif, menambahkan verifikasi QR publik dengan kamera, serta menyediakan **Pengaturan Prototype** untuk ekspor/impor, reset, penghapusan data simulasi, dan pemeriksaan integritas.
 
