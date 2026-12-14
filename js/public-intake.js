@@ -198,12 +198,12 @@
     const domicileFields = window.__SIZISNUR_DOMICILE_FIELDS
       ? window.__SIZISNUR_DOMICILE_FIELDS(domicilePerson, tenantId)
       : '<div class="alert warn">Master wilayah lembaga belum tersedia. Hubungi Admin lembaga.</div>'
-    return `<section class="card pi-form-card"><div class="pi-step-label">LANGKAH 1 DARI 3 · IDENTITAS</div><h2>Isi data diri Anda</h2><p>Anda tidak perlu mendaftar akun atau login SiZisNur. Gunakan kontak aktif untuk menerima kode verifikasi simulasi.</p><form data-public-intake-form="identity" data-tenant-id="${esc(tenantId)}" data-require-contact="email-or-phone">
-      <div class="pi-card-scan"><b>Sudah memiliki Kartu Muzakki lembaga ini?</b><p>Scan QR pada kartu atau tempel token QR untuk mengisi identitas lebih cepat. Verifikasi OTP tetap wajib setelah pemindaian.</p><div class="scan-inline"><input id="pi-card-token" name="cardToken" type="text" autocomplete="off" placeholder="Tempel token QR kartu Muzakki (opsional)"><button type="button" class="btn" data-public-intake-action="lookup-card">Gunakan QR</button><button type="button" class="btn" data-public-intake-action="scan-card">Kamera</button><button type="button" class="btn" data-qr-image-trigger="pi-card-qr-image">Unggah gambar QR</button><input id="pi-card-qr-image" class="qr-image-input" type="file" accept="image/png,image/jpeg,image/webp,image/avif" data-qr-image-scan="public-card" hidden></div><video id="pi-card-camera" class="pi-card-camera" playsinline muted hidden></video>${session.scannedCardPersonId ? '<small class="tag ok">Kartu dikenali. Lanjutkan verifikasi OTP untuk memastikan kontak pemilik kartu.</small>' : ''}</div>
-      <div class="grid-form"><div class="field"><label for="pi-name">Nama lengkap *</label><input id="pi-name" name="name" required autocomplete="name" value="${esc(identityDraft?.name || '')}"></div><div class="field"><label for="pi-phone">Nomor WhatsApp / HP (opsional)</label><input id="pi-phone" name="phone" type="tel" inputmode="tel" maxlength="24" pattern="[+]?[0-9][0-9\s().-]{7,22}" data-contact-type="phone" autocomplete="tel" placeholder="08xxxxxxxxxx" value="${esc(identityDraft?.phone || '')}"></div><div class="field"><label for="pi-email">Email (opsional)</label><input id="pi-email" name="email" type="email" inputmode="email" maxlength="160" data-contact-type="email" autocomplete="email" placeholder="nama@email.com" value="${esc(identityDraft?.email || '')}"></div><div class="full" data-domicile-fields>${domicileFields}</div><div class="field full"><label for="pi-address">Alamat lengkap *</label><textarea id="pi-address" name="address" rows="3" required>${esc(identityDraft?.address || '')}</textarea></div><div class="full">${window.__SIZISNUR_DEPENDENT_FIELDS ? window.__SIZISNUR_DEPENDENT_FIELDS(identityDraft?.familyDependents || null) : ''}</div><div class="field"><label for="pi-otp-channel">Kirim OTP simulasi ke *</label><select id="pi-otp-channel" name="otpChannel"><option value="whatsapp" ${identityDraft?.otpChannel === 'email' || (!identityDraft?.phone && identityDraft?.email) ? '' : 'selected'}>Nomor WhatsApp</option><option value="email" ${identityDraft?.otpChannel === 'email' || (!identityDraft?.phone && identityDraft?.email) ? 'selected' : ''}>Email</option></select></div></div>
-      <div class="alert light">Jika memilih warga daerah, pilih RW dan RT sesuai Master Wilayah yang diatur Admin lembaga. Warga dari luar daerah tidak perlu memilih RW/RT lembaga. Sistem akan memeriksa transaksi pada lembaga dan periode ini setelah kode diverifikasi.</div>
+    return `<section class="card pi-form-card"><div class="pi-step-label">LANGKAH 1 DARI 3 · IDENTITAS</div><h2>Isi data diri Anda</h2><p>Gunakan satu kontak aktif untuk verifikasi. Nomor yang dimasukkan di sini harus terdaftar pada WhatsApp; SMS tidak didukung.</p><form data-public-intake-form="identity" data-tenant-id="${esc(tenantId)}" data-require-contact="email-or-phone">
+      <div class="pi-card-scan"><b>Sudah memiliki Kartu Muzakki lembaga ini?</b><p>Scan QR pada kartu atau tempel token QR untuk mengisi identitas lebih cepat. Verifikasi kontak tetap wajib setelah pemindaian.</p><div class="scan-inline"><input id="pi-card-token" name="cardToken" type="text" autocomplete="off" placeholder="Tempel token QR kartu Muzakki (opsional)"><button type="button" class="btn" data-public-intake-action="lookup-card">Gunakan QR</button><button type="button" class="btn" data-public-intake-action="scan-card">Kamera</button><button type="button" class="btn" data-qr-image-trigger="pi-card-qr-image">Unggah gambar QR</button><input id="pi-card-qr-image" class="qr-image-input" type="file" accept="image/png,image/jpeg,image/webp,image/avif" data-qr-image-scan="public-card" hidden></div><video id="pi-card-camera" class="pi-card-camera" playsinline muted hidden></video>${session.scannedCardPersonId ? '<small class="tag ok">Kartu dikenali. Lanjutkan verifikasi kontak untuk memastikan kontak pemilik kartu.</small>' : ''}</div>
+      <div class="grid-form"><div class="field"><label for="pi-name">Nama lengkap *</label><input id="pi-name" name="name" required autocomplete="name" value="${esc(identityDraft?.name || '')}"></div><div class="field"><label for="pi-phone">Nomor WhatsApp (opsional)</label><input id="pi-phone" name="phone" type="tel" inputmode="tel" maxlength="24" pattern="[+]?[0-9][0-9\s().-]{7,22}" data-contact-type="phone" autocomplete="tel" placeholder="08xxxxxxxxxx" value="${esc(identityDraft?.phone || '')}"><small>Pastikan nomor ini sudah terdaftar di WhatsApp. Nomor yang tidak terdaftar WhatsApp tidak dapat diverifikasi.</small></div><div class="field"><label for="pi-email">Email (opsional)</label><input id="pi-email" name="email" type="email" inputmode="email" maxlength="160" data-contact-type="email" autocomplete="email" placeholder="nama@email.com" value="${esc(identityDraft?.email || '')}"></div><div class="full" data-domicile-fields>${domicileFields}</div><div class="field full"><label for="pi-address">Alamat lengkap *</label><textarea id="pi-address" name="address" rows="3" required>${esc(identityDraft?.address || '')}</textarea></div><div class="full">${window.__SIZISNUR_DEPENDENT_FIELDS ? window.__SIZISNUR_DEPENDENT_FIELDS(identityDraft?.familyDependents || null) : ''}</div></div>
+      <div class="alert light">Jika email dan WhatsApp sama-sama diisi, Anda akan memilih satu kanal verifikasi pada langkah berikutnya. Kanal lainnya tidak akan dikirimi kode atau permintaan verifikasi. Jika memilih warga daerah, pilih RW dan RT sesuai Master Wilayah yang diatur Admin lembaga. Warga dari luar daerah tidak perlu memilih RW/RT lembaga.</div>
       <label class="check pi-consent"><input type="checkbox" name="consent" value="yes" required> Saya memahami bahwa ini formulir evaluasi simulasi, data disimpan lokal pada browser, dan saya tidak boleh memasukkan data pribadi atau pembayaran nyata.</label>
-      <div class="form-actions"><button type="submit" class="btn primary">Lanjutkan · Buat OTP demo</button></div></form></section>`
+      <div class="form-actions"><button type="submit" class="btn primary">Lanjutkan · Pilih verifikasi</button></div></form></section>`
   }
   function maskContact(value, channel) {
     const text = String(value || '')
@@ -216,18 +216,56 @@
     window.crypto.getRandomValues(bytes)
     return String(bytes[0] % 1000000).padStart(6, '0')
   }
+  function showPublicOtpMessage(session) {
+    const challenge = session?.otpChallenges?.[0]
+    if (!challenge) return
+    const simulator = window.__SIZISNUR_VERIFICATION_SIMULATION
+    if (!simulator) return
+    if (challenge.channel === 'email') {
+      simulator.showEmailMessage({ destination: maskContact(challenge.destination, 'email'), code: challenge.code })
+    } else {
+      simulator.showWhatsAppMessage({
+        destination: maskContact(challenge.destination, 'whatsapp'),
+        onVerify: () => {
+          try { verifyIdentityOtp({ data: { tapVerified: 'yes' } }, session, currentPublicContext()) }
+          catch (error) { A.toast(error.message || String(error), 'error') }
+        },
+      })
+    }
+  }
+  function startPublicOtp(session, channel) {
+    if (!session?.identity || !['email', 'whatsapp'].includes(channel)) throw new Error('Pilihan kanal verifikasi tidak tersedia.')
+    const destination = channel === 'email' ? session.identity.email : session.identity.phone
+    if (!destination) throw new Error('Kontak untuk kanal yang dipilih tidak tersedia.')
+    const nowMs = Date.now()
+    const challenge = {
+      channel, destination, code: channel === 'email' ? createOtp() : null,
+      verificationMode: channel === 'whatsapp' ? 'flowkirim-tap-to-verify-simulation' : 'email-otp-simulation',
+      createdAt: nowMs, expiresAt: nowMs + 5 * 60 * 1000, attempts: 0, resends: 0,
+      lastSentAt: nowMs, status: 'active', verifiedAt: null,
+    }
+    session.identity.otpChannel = channel
+    session.otpChallenges = [challenge]
+    session.otp = challenge.code
+    session.otpExpiresAt = challenge.expiresAt
+    session.otpAttempts = 0
+    session.otpResends = 0
+    session.otpLastSentAt = nowMs
+    session.stage = 'otp'
+    session.verifiedUntil = 0
+    A.render()
+    showPublicOtpMessage(session)
+    return challenge
+  }
   function otpForm(ctx, session) {
-    const channel = session.identity.otpChannel
-    const contact = channel === 'email' ? session.identity.email : session.identity.phone
-    const challenges = session.otpChallenges?.length ? session.otpChallenges : [{ channel: channel === 'email' ? 'email' : 'whatsapp', code: session.otp }]
-    const codeCards = challenges.map((item) => `<div class="pi-demo-otp"><small>KODE OTP DEMO · ${item.channel === 'email' ? 'EMAIL' : 'WHATSAPP'} · TIDAK DIKIRIM KE WHATSAPP / EMAIL</small><strong>${esc(item.code)}</strong><span>${item.channel === 'email' ? esc(maskContact(session.identity.email, 'email')) : esc(maskContact(session.identity.phone, 'phone'))}</span></div>`).join('')
-    const fields = challenges.map((item) => {
-      const contactValue = item.channel === 'email' ? session.identity.email : session.identity.phone
-      if (item.status === 'verified') return `<div class="alert light">✓ ${item.channel === 'email' ? 'Email' : 'Nomor HP'} ${esc(maskContact(contactValue, item.channel))} sudah diverifikasi.</div>`
-      const inputName = item.channel === channel ? 'otp' : `otp_${item.channel === 'email' ? 'email' : 'phone'}`
-      return `<div class="field"><label for="pi-otp-${item.channel}">Kode OTP ${item.channel === 'email' ? 'Email' : 'Nomor HP'} · ${esc(maskContact(contactValue, item.channel))}</label><input id="pi-otp-${item.channel}" name="${inputName}" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></div>`
-    }).join('')
-    return `<section class="card pi-form-card"><div class="pi-step-label">LANGKAH 2 DARI 3 · VERIFIKASI KONTAK</div><h2>Verifikasi identitas kontak</h2><p>Minimal satu kontak aktif wajib diisi. Semua kontak (email dan/atau nomor HP) yang Anda masukkan akan diverifikasi. Setiap kode berlaku 5 menit, maksimal 5 percobaan, dan maksimal 3 kali kirim ulang dengan jeda 30 detik.</p>${codeCards}<form data-public-intake-form="otp">${fields}<div class="form-actions"><button type="submit" class="btn primary">Verifikasi kode</button><button type="button" class="btn" data-public-intake-action="resend-otp">Buat ulang OTP demo</button><button type="button" class="btn ghost" data-public-intake-action="back-identity">Ubah data</button></div></form>${session.otpAttempts ? `<p class="caption">Percobaan gagal: ${session.otpAttempts}/5.</p>` : ''}</section>`
+    const challenge = session.otpChallenges?.[0]
+    if (!challenge) return '<section class="card pi-form-card"><div class="alert warn">Sesi verifikasi tidak ditemukan. Kembali dan mulai ulang.</div><button class="btn" data-public-intake-action="back-identity" type="button">Kembali</button></section>'
+    const isEmail = challenge.channel === 'email'
+    const contact = maskContact(challenge.destination, challenge.channel)
+    const input = isEmail
+      ? `<div class="field pi-otp-single-field"><label for="pi-otp-code">Kode verifikasi · ${esc(contact)}</label><input id="pi-otp-code" name="otp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required autofocus></div>`
+      : `<div class="pi-tap-verify-card"><span class="channel-icon">◉</span><h3>FlowKirim Verify · WhatsApp</h3><p>Permintaan verifikasi dibuat melalui simulasi ke <b>${esc(contact)}</b>. Ketuk tombol Tap-to-Verify pada pesan WhatsApp sementara untuk menyelesaikan proses tanpa mengetik kode.</p><button class="btn primary" type="button" data-public-intake-action="open-tap-verify">Tampilkan pesan Tap-to-Verify</button></div>`
+    return `<section class="card pi-form-card pi-otp-focus"><div class="pi-step-label">LANGKAH 2 DARI 3 · VERIFIKASI KONTAK</div><h2>${isEmail ? 'Masukkan kode verifikasi' : 'Konfirmasi WhatsApp'}</h2>${isEmail ? '<p>Masukkan kode 6 digit dari pesan email simulasi yang muncul sementara. Kode dapat disalin dari pesan tersebut.</p>' : '<p>Verifikasi WhatsApp tidak menggunakan kode manual. Selesaikan Tap-to-Verify pada pesan simulasi.</p>'}<form data-public-intake-form="otp">${input}<div class="form-actions">${isEmail ? `<button type="submit" class="btn primary">Verifikasi</button>` : ''}<button type="button" class="btn" data-public-intake-action="resend-otp">${isEmail ? 'Kirim ulang OTP' : 'Kirim ulang permintaan WhatsApp'}</button><button type="button" class="btn ghost" data-public-intake-action="back-identity">Batalkan proses</button></div></form><p class="caption">Berlaku 5 menit · maksimal 5 percobaan · maksimal 3 kali kirim ulang · jeda 30 detik.</p><p class="caption">Simulasi lokal. Tidak ada pesan sungguhan yang dikirim; SMS tidak didukung.</p>${session.otpAttempts ? `<p class="caption">Percobaan gagal: ${session.otpAttempts}/5.</p>` : ''}</section>`
   }
   function validPhoneInput(value) {
     const raw = String(value || '').trim()
@@ -257,7 +295,7 @@
     if (primary.length > 1) return { ambiguous: true, reason: 'Kontak terverifikasi terhubung ke lebih dari satu data warga. Petugas perlu memeriksa identitas secara langsung.' }
     if (primary.length === 1) {
       const found = primary[0]
-      if (secondary.length && !secondaryIds.has(found.id)) return { ambiguous: true, reason: 'Nomor HP dan email mengarah ke data yang berbeda. Hubungi petugas agar data tidak tertukar.' }
+      if (secondary.length && !secondaryIds.has(found.id)) return { ambiguous: true, reason: 'Nomor WhatsApp dan email mengarah ke data yang berbeda. Hubungi petugas agar data tidak tertukar.' }
       if (normalizeName(found.name) !== normalizeName(identity.name)) return { ambiguous: true, reason: 'Kontak ditemukan, tetapi nama tidak cocok dengan data sebelumnya. Petugas perlu memeriksa identitas sebelum transaksi dilanjutkan.' }
       return { person: found }
     }
@@ -315,7 +353,7 @@
     const sharedFields = window.__SIZISNUR_TRANSACTION_FORM_FIELDS
       ? window.__SIZISNUR_TRANSACTION_FORM_FIELDS('public', dependentCount, String(defaultDue), Boolean(familyDependents), ctx.period?.isRamadan === true)
       : '<div class="alert danger">Modul kalkulator transaksi bersama belum dimuat. Muat ulang prototype.</div>'
-    return `<section class="card pi-form-card"><div class="pi-step-label">LANGKAH 3 DARI 3 · RENCANA ZAKAT</div><h2>Rencana pembayaran zakat</h2><p>Identitas sudah diverifikasi melalui OTP simulasi. Rincian pembayaran menggunakan modul transaksi yang sama dengan input petugas dan Layanan Mandiri.</p><div class="pi-identity-summary"><b>${esc(session.identity.name)}</b><span>${esc(session.identity.phone)} · ${esc(session.identity.domicileStatus === 'non_daerah' ? 'Dari luar daerah' : 'Warga daerah lembaga')}</span><small>${esc(session.identity.address)}</small></div><form data-public-intake-form="transaction" data-tenant-id="${esc(ctx.link.tenantId)}" data-shared-tenant-id="${esc(ctx.link.tenantId)}">
+    return `<section class="card pi-form-card"><div class="pi-step-label">LANGKAH 3 DARI 3 · RENCANA ZAKAT</div><h2>Rencana pembayaran zakat</h2><p>Satu kontak pilihan sudah diverifikasi melalui simulasi. Rincian pembayaran menggunakan modul transaksi yang sama dengan input petugas dan Layanan Mandiri.</p><div class="pi-identity-summary"><b>${esc(session.identity.name)}</b><span>${esc(session.identity.phone)} · ${esc(session.identity.domicileStatus === 'non_daerah' ? 'Dari luar daerah' : 'Warga daerah lembaga')}</span><small>${esc(session.identity.address)}</small></div><form data-public-intake-form="transaction" data-tenant-id="${esc(ctx.link.tenantId)}" data-shared-tenant-id="${esc(ctx.link.tenantId)}">
       ${sharedFields}
       <div class="field"><label for="pi-note">Catatan untuk Amil (opsional)</label><textarea id="pi-note" name="note" rows="2"></textarea></div>
       <label class="check"><input type="checkbox" name="confirm" value="yes" required> Saya memahami ini rencana pembayaran berstatus Pending. Pembayaran baru sah setelah diterima, diperiksa, dan disahkan Amil.</label>
@@ -361,7 +399,7 @@
     const callNameDraft = String(session.identityCallNameDraft || '')
     const cards = visibleMatches.map((candidate) => `<article class="identity-match-card"><div class="identity-match-title"><b>${esc(A.displayName ? A.displayName(candidate, candidate.name) : candidate.name)}</b>${candidate.exact ? '<span class="tag warn">Nama sama</span>' : '<span class="tag info">Nama mirip</span>'}</div><div class="identity-match-meta"><span>Kontak: ${esc(identity.maskPhone(candidate.phone))} · ${esc(identity.maskEmail(candidate.email))}</span><span>Alamat: ${esc(identity.maskAddress(candidate.address))}</span></div><button type="button" class="btn sm primary" data-public-intake-action="name-match-same" data-identity-target="${esc(candidate.key)}">Ya, ini orang yang sama</button></article>`).join('')
     const pagination = totalPages > 1 ? `<nav class="identity-match-pagination" aria-label="Navigasi hasil pencocokan nama"><span class="caption">Menampilkan <b>${startIndex + 1}–${startIndex + visibleMatches.length}</b> dari <b>${matches.length}</b> kandidat</span><div class="identity-match-pagination-actions"><button type="button" class="btn sm" data-public-intake-action="name-match-page" data-page="${currentPage - 1}" ${currentPage <= 1 ? 'disabled' : ''}>Sebelumnya</button><span aria-live="polite">Halaman <b>${currentPage}</b> dari <b>${totalPages}</b></span><button type="button" class="btn sm" data-public-intake-action="name-match-page" data-page="${currentPage + 1}" ${currentPage >= totalPages ? 'disabled' : ''}>Selanjutnya</button></div></nav>` : ''
-    return `<section class="card pi-form-card"><div class="pi-step-label">LANGKAH 3 · KONFIRMASI IDENTITAS</div><h2>Nama terdaftar yang sama atau serupa ditemukan</h2><div class="alert warn"><b>Kontak yang Anda masukkan sudah diverifikasi melalui OTP.</b><p>Di lembaga ini terdapat nama lengkap yang sama atau mirip. Periksa kontak dan alamat terdaftar yang disamarkan sebelum memilih. OTP ini tidak membuktikan kepemilikan record orang yang sudah terdaftar. Jika memilih orang yang sama, kontak, alamat, dan data keluarga yang sudah terdaftar tidak akan ditimpa dari formulir publik. ${matches.length > pageSize ? `Terdapat ${matches.length} kandidat; ditampilkan ${pageSize} per halaman.` : ''}</p></div>${pagination}<div class="identity-match-list">${cards || '<div class="alert light">Data pembanding tidak lagi tersedia. Ulangi pengisian identitas.</div>'}</div>${pagination}<section class="identity-different"><h3>Orang yang berbeda?</h3><p>Isi nama panggilan / penanda. Nama panggilan harus berbeda hanya dari orang lain dengan nama lengkap yang sama persis di lembaga ini. Nama panggilan yang sama tetap boleh digunakan oleh orang dengan nama lengkap berbeda.</p><div class="field"><label for="pi-identity-callname">Nama panggilan / penanda *</label><input id="pi-identity-callname" data-public-identity-callname maxlength="50" autocomplete="nickname" placeholder="Contoh: Jo / Joko Utara" value="${esc(callNameDraft)}"></div><button type="button" class="btn" data-public-intake-action="name-match-different">Bukan orang yang sama · lanjutkan</button><button type="button" class="btn ghost" data-public-intake-action="back-identity">Ubah data</button></section></section>`
+    return `<section class="card pi-form-card"><div class="pi-step-label">LANGKAH 3 · KONFIRMASI IDENTITAS</div><h2>Nama terdaftar yang sama atau serupa ditemukan</h2><div class="alert warn"><b>Kontak pilihan yang Anda masukkan sudah diverifikasi melalui simulasi.</b><p>Di lembaga ini terdapat nama lengkap yang sama atau mirip. Periksa kontak dan alamat terdaftar yang disamarkan sebelum memilih. OTP ini tidak membuktikan kepemilikan record orang yang sudah terdaftar. Jika memilih orang yang sama, kontak, alamat, dan data keluarga yang sudah terdaftar tidak akan ditimpa dari formulir publik. ${matches.length > pageSize ? `Terdapat ${matches.length} kandidat; ditampilkan ${pageSize} per halaman.` : ''}</p></div>${pagination}<div class="identity-match-list">${cards || '<div class="alert light">Data pembanding tidak lagi tersedia. Ulangi pengisian identitas.</div>'}</div>${pagination}<section class="identity-different"><h3>Orang yang berbeda?</h3><p>Isi nama panggilan / penanda. Nama panggilan harus berbeda hanya dari orang lain dengan nama lengkap yang sama persis di lembaga ini. Nama panggilan yang sama tetap boleh digunakan oleh orang dengan nama lengkap berbeda.</p><div class="field"><label for="pi-identity-callname">Nama panggilan / penanda *</label><input id="pi-identity-callname" data-public-identity-callname maxlength="50" autocomplete="nickname" placeholder="Contoh: Jo / Joko Utara" value="${esc(callNameDraft)}"></div><button type="button" class="btn" data-public-intake-action="name-match-different">Bukan orang yang sama · lanjutkan</button><button type="button" class="btn ghost" data-public-intake-action="back-identity">Ubah data</button></section></section>`
   }
   function finalizePublicIdentity(ctx, session, person = null, callName = '') {
     const dataStore = ensureCollections()
@@ -520,68 +558,79 @@
     }, 450)
   }
   function beginIdentity(form, session, ctx) {
-    const data = Object.fromEntries(new FormData(form).entries())
+    const data = form?.data || Object.fromEntries(new FormData(form).entries())
     const name = String(data.name || '').trim()
     const phone = String(data.phone || '').trim()
     const email = String(data.email || '').trim()
     const address = String(data.address || '').trim()
-    let otpChannel = data.otpChannel || 'whatsapp'
-    if (!name || !address || (!phone && !email)) throw new Error('Nama, alamat, dan minimal satu kontak aktif (email atau nomor HP) wajib diisi.')
+    if (!name || !address || (!phone && !email)) throw new Error('Nama, alamat, dan minimal satu kontak aktif (email atau WhatsApp) wajib diisi.')
     if (data.consent !== 'yes') throw new Error('Konfirmasi bahwa Anda memahami batas simulasi wajib dicentang.')
-    if (phone && !validPhoneInput(phone)) throw new Error('Nomor HP hanya boleh berisi angka dan tanda pemisah yang wajar (9–15 digit).')
+    if (phone && !validPhoneInput(phone)) throw new Error('Nomor WhatsApp hanya boleh berisi angka dan tanda pemisah yang wajar (9–15 digit). Pastikan nomor terdaftar pada WhatsApp.')
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Format email belum valid.')
-    if (otpChannel === 'email' && !email) otpChannel = 'whatsapp'
-    if (otpChannel !== 'email' && !phone) otpChannel = 'email'
     if (session.scannedCardPersonId) {
       const cards = window.__SIZISNUR_MUZAKKI_CARDS
       const cardMatch = cards?.lookup?.(session.scannedCardToken, ctx.link.tenantId)
       const cardPerson = cardMatch?.person
       if (!cardPerson || cardPerson.id !== session.scannedCardPersonId) throw new Error('Kartu tidak lagi valid pada lembaga ini. Pindai ulang kartu yang benar.')
       if (normalizeName(name) !== normalizeName(cardPerson.name)) throw new Error('Nama harus sesuai dengan data pada kartu. Perubahan identitas perlu dibantu petugas lembaga.')
-      if (phone && normalizePhone(phone) !== normalizePhone(cardPerson.phone)) throw new Error('Nomor HP tidak sesuai dengan kartu Muzakki. Hubungi petugas untuk memperbarui kontak.')
+      if (phone && normalizePhone(phone) !== normalizePhone(cardPerson.phone)) throw new Error('Nomor WhatsApp tidak sesuai dengan kartu Muzakki. Hubungi petugas untuk memperbarui kontak.')
       if (email && normalizeEmail(email) !== normalizeEmail(cardPerson.email)) throw new Error('Email tidak sesuai dengan kartu Muzakki. Hubungi petugas untuk memperbarui kontak.')
     }
     if (!window.__SIZISNUR_SAVE_DOMICILE) throw new Error('Modul Master Wilayah belum tersedia. Muat ulang prototype.')
     const domicile = window.__SIZISNUR_SAVE_DOMICILE({}, data, ctx.link.tenantId)
     const submittedFamily = window.__SIZISNUR_PARSE_DEPENDENTS?.(data) || null
     const previousFamily = session.identity?.familyDependents || session.cardPrefill?.familyDependents || null
-    session.identity = { name, phone, email, address, ...domicile, familyDependents: submittedFamily || previousFamily, otpChannel }
-    const nowMs = Date.now()
+    session.identity = { name, phone, email, address, ...domicile, familyDependents: submittedFamily || previousFamily, otpChannel: null }
     session.otpChallenges = []
-    if (phone) session.otpChallenges.push({ channel: 'whatsapp', code: createOtp(), expiresAt: nowMs + 5 * 60 * 1000, attempts: 0, resends: 0, status: 'active' })
-    if (email) session.otpChallenges.push({ channel: 'email', code: createOtp(), expiresAt: nowMs + 5 * 60 * 1000, attempts: 0, resends: 0, status: 'active' })
-    session.otp = session.otpChallenges.find((item) => item.channel === (otpChannel === 'email' ? 'email' : 'whatsapp'))?.code || session.otpChallenges[0].code
-    session.otpExpiresAt = nowMs + 5 * 60 * 1000
+    session.otp = null
     session.otpAttempts = 0
     session.otpResends = 0
-    session.otpLastSentAt = nowMs
-    session.stage = 'otp'
+    session.otpLastSentAt = 0
     session.verifiedUntil = 0
-    A.render()
+    const channels = [ ...(email ? ['email'] : []), ...(phone ? ['whatsapp'] : []) ]
+    if (channels.length === 1) { startPublicOtp(session, channels[0]); return }
+    const options = channels.map((channel) => {
+      const destination = channel === 'email' ? email : phone
+      const label = channel === 'email' ? 'Gunakan email' : 'Gunakan WhatsApp'
+      const helper = channel === 'email' ? 'Kode 6 digit melalui pesan email simulasi.' : 'FlowKirim Verify · Tap-to-Verify tanpa kode manual.'
+      return `<button type="button" class="otp-channel-option" data-public-intake-action="choose-otp-channel" data-channel="${channel}"><span class="channel-icon">${channel === 'email' ? '✉' : '◉'}</span><span><b>${label}</b><small>${esc(maskContact(destination, channel))} · ${helper}</small></span></button>`
+    }).join('')
+    A.modal('Pilih satu kanal verifikasi', `<div class="auth-oauth-sim"><p>Email dan WhatsApp sama-sama tersedia. Pilih <b>satu saja</b> untuk verifikasi identitas ini. Kanal yang tidak dipilih tidak akan menerima kode atau permintaan.</p><div class="otp-channel-choice">${options}</div><div class="form-actions"><button type="button" class="btn ghost" data-public-intake-action="cancel-otp-choice">Batalkan proses</button></div></div>`)
   }
   function verifyIdentityOtp(form, session, ctx) {
-    const data = Object.fromEntries(new FormData(form).entries())
-    const challenges = session.otpChallenges?.length ? session.otpChallenges : [{ channel: session.identity.otpChannel === 'email' ? 'email' : 'whatsapp', code: session.otp, expiresAt: session.otpExpiresAt, attempts: session.otpAttempts, status: 'active' }]
-    if (challenges.some((item) => !item.code || Date.now() > item.expiresAt)) throw new Error('OTP demo sudah kedaluwarsa. Buat ulang OTP untuk melanjutkan.')
-    if (session.otpAttempts >= 5 || challenges.some((item) => item.attempts >= 5)) throw new Error('Batas percobaan OTP tercapai. Silakan mulai ulang formulir.')
-    for (const challenge of challenges) {
-      const inputName = challenge.channel === (session.identity.otpChannel === 'email' ? 'email' : 'whatsapp') ? 'otp' : `otp_${challenge.channel === 'email' ? 'email' : 'phone'}`
-      if (challenge.status === 'verified') continue
-      if (String(data[inputName] || '').trim() !== challenge.code) {
-        challenge.attempts += 1
-        session.otpAttempts += 1
-        if (challenge.attempts >= 5 || session.otpAttempts >= 5) challenge.status = 'locked'
-        A.render()
-        throw new Error(`Kode OTP ${challenge.channel === 'email' ? 'email' : 'nomor HP'} tidak sesuai. Periksa kembali kode demo yang ditampilkan.`)
-      }
-      challenge.status = 'verified'
-      challenge.verifiedAt = A.now()
+    const data = form?.data || Object.fromEntries(new FormData(form).entries())
+    const challenge = session.otpChallenges?.[0] || {
+      channel: session.identity?.otpChannel === 'email' ? 'email' : 'whatsapp', code: session.otp,
+      expiresAt: session.otpExpiresAt, attempts: session.otpAttempts, status: 'active',
     }
-    if (challenges.some((item) => item.status !== 'verified')) { A.render(); return }
+    if (!challenge || !session.identity) throw new Error('Sesi verifikasi tidak ditemukan. Ulangi pengisian identitas.')
+    if (challenge.status !== 'active') throw new Error(challenge.status === 'locked' ? 'Batas percobaan verifikasi tercapai. Silakan mulai ulang formulir.' : 'Sesi verifikasi tidak lagi aktif. Kirim ulang atau mulai ulang formulir.')
+    if (Date.now() > Number(challenge.expiresAt || 0)) {
+      challenge.status = 'expired'; challenge.code = null
+      window.__SIZISNUR_VERIFICATION_SIMULATION?.close?.()
+      A.render()
+      throw new Error('Sesi verifikasi sudah kedaluwarsa. Kirim ulang permintaan untuk melanjutkan.')
+    }
+    const verified = challenge.channel === 'whatsapp'
+      ? data.tapVerified === 'yes'
+      : String(data.otp || '').trim() === String(challenge.code || '')
+    if (!verified) {
+      challenge.attempts = Number(challenge.attempts || 0) + 1
+      session.otpAttempts = challenge.attempts
+      if (challenge.attempts >= 5) { challenge.status = 'locked'; challenge.code = null }
+      A.render()
+      throw new Error(challenge.channel === 'email'
+        ? (challenge.status === 'locked' ? 'Batas 5 percobaan verifikasi tercapai. Mulai ulang formulir.' : 'Kode verifikasi email tidak sesuai. Periksa kembali pesan demo.')
+        : 'Selesaikan Tap-to-Verify pada pesan WhatsApp simulasi.')
+    }
+    challenge.status = 'verified'
+    challenge.verifiedAt = A.now()
+    challenge.code = null
+    window.__SIZISNUR_VERIFICATION_SIMULATION?.close?.()
     const lookup = identityLookup(ctx.link.tenantId, session.identity)
     if (lookup.ambiguous) { session.stage = 'match'; session.lookupError = lookup.reason; session.personId = null; session.verifiedUntil = Date.now() + 10 * 60 * 1000; A.render(); return }
     if (session.scannedCardPersonId && lookup.person?.id !== session.scannedCardPersonId) {
-      session.stage = 'match'; session.lookupError = 'Kontak OTP tidak cocok dengan kartu yang dipindai. Pastikan nomor HP pemilik kartu yang diverifikasi.'; session.personId = null; session.verifiedUntil = Date.now() + 10 * 60 * 1000; A.render(); return
+      session.stage = 'match'; session.lookupError = 'Kontak terverifikasi tidak cocok dengan kartu yang dipindai. Pastikan nomor WhatsApp pemilik kartu yang diverifikasi.'; session.personId = null; session.verifiedUntil = Date.now() + 10 * 60 * 1000; A.render(); return
     }
     const identity = window.__SIZISNUR_IDENTITY
     const nameMatches = identity?.findMatches?.(ctx.link.tenantId, session.identity.name) || []
@@ -708,7 +757,7 @@
     const ctx = currentPublicContext()
     const session = ctx.link ? sessionFor(ctx.token) : null
     if (action === 'back-home') { stopPublicCardCamera(); state.page = A.user() ? (A.user().scope === 'platform' ? 'platform-admin' : 'dashboard') : 'landing'; state.publicIntakeToken = null; state.modal = null; A.render(); return }
-    if (action === 'back-identity') { stopPublicCardCamera(); if (session) { session.stage = 'identity'; session.otp = null; session.otpChallenges = []; session.verifiedUntil = 0; session.pendingNameMatches = null; session.nameMatchPage = 1; session.identityCallNameDraft = '' }; A.render(); return }
+    if (action === 'back-identity') { stopPublicCardCamera(); window.__SIZISNUR_VERIFICATION_SIMULATION?.close?.(); state.modal = null; if (session) { session.stage = 'identity'; session.otp = null; session.otpChallenges = []; session.verifiedUntil = 0; session.pendingNameMatches = null; session.nameMatchPage = 1; session.identityCallNameDraft = '' }; A.render(); return }
     if (action === 'name-match-page') {
       if (!session || session.stage !== 'duplicate-name' || Date.now() > session.verifiedUntil) throw new Error('Sesi verifikasi identitas sudah berakhir. Ulangi OTP.')
       const matches = window.__SIZISNUR_IDENTITY?.findMatches?.(ctx.link.tenantId, session.identity?.name) || []
@@ -727,17 +776,33 @@
     if (action === 'card-delivery-dismiss') { session.cardDelivery = null; A.render(); return }
     if (action === 'card-download-png') { window.__SIZISNUR_MUZAKKI_CARDS?.download?.(button.dataset.id, ctx.link.tenantId).catch((error) => A.toast(error.message || String(error), 'error')); return }
     if (action === 'card-download-pdf') { window.__SIZISNUR_MUZAKKI_CARDS?.print?.(button.dataset.id, ctx.link.tenantId); return }
-    if (action === 'resend-otp') {
-      if (!session?.identity) throw new Error('Isi identitas terlebih dahulu.')
-      const nowMs = Date.now()
-      if (Number(session.otpResends || 0) >= 3) throw new Error('Batas kirim ulang OTP tercapai. Mulai ulang formulir untuk meminta kode baru.')
-      if (nowMs - Number(session.otpLastSentAt || 0) < 30 * 1000) throw new Error('Tunggu 30 detik sebelum meminta OTP baru.')
-      ;(session.otpChallenges || []).filter((item) => item.status !== 'verified').forEach((item) => { item.code = createOtp(); item.expiresAt = nowMs + 5 * 60 * 1000; item.attempts = 0; item.status = 'active'; item.resends = Number(item.resends || 0) + 1 })
-      const primary = session.identity.otpChannel === 'email' ? 'email' : 'whatsapp'
-      session.otp = session.otpChallenges.find((item) => item.channel === primary)?.code || session.otpChallenges[0]?.code
-      session.otpExpiresAt = nowMs + 5 * 60 * 1000
-      session.otpAttempts = 0; session.otpResends = Number(session.otpResends || 0) + 1; session.otpLastSentAt = nowMs
+    if (action === 'choose-otp-channel') {
+      if (session?.stage !== 'identity' || !session.identity) throw new Error('Pilihan kanal verifikasi sudah tidak berlaku.')
+      state.modal = null
+      startPublicOtp(session, button.dataset.channel)
+      return
+    }
+    if (action === 'cancel-otp-choice') {
+      state.modal = null
+      if (session) { session.otpChallenges = []; session.otp = null; session.stage = 'identity' }
       A.render(); return
+    }
+    if (action === 'open-tap-verify') { showPublicOtpMessage(session); return }
+    if (action === 'resend-otp') {
+      if (!session?.identity || !session.otpChallenges?.length) throw new Error('Isi identitas dan pilih kanal verifikasi terlebih dahulu.')
+      const challenge = session.otpChallenges[0]
+      const nowMs = Date.now()
+      if (Number(challenge.resends || session.otpResends || 0) >= 3) throw new Error('Batas kirim ulang tercapai. Mulai ulang formulir untuk meminta verifikasi baru.')
+      if (nowMs - Number(challenge.lastSentAt || session.otpLastSentAt || 0) < 30 * 1000) throw new Error('Tunggu 30 detik sebelum meminta verifikasi baru.')
+      challenge.code = challenge.channel === 'email' ? createOtp() : null
+      challenge.createdAt = nowMs; challenge.expiresAt = nowMs + 5 * 60 * 1000
+      challenge.attempts = 0; challenge.resends = Number(challenge.resends || 0) + 1
+      challenge.lastSentAt = nowMs; challenge.status = 'active'; challenge.verifiedAt = null
+      session.otp = challenge.code; session.otpExpiresAt = challenge.expiresAt
+      session.otpAttempts = 0; session.otpResends = challenge.resends; session.otpLastSentAt = nowMs
+      A.render(); showPublicOtpMessage(session)
+      A.toast(challenge.channel === 'email' ? 'Pesan email simulasi baru ditampilkan.' : 'Permintaan FlowKirim Verify simulasi dibuat ulang.', 'success')
+      return
     }
     if (action === 'restart') { if (ctx.link) resetIntake(ctx.token); A.render(); return }
     if (action === 'cancel-back') { if (session) session.cancelTxId = null; A.render(); return }
@@ -824,7 +889,7 @@
   window.__SIZISNUR_PUBLIC_INTAKE = {
     createLink, revokeLink, findLink, portalUrl, currentPublicContext, identityLookup,
     activeTransactionsFor, canCancelPublic, createOtp, stopCamera: stopPublicCardCamera, getSession: () => intakeSession,
-    createPublicTransaction, cancelPublicTransaction, applyPublicCardToken, verifyIdentityOtp, beginIdentity, selectPublicNameMatch, createPublicDistinctPerson,
+    createPublicTransaction, cancelPublicTransaction, applyPublicCardToken, verifyIdentityOtp, beginIdentity, startPublicOtp, selectPublicNameMatch, createPublicDistinctPerson,
   }
   document.addEventListener('click', onClick)
   document.addEventListener('change', onChange)

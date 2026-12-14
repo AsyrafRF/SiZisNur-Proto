@@ -1,6 +1,6 @@
 # Kebijakan Password dan Ikon Login Sosial SiZisNur
 
-Tanggal implementasi: 9 Desember 2026  
+Pembaruan alur verifikasi: 14 Desember 2026  
 Cakupan: prototype browser SiZisNur V5; autentikasi tetap simulasi lokal.
 
 ## 1. Aturan password baru
@@ -34,18 +34,28 @@ Password login dan password saat ini hanya digunakan untuk autentikasi, sehingga
 
 Validasi otoritatif pada level alur prototype berada di `js/authentication.js` melalui `validateStrongPassword()`. UI progresif bukan pengganti validasi proses: setiap handler pembuatan/perubahan/reset password tetap memeriksa ulang sebelum menyimpan hash atau memulai tahap OTP.
 
-## 3. Ikon provider
+## 3. Simulasi OAuth2 provider
 
-Login sosial dan bagian **Akun tertaut & login cepat** menggunakan ikon brand Iconify untuk Google, Facebook, dan Microsoft. Ini hanya perubahan presentasi. Penautan/login provider tetap `local-simulation`, memerlukan OTP SiZisNur sesuai alur yang sudah ada, dan belum merupakan OAuth. Tidak ada token provider atau integrasi eksternal yang ditambahkan.
+Login sosial dan bagian **Akun tertaut & login cepat** menggunakan provider Google, Facebook, dan Microsoft. Setiap tombol membuka layar persetujuan tiruan yang meniru alur OAuth2 PocketBase. Pengguna dapat menyetujui penautan atau login; status tautan provider disimpan sebagai metadata lokal. Ini belum melakukan OAuth2 aktual: tidak ada redirect provider, callback, SDK, token, endpoint, maupun server PocketBase yang dipanggil. Login sosial simulasi tidak membuat challenge OTP email/WhatsApp tambahan.
 
 ## 4. Batas keamanan prototype
 
-Akun, hash PBKDF2, dan OTP masih diproses di browser/perangkat lokal. Tidak ada backend autentikasi, rate limit server-side, pengiriman OTP nyata, OAuth, atau manajemen sesi server. Kebijakan ini meningkatkan konsistensi validasi UX dan proses lokal, tetapi tidak menjadikan prototype siap produksi. Akun demo bawaan yang sudah ada dipertahankan untuk kompatibilitas skenario demonstrasi; jangan gunakan kredensial demo sebagai standar password akun nyata.
+Akun, hash PBKDF2, dan OTP masih diproses di browser/perangkat lokal. Tidak ada backend autentikasi, rate limit server-side, pengiriman email/WhatsApp nyata, OAuth2 PocketBase aktual, atau manajemen sesi server. Kebijakan ini meningkatkan konsistensi validasi UX dan proses lokal, tetapi tidak menjadikan prototype siap produksi. Akun demo bawaan yang sudah ada dipertahankan untuk kompatibilitas skenario demonstrasi; jangan gunakan kredensial demo sebagai standar password akun nyata.
 
 ## 5. Berkas terkait
 
-- `js/authentication.js` — validasi password di jalur proses dan markup autentikasi.
+- `js/authentication.js` — validasi password, pilihan kanal verifikasi tunggal, dan simulasi OAuth2 provider.
+- `js/verification-simulation.js` — pop-up pesan email sementara dengan salin OTP sekali klik dan pesan WhatsApp Tap-to-Verify simulasi.
 - `js/password-strength.js` — interaksi progresif dan konfirmasi password.
 - `css/password-strength.css` — styling tema SiZisNur.
 - `index.html` — pemuatan aset baru.
 - `service-worker.js` — cache shell versi baru.
+
+
+## 6. Verifikasi kontak pada semua jalur — 14 Desember 2026
+
+Setiap proses verifikasi hanya memakai **satu kanal pilihan**. Jika email dan WhatsApp tersedia, aplikasi menampilkan modal pemilihan sebelum challenge dibuat. Email memakai kode enam digit pada pop-up pesan sementara yang tertutup otomatis setelah 20 detik dan menyediakan tombol salin satu klik. WhatsApp memakai simulasi FlowKirim Verify dengan Tap-to-Verify tanpa kode manual. Nomor yang diverifikasi harus benar-benar terdaftar di WhatsApp; SMS tidak didukung.
+
+Batas simulasi: challenge berlaku 5 menit, maksimal 5 percobaan, maksimal 3 kali kirim ulang, dan jeda kirim ulang 30 detik. Setelah minimal satu kontak akun terverifikasi, login berikutnya tidak memaksa verifikasi kontak kedua. Kontak kedua tetap dapat diverifikasi terpisah melalui **Akun & Keamanan**.
+
+Tautan akun Google/Facebook/Microsoft tetap hanya simulasi OAuth2 PocketBase lokal. Tidak ada koneksi aktual ke PocketBase atau penyedia identitas.

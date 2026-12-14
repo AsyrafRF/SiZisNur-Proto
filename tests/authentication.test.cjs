@@ -63,10 +63,15 @@ function submitAuthForm(authForm, data, extra = {}) {
 }
 function assertRejected(promise, pattern) { return assert.rejects(promise, pattern) }
 
-async function completeOtpFlow() {
+async function completeOtpFlow(preferredChannel = 'email') {
+  if (!bridge.state.authFlow && bridge.state.authPendingOtpFlow) {
+    const available = bridge.state.authPendingOtpFlow.channels.map((item) => item.channel)
+    auth.chooseOtpChannel(available.includes(preferredChannel) ? preferredChannel : available[0])
+  }
   const challenges = auth.getOtpChallenges()
-  assert.ok(challenges.length, 'an OTP challenge must exist for the active flow')
-  const data = Object.fromEntries(challenges.filter((item) => item.status !== 'verified').map((item) => [`otp_${item.channel}`, item.code]))
+  assert.equal(challenges.length, 1, 'exactly one channel challenge must exist for an active verification flow')
+  const challenge = challenges[0]
+  const data = challenge.channel === 'whatsapp' ? { tapVerified: 'yes' } : { otp: challenge.code }
   await submitAuthForm('verify-otp', data)
 }
 
@@ -122,7 +127,7 @@ async function completeOtpFlow() {
   bridge.state.authView = 'login-muzakki'
   bridge.render()
   html = elements.app.innerHTML
-  assert.ok(html.includes('Email, Nomor HP, atau Username'))
+  assert.ok(html.includes('Email, Nomor WhatsApp, atau Username'))
   assert.ok(html.includes('autocomplete="current-password"'))
   assert.ok(html.includes('Tidak punya akun?'))
   assert.ok(html.includes('data-auth-social="Google"'))
@@ -136,7 +141,7 @@ async function completeOtpFlow() {
   bridge.render()
   html = elements.app.innerHTML
   assert.ok(html.includes('Nama lengkap'))
-  assert.ok(html.includes('Nomor HP'))
+  assert.ok(html.includes('Nomor WhatsApp'))
   assert.ok(html.includes('Alamat lengkap'))
   assert.ok(html.includes('Buat password'))
 
@@ -146,14 +151,17 @@ async function completeOtpFlow() {
     name: 'Muzakki Uji Login', phone: '081299991111', email: 'muzakki.auth@example.invalid',
     address: 'Alamat Uji Login, Batam', password: 'MuzakkiStrong#2026!', passwordConfirm: 'MuzakkiStrong#2026!',
   })
-  assert.equal(bridge.state.authFlow.purpose, 'register-muzakki')
-  assert.equal(auth.getOtpChallenges().map((item) => item.channel).sort().join(','), 'email,phone')
-  await completeOtpFlow()
+  assert.equal(bridge.state.authPendingOtpFlow.purpose, 'register-muzakki', 'two available contacts require a one-channel choice before OTP')
+  assert.equal(auth.getOtpChallenges().length, 0, 'no challenge is issued before the user chooses a channel')
+  assert.deepEqual(Array.from(bridge.state.authPendingOtpFlow.channels.map((item) => item.channel)).sort(), ['email', 'whatsapp'])
+  auth.chooseOtpChannel('email')
+  assert.equal(Array.from(auth.getOtpChallenges(), (item) => item.channel).join(','), 'email', 'only the selected email channel gets a challenge')
+  await completeOtpFlow('email')
   const registered = bridge.db.users.find((user) => user.email === 'muzakki.auth@example.invalid')
   assert.ok(registered)
   assert.equal(registered.role, 'Muzakki')
   assert.ok(registered.emailVerifiedAt, 'email is marked verified only after OTP')
-  assert.ok(registered.phoneVerifiedAt, 'phone is marked verified only after OTP')
+  assert.equal(registered.phoneVerifiedAt, null, 'the unselected WhatsApp contact is not verified in the same flow')
   assert.equal(registered.tenantId, null)
   assert.equal(bridge.db.users.length, beforeUsers + 1)
   assert.equal(bridge.db.accounts.length, beforeAccounts + 1)
@@ -170,7 +178,7 @@ async function completeOtpFlow() {
     name: 'Muzakki Hanya Nomor', phone: '081299991121', email: '', address: 'Alamat Phone Only',
     password: 'PhoneOnlyStrong#2026!', passwordConfirm: 'PhoneOnlyStrong#2026!',
   });
-  assert.equal(auth.getOtpChallenges().map((item) => item.channel).join(','), 'phone');
+  assert.equal(auth.getOtpChallenges().map((item) => item.channel).join(','), 'whatsapp');
   await completeOtpFlow();
   const phoneOnly = bridge.db.users.find((item) => item.phone === '081299991121');
   assert.ok(phoneOnly && phoneOnly.phoneVerifiedAt, 'phone-only registration succeeds after phone OTP');
@@ -193,7 +201,7 @@ async function completeOtpFlow() {
     password: 'InvalidContact#1', passwordConfirm: 'InvalidContact#1',
   });
   assert.equal(bridge.db.users.length, beforeInvalidRegistration, 'alphabetic characters are rejected in phone-only account registration');
-  await assertRejected(auth.authenticate('0812ABCD1234', 'PhoneOnlyStrong#2026!', 'muzakki'), /nomor HP/);
+  await assertRejected(auth.authenticate('0812ABCD1234', 'PhoneOnlyStrong#2026!', 'muzakki'), /nomor WhatsApp/);
 
   bridge.logout()
   bridge.state.page = 'login'
@@ -217,8 +225,8 @@ async function completeOtpFlow() {
   bridge.state.page = 'users'
   bridge.render()
   html = elements.app.innerHTML
-  assert.ok(html.includes('Nomor HP'), 'account management table includes phone')
-  assert.ok(html.includes('Kontak belum') || html.includes('nomor HP'), 'contact requirement is disclosed')
+  assert.ok(html.includes('Nomor WhatsApp'), 'account management table includes phone')
+  assert.ok(html.includes('Kontak belum') || html.includes('nomor WhatsApp'), 'contact requirement is disclosed')
   bridge.state.page = 'prototype'
   bridge.render()
   html = elements.app.innerHTML
@@ -243,12 +251,30 @@ async function completeOtpFlow() {
   assert.equal(staff.phone, '081299998001')
   assert.equal(await auth.verifyPassword('PetugasTest#1', staff.passwordAuth), true)
   await auth.authenticate('petugas.auth@example.invalid', 'PetugasTest#1', 'panitia', 'Operator')
-  assert.equal(bridge.state.authFlow.purpose, 'login', 'new staff contact verification is required on first login')
+  assert.equal(bridge.state.authPendingOtpFlow.purpose, 'login', 'new staff contact verification is required on first login')
   await completeOtpFlow()
-  assert.ok(staff.emailVerifiedAt && staff.phoneVerifiedAt)
+  assert.ok(staff.emailVerifiedAt, 'email was selected for the initial staff login verification')
+  assert.equal(staff.phoneVerifiedAt, null, 'unselected WhatsApp is not verified in the same login flow')
   assert.equal(bridge.session.userId, staff.id)
   await auth.authenticate('081299998001', 'PetugasTest#1', 'panitia', 'Operator')
-  assert.equal(bridge.session.userId, staff.id, 'Panitia can sign in using the normalized mobile number')
+  assert.equal(bridge.state.authFlow, null, 'one verified contact is sufficient for subsequent login')
+  assert.equal(staff.phoneVerifiedAt, null, 'the other contact remains unverified until the user chooses to verify it')
+  assert.equal(bridge.session.userId, staff.id, 'Panitia can sign in using the normalized WhatsApp number after one contact has been verified')
+  auth.startOtpFlow({ purpose: 'account-verify', user: staff, channels: auth.contactChannels(staff, true), origin: 'account' })
+  assert.equal(Array.from(auth.getOtpChallenges(), (item) => item.channel).join(','), 'whatsapp', 'the optional remaining contact can be verified separately')
+  await completeOtpFlow('whatsapp')
+  assert.ok(staff.phoneVerifiedAt, 'optional WhatsApp verification can be completed from account security')
+
+  // PocketBase OAuth2 is simulated locally: linking and provider login do not create OTP challenges.
+  const socialBefore = staff.socialAccounts?.length || 0
+  auth.completeOAuthSimulation('Google', 'link', staff.id)
+  assert.equal(staff.socialAccounts.length, socialBefore + 1)
+  assert.equal(staff.socialAccounts.at(-1).mode, 'pocketbase-oauth2-simulation')
+  assert.equal(auth.getOtpChallenges().length, 0, 'OAuth linking does not issue an OTP challenge')
+  bridge.logout()
+  auth.completeOAuthSimulation('Google', 'login', staff.id)
+  assert.equal(bridge.session.userId, staff.id, 'a linked account can sign in through the simulated OAuth2 flow')
+  assert.ok(elements.app.innerHTML.includes('Akun tertaut') || bridge.state.page !== 'login')
 
   // The same person may hold another role with the same email and phone.
   bridge.login('US-ADM', false)
@@ -289,7 +315,7 @@ async function completeOtpFlow() {
   }
   await authSubmit(makeSubmitEvent(duplicatePhoneForm))
   assert.equal(bridge.db.users.length, beforeDuplicate, 'duplicate normalized phone in the same role is rejected')
-  assert.ok(elements['toast-host'].innerHTML.includes('nomor HP tersebut sudah terdaftar'))
+  assert.ok(elements['toast-host'].innerHTML.includes('nomor WhatsApp tersebut sudah terdaftar'))
 
   // A matching full name is not used as a uniqueness key, but a call-name is required for different people.
   const sameNameNoCallName = {
@@ -317,8 +343,8 @@ async function completeOtpFlow() {
     name: 'Lembaga Uji Auth', contact: 'Penanggung Jawab Uji', email: applicationEmail,
     phone: '081200000099', address: 'Alamat Uji Auth', terms: 'on',
   })
-  assert.equal(bridge.state.authFlow.purpose, 'institution-application')
-  await completeOtpFlow()
+  assert.equal(bridge.state.authPendingOtpFlow.purpose, 'institution-application')
+  await completeOtpFlow('email')
   const application = bridge.db.applications.find((item) => item.email === applicationEmail)
   assert.ok(application)
   assert.equal(application.status, 'menunggu')
@@ -354,9 +380,11 @@ async function completeOtpFlow() {
   bridge.state.page = 'login'
   bridge.state.authView = 'login-panitia'
   await auth.authenticate(applicationEmail, 'AdminUjiBaru#1', 'panitia')
+  if (bridge.state.authPendingOtpFlow) await completeOtpFlow('whatsapp')
+  else if (bridge.state.authFlow) await completeOtpFlow('whatsapp')
   assert.equal(bridge.session.userId, initialAdmin.id)
 
-  // Login-screen password recovery verifies every available contact before replacing the hash.
+  // Login-screen password recovery verifies one selected available contact before replacing the hash.
   bridge.logout()
   bridge.state.page = 'login'
   bridge.state.authView = 'login-muzakki'
@@ -431,7 +459,7 @@ async function completeOtpFlow() {
   await completeOtpFlow()
   await submitAuthForm('reset-password', { password: 'AdminRecovered#7', passwordConfirm: 'AdminRecovered#7' })
   assert.equal(await auth.verifyPassword('AdminRecovered#7', seedAdmin.passwordAuth), true)
-  assert.ok(seedAdmin.emailVerifiedAt && seedAdmin.phoneVerifiedAt, 'successful account recovery also verifies the contacts used for OTP')
+  assert.ok(seedAdmin.emailVerifiedAt, 'successful account recovery verifies the selected email contact')
 
   assert.ok(bridge.db.authOtpChallenges.length >= 8, 'OTP challenge metadata is retained for local audit/debugging')
 

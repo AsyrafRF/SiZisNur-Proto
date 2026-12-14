@@ -1,5 +1,17 @@
 # Changelog SiZisNur Prototype
 
+## Simulasi verifikasi satu kanal dan kanal autentikasi — 14 Desember 2026
+
+- Meninjau keseluruhan jalur autentikasi dan kontak yang diverifikasi: registrasi akun Muzakki, pengajuan lembaga, login saat kontak belum diverifikasi, pemulihan/penggantian password, Akun & Keamanan, Formulir Publik, akun Admin awal, serta pengecualian Input Konter. Alur transaksi, role/tenant, membership, dan aturan bisnis di luar kebutuhan verifikasi tetap dipertahankan.
+- Mengubah proses email + WhatsApp agar meminta pilihan kanal terlebih dahulu dan hanya membuat satu challenge. Kontak yang tidak dipilih tidak diminta diverifikasi pada proses yang sama; login normal berikutnya cukup dengan minimal satu kontak yang sudah diverifikasi.
+- Menambahkan `js/verification-simulation.js`: pop-up pesan email dengan OTP enam digit, tombol salin satu klik, auto-dismiss 20 detik, serta pop-up WhatsApp FlowKirim Verify Tap-to-Verify tanpa kode manual.
+- Mempertahankan masa berlaku 5 menit, maksimum 5 percobaan, maksimum 3 kirim ulang, dan cooldown 30 detik. Halaman verifikasi difokuskan pada satu input kode untuk email atau tindakan Tap-to-Verify untuk WhatsApp, dengan aksi kirim ulang dan pembatalan.
+- Menambahkan simulasi persetujuan OAuth2 PocketBase untuk Google, Facebook, dan Microsoft tanpa redirect, provider, SDK, token, endpoint, atau server PocketBase aktual. Semua jalur OTP/SMS diubah menjadi kanal email/WhatsApp; SMS masih boleh dipilih hanya untuk antrean notifikasi umum simulasi, bukan OTP.
+- Memperjelas label dan keterangan nomor WhatsApp pada bagian akun yang membutuhkan verifikasi. Input Konter tetap menerima nomor HP/WhatsApp tanpa OTP karena petugas mengonfirmasi identitas secara langsung dan tatap muka.
+- Memperbarui README, panduan autentikasi, panduan Akun & Keamanan, evaluasi Portal Publik, skenario UAT, hasil QA, tutorial dalam aplikasi, serta menambahkan `docs/VERIFIKASI_AKUN_SIMULASI.md`. Cache Service Worker dinaikkan ke `sizisnur-shell-20261214-verification-simulation-v1`.
+- Menambahkan tes popup salin kode/auto-dismiss/close dan Tap-to-Verify. Verifikasi akhir: `node --test tests/*.test.cjs` — **71/71 test lulus dari 45 file test**; pemeriksaan sintaks seluruh JavaScript dan Service Worker lulus.
+- Semua integrasi email, WhatsApp/FlowKirim, OAuth, dan PocketBase tetap simulasi lokal. Tidak ada pesan atau autentikasi provider sungguhan yang dijalankan.
+
 ## Konfirmasi logout lintas role — 13 Desember 2026
 
 - Tombol **Keluar / Keluar dari akun** pada workspace seluruh role lembaga, dropdown akun mobile, konsol Admin SiZisNur/root, Pengaturan Prototype, dan halaman pembatasan akses kini membuka dialog konfirmasi bertema SiZisNur terlebih dahulu.

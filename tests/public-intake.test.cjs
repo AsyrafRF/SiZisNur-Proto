@@ -112,7 +112,8 @@ assert.match(fs.readFileSync(path.join(__dirname, '..', 'css', 'style.css'), 'ut
 assert.ok(elements.app.innerHTML.includes('Tanggungan keluarga (opsional)'), 'public identity form should expose optional family dependent fields')
 assert.ok(elements.app.innerHTML.includes('jumlah saja (privasi nama keluarga)'), 'public form should offer count-only input for privacy')
 assert.ok(elements.app.innerHTML.includes('data-require-contact="email-or-phone"'), 'public form enforces one contact as a minimum')
-assert.ok(elements.app.innerHTML.includes('Nomor WhatsApp / HP (opsional)'))
+assert.ok(elements.app.innerHTML.includes('Nomor WhatsApp (opsional)'))
+assert.ok(elements.app.innerHTML.includes('Nomor yang dimasukkan di sini harus terdaftar pada WhatsApp'))
 assert.ok(elements.app.innerHTML.includes('Email (opsional)'))
 assert.ok(elements.app.innerHTML.includes('pi-card-token') && elements.app.innerHTML.includes('data-public-intake-action=\"scan-card\"'), 'public identity form offers QR card scan and manual token entry')
 assert.ok(!elements.app.innerHTML.includes('Muzakki Demo 01'), 'private tenant records must not be exposed before OTP')
@@ -122,6 +123,7 @@ const annurArea = A.db.areas.find((item) => item.tenantId === 'TN-ANNUR' && item
 const annurRw = A.db.rws.find((item) => item.tenantId === 'TN-ANNUR' && item.areaId === annurArea?.id && item.active !== false)
 const annurRt = A.db.rts.find((item) => item.tenantId === 'TN-ANNUR' && item.rwId === annurRw?.id && item.active !== false)
 assert.ok(annurArea && annurRw && annurRt, 'default institution should provide a valid Master Wilayah hierarchy')
+const publicContext = portal.currentPublicContext()
 const identity = newForm('identity', {
   name: 'Warga Uji Publik', phone: '081299998877', email: 'warga.uji@example.invalid',
   address: 'Alamat simulasi, RT 01', domicileStatus: 'warga_daerah', areaId: annurArea.id, rwId: annurRw.id, rtId: annurRt.id,
@@ -133,15 +135,22 @@ const identity = newForm('identity', {
 })
 fireSubmit(identity)
 let session = portal.getSession()
+assert.equal(session.stage, 'identity', 'two supplied contacts are presented for channel choice before issuing an OTP')
+assert.equal(session.otpChallenges.length, 0, 'no email or WhatsApp challenge is created before selection')
+assert.ok(elements['modal-root'].innerHTML.includes('Pilih satu kanal verifikasi'))
+portal.startPublicOtp(session, 'whatsapp')
 assert.equal(session.stage, 'otp')
-assert.ok(elements.app.innerHTML.includes('KODE OTP DEMO'))
-assert.ok(elements.app.innerHTML.includes('TIDAK DIKIRIM KE WHATSAPP'))
-const otp = session.otp
-const emailOtp = session.otpChallenges.find((item) => item.channel === 'email').code
-fireSubmit(newForm('otp', { otp, otp_email: emailOtp }))
+assert.equal(session.otpChallenges.length, 1, 'public intake creates exactly one challenge for the selected contact')
+assert.equal(session.otpChallenges[0].channel, 'whatsapp')
+assert.equal(session.otpChallenges[0].code, null, 'WhatsApp FlowKirim simulation does not create a manual OTP')
+assert.ok(elements.app.innerHTML.includes('FlowKirim Verify'))
+assert.ok(elements.app.innerHTML.includes('open-tap-verify'))
+assert.ok(!elements.app.innerHTML.includes('name="otp"'), 'WhatsApp verification page does not show a manual code input')
+portal.verifyIdentityOtp(newForm('otp', { tapVerified: 'yes' }), session, publicContext)
 session = portal.getSession()
 assert.equal(session.stage, 'match')
-assert.ok(session.otpChallenges.every((item) => item.status === 'verified'), 'public intake verifies every populated contact channel')
+assert.equal(session.otpChallenges.length, 1)
+assert.equal(session.otpChallenges[0].status, 'verified', 'the selected WhatsApp challenge alone is verified')
 assert.ok(session.personId, 'new identity is registered only after successful OTP verification')
 const publicPerson = A.db.persons.find((person) => person.id === session.personId && person.tenantId === 'TN-ANNUR')
 assert.ok(publicPerson, 'public OTP verification creates a tenant-scoped Muzakki identity before transaction entry')
@@ -163,14 +172,13 @@ assert.match(cardNotice.cardImageMarkup, /<image[^>]+assets\/sizisnur-logo-mark\
 assert.doesNotMatch(cardNotice.cardImageMarkup, /tenant-brand-platform/, 'notification card keeps only the institution as the foreground brand')
 assert.ok(elements.app.innerHTML.includes('pi-card-delivery-overlay'), 'public card delivery simulation appears as an in-browser popup')
 
-// Public identity accepts either contact independently, but verifies every contact that is supplied.
-const publicContext = portal.currentPublicContext()
+// Public identity accepts either contact independently, but verifies only the selected channel.
 assert.throws(() => portal.beginIdentity(newForm('identity', {
   name: 'Tanpa Kontak', phone: '', email: '', address: 'Alamat uji', domicileStatus: 'non_daerah', consent: 'yes',
 }), session, publicContext), /minimal satu kontak aktif/i, 'public form rejects an identity without either contact')
 assert.throws(() => portal.beginIdentity(newForm('identity', {
   name: 'Nomor Tidak Valid', phone: '0812ABCD1234', email: '', address: 'Alamat uji', domicileStatus: 'non_daerah', consent: 'yes',
-}), session, publicContext), /Nomor HP/i, 'public form rejects alphabetic characters in phone numbers')
+}), session, publicContext), /Nomor WhatsApp/i, 'public form rejects alphabetic characters in WhatsApp numbers')
 
 session.stage = 'identity'; session.identity = null; session.cardPrefill = null; session.cardDelivery = null
 session.scannedCardPersonId = null; session.scannedCardToken = null
@@ -194,7 +202,8 @@ portal.beginIdentity(newForm('identity', {
 assert.equal(session.identity.otpChannel, 'whatsapp', 'phone-only identity automatically uses WhatsApp OTP')
 assert.equal(session.otpChallenges.length, 1)
 assert.equal(session.otpChallenges[0].channel, 'whatsapp')
-portal.verifyIdentityOtp(newForm('otp', { otp: session.otpChallenges[0].code }), session, publicContext)
+assert.equal(session.otpChallenges[0].code, null, 'WhatsApp uses Tap-to-Verify instead of an OTP code')
+portal.verifyIdentityOtp(newForm('otp', { tapVerified: 'yes' }), session, publicContext)
 assert.equal(session.stage, 'match')
 const phoneOnlyPerson = A.db.persons.find((person) => person.id === session.personId)
 assert.ok(phoneOnlyPerson && phoneOnlyPerson.phone === '081299997711' && phoneOnlyPerson.email === '')
@@ -205,16 +214,18 @@ session.stage = 'identity'; session.identity = null; session.cardPrefill = null;
 session.scannedCardPersonId = null; session.scannedCardToken = null
 portal.applyPublicCardToken(publicCardToken, publicContext, session)
 assert.equal(session.scannedCardPersonId, publicPerson.id)
-assert.ok(elements.app.innerHTML.includes('OTP tetap wajib'), 'scanning a card does not bypass public OTP')
+assert.ok(elements.app.innerHTML.includes('Verifikasi kontak tetap wajib'), 'scanning a card does not bypass public contact verification')
 portal.beginIdentity(newForm('identity', {
   name: publicPerson.name, phone: publicPerson.phone, email: publicPerson.email, address: publicPerson.address,
   domicileStatus: publicPerson.domicileStatus, areaId: publicPerson.areaId, rwId: publicPerson.rwId, rtId: publicPerson.rtId,
   otpChannel: 'whatsapp', consent: 'yes',
 }), session, publicContext)
-assert.equal(session.stage, 'otp', 'card scan still routes the public form to OTP stage')
-const cardOtp = session.otpChallenges.find((item) => item.channel === 'whatsapp').code
-const cardEmailOtp = session.otpChallenges.find((item) => item.channel === 'email').code
-portal.verifyIdentityOtp(newForm('otp', { otp: cardOtp, otp_email: cardEmailOtp }), session, publicContext)
+assert.equal(session.stage, 'identity', 'card scan still requires an explicit verification-channel choice')
+assert.equal(session.otpChallenges.length, 0, 'card scan does not issue both contact challenges')
+portal.startPublicOtp(session, 'whatsapp')
+assert.equal(session.stage, 'otp')
+assert.equal(session.otpChallenges.length, 1)
+portal.verifyIdentityOtp(newForm('otp', { tapVerified: 'yes' }), session, publicContext)
 assert.equal(session.stage, 'match')
 assert.equal(session.personId, publicPerson.id, 'verified card holder is matched to the same tenant identity')
 assert.throws(() => window.__SIZISNUR_MUZAKKI_CARDS.lookup(publicCardToken, 'TN-ALHIKMAH'), /lembaga lain/i, 'a card QR is rejected by another institution')
@@ -351,9 +362,9 @@ portal.beginIdentity(newForm('identity', {
   name: knownDuplicate.name, phone: knownDuplicate.phone, email: knownDuplicate.email,
   address: 'Jl. Pindah Rumah Nomor 22, RT 06', domicileStatus: 'non_daerah', otpChannel: 'whatsapp', consent: 'yes',
 }), session, ctx)
-const addressOtp = session.otpChallenges.find((item) => item.channel === 'whatsapp').code
-const addressEmailOtp = session.otpChallenges.find((item) => item.channel === 'email').code
-portal.verifyIdentityOtp(newForm('otp', { otp: addressOtp, otp_email: addressEmailOtp }), session, ctx)
+assert.equal(session.stage, 'identity', 'duplicate-name review still waits for one contact channel to be selected')
+portal.startPublicOtp(session, 'whatsapp')
+portal.verifyIdentityOtp(newForm('otp', { tapVerified: 'yes' }), session, ctx)
 assert.equal(session.stage, 'duplicate-name', 'same contact with a changed address must still prompt for identity confirmation')
 assert.equal((elements.app.innerHTML.match(/class=\"identity-match-card\"/g) || []).length, 10, 'public identity matching shows only 10 candidates per page')
 assert.ok(elements.app.innerHTML.includes('Halaman <b>1</b> dari <b>2</b>'), 'public identity matching exposes the current page and total pages')
@@ -372,10 +383,10 @@ portal.beginIdentity(newForm('identity', {
   name: knownDuplicate.name, phone: '081200001001', email: 'dupe.new.one@example.invalid',
   address: 'Jl. Alamat Pengaju Nomor 17, RT 04', domicileStatus: 'non_daerah', otpChannel: 'whatsapp', consent: 'yes',
 }), session, ctx)
-assert.equal(session.stage, 'otp')
-const duplicateOtpOne = session.otpChallenges.find((item) => item.channel === 'whatsapp').code
-const duplicateEmailOtpOne = session.otpChallenges.find((item) => item.channel === 'email').code
-portal.verifyIdentityOtp(newForm('otp', { otp: duplicateOtpOne, otp_email: duplicateEmailOtpOne }), session, ctx)
+assert.equal(session.stage, 'identity')
+portal.startPublicOtp(session, 'whatsapp')
+assert.equal(session.otpChallenges.length, 1)
+portal.verifyIdentityOtp(newForm('otp', { tapVerified: 'yes' }), session, ctx)
 assert.equal(session.stage, 'duplicate-name', 'same full name prompts after OTP even when address and contacts do not match any registered person')
 assert.ok(elements.app.innerHTML.includes('Nama terdaftar yang sama atau serupa ditemukan'))
 assert.ok(elements.app.innerHTML.includes(knownDuplicate.name))
@@ -393,9 +404,10 @@ portal.beginIdentity(newForm('identity', {
   name: knownDuplicate.name, phone: '081200001002', email: 'dupe.new.two@example.invalid',
   address: 'Jl. Alamat Pengaju Nomor 18, RT 05', domicileStatus: 'non_daerah', otpChannel: 'whatsapp', consent: 'yes',
 }), session, ctx)
-const duplicateOtpTwo = session.otpChallenges.find((item) => item.channel === 'whatsapp').code
-const duplicateEmailOtpTwo = session.otpChallenges.find((item) => item.channel === 'email').code
-portal.verifyIdentityOtp(newForm('otp', { otp: duplicateOtpTwo, otp_email: duplicateEmailOtpTwo }), session, ctx)
+assert.equal(session.stage, 'identity')
+portal.startPublicOtp(session, 'whatsapp')
+assert.equal(session.otpChallenges.length, 1)
+portal.verifyIdentityOtp(newForm('otp', { tapVerified: 'yes' }), session, ctx)
 assert.equal(session.stage, 'duplicate-name')
 portal.selectPublicNameMatch(`p:${knownDuplicate.id}`)
 assert.equal(session.personId, knownDuplicate.id, 'same-person confirmation links to the selected person record rather than creating another one')

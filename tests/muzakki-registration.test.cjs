@@ -248,7 +248,7 @@ assert.equal(typedPhone.value, '08121234', 'alphabetic characters are stripped i
 
 // Counter identity inputs may legitimately omit both contacts; provided contacts stay format-checked.
 fireClick('operator-person-new');
-assert.ok(bridge.state.modal.body.includes('Nomor HP bersifat opsional') || bridge.state.modal.body.includes('Nomor HP dan email bersifat opsional'));
+assert.ok(bridge.state.modal.body.includes('Nomor HP / WhatsApp dan email bersifat opsional'));
 submitForm('operator-person', { name: 'Walk-in Tanpa Kontak', phone: '', email: '', address: 'Alamat warga datang langsung', domicileStatus: 'non_daerah' });
 const walkInWithoutContact = bridge.db.persons.find((person) => person.tenantId === 'TN-ANNUR' && person.name === 'Walk-in Tanpa Kontak');
 assert.ok(walkInWithoutContact, 'counter registration accepts a walk-in person without email or phone');

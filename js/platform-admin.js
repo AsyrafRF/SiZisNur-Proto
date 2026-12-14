@@ -423,14 +423,14 @@
   function openTenantCreate() {
     A.modal('Daftarkan Lembaga Baru', `<form data-root-form="tenant-create"><div class="grid-form">
       ${A.fld('Nama lembaga','name','','text','required')}${A.fld('Nama Admin lembaga pertama','adminName','','text','required')}
-      ${A.fld('Nomor HP Admin lembaga','adminPhone','','tel','required autocomplete="tel"')}
+      ${A.fld('Nomor WhatsApp Admin lembaga','adminPhone','','tel','required autocomplete="tel" placeholder="Nomor yang terdaftar di WhatsApp"')}
       ${A.fld('Email Admin lembaga','adminEmail','','email','required')}${A.fld('Password awal Admin','adminPassword','','password','minlength="12" autocomplete="new-password" required')}
       ${A.fld('Ulangi password Admin','adminPasswordConfirm','','password','minlength="12" autocomplete="new-password" required')}${A.fld('Email lembaga','email','','email')}
       ${A.fld('Nomor telepon','phone','','tel')}${A.fld('URL logo lembaga (opsional)','logoUrl','','url','placeholder="https://contoh.id/logo-lembaga.png"')}${A.fld('Wilayah / daerah','daerah','','text')}
       ${A.fld('Kelurahan / Desa','kelurahan','','text')}${A.fld('Kecamatan','kecamatan','','text')}
       ${A.fld('Kota / Kabupaten','city','','text')}${A.fld('Provinsi','province','','text')}
       ${A.textarea('Alamat lembaga','address','')}
-    </div><div class="alert light">Sistem akan membuat akun Admin lembaga terpisah, aturan zakat awal yang dapat disesuaikan, dan satu periode berstatus draf.</div><div class="form-actions"><button type="submit" class="btn primary">Buat lembaga</button></div></form>`, true)
+    </div><div class="alert light">Nomor WhatsApp Admin wajib terdaftar di WhatsApp karena dipakai sebagai salah satu kanal verifikasi akun. SMS tidak didukung untuk OTP.</div><div class="alert light">Sistem akan membuat akun Admin lembaga terpisah, aturan zakat awal yang dapat disesuaikan, dan satu periode berstatus draf.</div><div class="form-actions"><button type="submit" class="btn primary">Buat lembaga</button></div></form>`, true)
   }
 
   function makeTenant({ name, email, phone, address, daerah, kelurahan = '', kecamatan = '', city = '', province = '', logoUrl = '', adminName, adminEmail, adminPhone, status = 'aktif' }) {
@@ -439,9 +439,9 @@
     const cleanAdminPhone = String(adminPhone || '').trim()
     const adminPhoneDigits = cleanAdminPhone.replace(/\D/g, '')
     const normalizedAdminPhone = adminPhoneDigits.startsWith('0') ? `62${adminPhoneDigits.slice(1)}` : adminPhoneDigits.startsWith('8') ? `62${adminPhoneDigits}` : adminPhoneDigits
-    if (!cleanName || !String(adminName || '').trim() || !cleanAdminEmail || !cleanAdminPhone) throw new Error('Nama lembaga, nama Admin, email Admin, dan nomor HP Admin wajib diisi.')
+    if (!cleanName || !String(adminName || '').trim() || !cleanAdminEmail || !cleanAdminPhone) throw new Error('Nama lembaga, nama Admin, email Admin, dan nomor WhatsApp Admin wajib diisi.')
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanAdminEmail)) throw new Error('Format email Admin lembaga belum valid.')
-    if (!/^\+?[0-9][0-9\s().-]*$/.test(cleanAdminPhone) || cleanAdminPhone.replace(/\D/g, '').length < 9 || cleanAdminPhone.replace(/\D/g, '').length > 15 || !/^\d{9,15}$/.test(normalizedAdminPhone)) throw new Error('Nomor HP Admin lembaga hanya boleh berisi angka dan tanda pemisah yang wajar (9–15 digit).')
+    if (!/^\+?[0-9][0-9\s().-]*$/.test(cleanAdminPhone) || cleanAdminPhone.replace(/\D/g, '').length < 9 || cleanAdminPhone.replace(/\D/g, '').length > 15 || !/^\d{9,15}$/.test(normalizedAdminPhone)) throw new Error('Nomor WhatsApp Admin hanya boleh berisi angka dan tanda pemisah yang wajar (9–15 digit); pastikan nomor terdaftar di WhatsApp.')
     if (db.platformAdmins.some((user) => String(user.email || '').toLowerCase() === cleanAdminEmail)) throw new Error('Email Admin sudah dipakai akun Admin SiZisNur.')
     const id = A.id('TN')
     const cleanLogoUrl = window.__SIZISNUR_NORMALIZE_TENANT_LOGO_URL ? window.__SIZISNUR_NORMALIZE_TENANT_LOGO_URL(logoUrl) : String(logoUrl || '').trim()
@@ -470,7 +470,7 @@
     const item = db.applications.find((application) => application.id === applicationId && application.status === 'menunggu')
     if (!item) throw new Error('Pengajuan tidak ditemukan atau sudah ditinjau.')
     A.modal(`Tinjau pengajuan · ${item.name}`, `<div class="mini-list"><div class="mini-item"><span>Nama lembaga</span><b>${esc(item.name)}</b></div><div class="mini-item"><span>Pemohon</span><b>${esc(item.contact || '—')}</b></div><div class="mini-item"><span>Email</span><b>${esc(item.email || '—')}</b></div><div class="mini-item"><span>Alamat</span><b>${esc(item.address || '—')}</b></div></div><form data-root-form="application-review" data-id="${esc(item.id)}"><div class="grid-form">${A.sel('Keputusan','decision',[['disetujui','Setujui dan buat lembaga'],['ditolak','Tolak pengajuan']])}${A.fld('Nama Admin lembaga awal','adminName',item.contact || '','text','required')}${A.fld('Email Admin lembaga awal','adminEmail',item.email || '','email','required')}
-        ${A.fld('Nomor HP Admin lembaga awal','adminPhone',item.phone || '','tel','required autocomplete="tel"')}</div>${A.textarea('Catatan pemeriksaan','note','Pemeriksaan awal melalui simulasi platform.')}
+        ${A.fld('Nomor WhatsApp Admin lembaga awal','adminPhone',item.phone || '','tel','required autocomplete="tel" placeholder="Nomor yang terdaftar di WhatsApp"')}</div><div class="alert light">Nomor Admin awal harus aktif dan terdaftar di WhatsApp. Verifikasi kontak akun dilakukan melalui satu kanal pilihan; SMS tidak didukung.</div>${A.textarea('Catatan pemeriksaan','note','Pemeriksaan awal melalui simulasi platform.')}
       <div class="alert warn">Pastikan lembaga telah diverifikasi secara administratif di luar prototype. Persetujuan di sini hanya simulasi.</div><div class="form-actions"><button type="submit" class="btn primary">Simpan keputusan</button></div></form>`, true)
   }
 
