@@ -38,9 +38,9 @@ Saat lembaga baru dibuat, prototype juga membuat satu akun Admin lembaga, menyal
 
 ### Akun & Keamanan Root
 
-Bagian **Akun root** menggunakan komponen keamanan akun bersama. Root dapat memeriksa status kontak, memverifikasi email dan nomor HP yang tersedia, memperbarui kontak setelah OTP simulasi, mengubah password dengan password saat ini + OTP, atau memulai pemulihan password dari halaman tersebut. Root tetap terpisah dari role lembaga dan tidak masuk melalui Login Panitia.
+Bagian **Akun root** menggunakan komponen keamanan akun bersama. Root dapat memeriksa status kontak, memverifikasi email dan nomor WhatsApp yang tersedia, memperbarui kontak setelah OTP simulasi, mengubah password dengan password saat ini + satu kanal verifikasi pilihan, atau memulai pemulihan password dari halaman tersebut. Root tetap terpisah dari role lembaga dan tidak masuk melalui Login Panitia.
 
-OTP root pada prototype hanya berupa kode demo yang ditampilkan di browser. Tidak ada provider email/SMS, backend pemulihan, MFA, atau sesi terpusat. Untuk produksi, pemulihan root wajib memakai backend platform khusus, MFA, notifikasi, rate limit, audit, dan prosedur break-glass.
+Verifikasi root pada prototype memakai satu kanal pilihan: kode email enam digit di pop-up pesan sementara atau simulasi WhatsApp FlowKirim Tap-to-Verify. SMS tidak didukung untuk OTP. Tidak ada provider email/WhatsApp sungguhan, backend pemulihan, MFA, atau sesi terpusat. Untuk produksi, pemulihan root wajib memakai backend platform khusus, MFA, notifikasi, rate limit, audit, dan prosedur break-glass.
 
 
 ## 4. Alur Tiket Bantuan lintas Lembaga

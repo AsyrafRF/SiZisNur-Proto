@@ -1,4 +1,59 @@
-# Hasil Pemeriksaan SiZisNur V5
+# Hasil QA SiZisNur Prototype
+
+## Verifikasi akun satu kanal, pesan sementara, dan OAuth simulasi — 14 Desember 2026
+
+- Meninjau jalur registrasi/login/pemulihan akun, Akun & Keamanan, Formulir Publik, pengajuan lembaga, akun Admin awal, notifikasi, dan pengecualian Input Konter. Pemilihan/verifikasi kanal diseragamkan tanpa mengubah alur transaksi, role, membership, isolasi tenant, atau validasi domain lain.
+- Satu proses kontak hanya membuat satu challenge. Jika email dan WhatsApp tersedia, modal meminta satu pilihan sebelum challenge dibuat. Login berikutnya cukup memiliki satu kontak terverifikasi; kontak kedua tetap opsional dan dapat diverifikasi secara terpisah.
+- Email menampilkan kode OTP enam digit dalam pop-up pesan sementara, tombol salin satu klik, dan auto-dismiss 20 detik. WhatsApp memakai pesan simulasi FlowKirim Verify Tap-to-Verify tanpa kode manual. Batas challenge tetap 5 menit, 5 percobaan, 3 kali kirim ulang, serta cooldown 30 detik.
+- Google, Facebook, dan Microsoft memakai layar persetujuan OAuth2 PocketBase simulasi tanpa redirect/provider/token/server aktual. SMS tidak menjadi kanal OTP; SMS tetap hanya dapat muncul di antrean notifikasi umum simulasi. Input Konter tetap tanpa OTP dan petugas mengonfirmasi langsung secara tatap muka.
+- `tests/verification-simulation.test.cjs` menguji kode popup email, salin satu klik, auto-dismiss dan close, serta Tap-to-Verify WhatsApp. `tests/authentication.test.cjs` dan `tests/public-intake.test.cjs` menguji satu challenge, pilihan kanal, state kontak, resend/cooldown/expiry dan OAuth simulasi.
+- Verifikasi akhir: `node --test tests/*.test.cjs` — **71/71 test lulus dari 45 file test, 0 gagal**. Pemeriksaan sintaks seluruh `js/*.js` serta `service-worker.js` — **lulus**. Cache Service Worker: `sizisnur-shell-20261214-verification-simulation-v1`.
+- Uji browser/perangkat nyata, pesan provider, OAuth2 PocketBase aktual, dan Tap-to-Verify FlowKirim aktual belum dilakukan karena memang berada di luar lingkup simulasi prototype.
+
+## Koreksi per kategori dan buku sumber dana terpisah — 11 Desember 2026
+
+- `node --test tests/*.test.cjs` — **43/43 test lulus dari 41 file test** setelah integrasi koreksi per kategori.
+- `tests/correction-reconciliation.test.cjs` — menguji target dan delta per kategori, tie-out ke total efektif, transfer saldo Fidyah/Kafarat, subbuku tenant-wide dari setoran `terverifikasi`, koreksi historis yang perlu dipetakan, hold alokasi, review Bendahara/Pengurus dengan akun berbeda, serta validasi asnaf sepanjang penyaluran.
+- `tests/ramadan-fund-policy.test.cjs` — tetap memastikan Zakat Fitrah hanya di Ramadhan, media beras khusus Fitrah, Fitrah untuk delapan asnaf, dan Fidyah/Kafarat hanya Fakir/Miskin.
+- Pemeriksaan sintaks `node --check` terhadap seluruh `js/*.js` dan `service-worker.js` — lulus.
+- Cache Service Worker: `sizisnur-shell-20261211-category-correction-v2`.
+- Uji dilakukan pada source prototype dan harness Node.js. Pemeriksaan visual/browser nyata, validasi backend, dan audit akuntansi eksternal tetap diperlukan sebelum penggunaan produksi.
+
+## Riwayat QA sebelum koreksi per kategori
+
+### Koreksi Terkendali dan sinkronisasi rekonsiliasi Bendahara — 11 Desember 2026
+
+- Menguji persetujuan koreksi sebelum Tahap 1: nominal harapan berita acara berubah, angka kas fisik tidak dibuat otomatis, tahap 1 menghitung dengan nominal efektif terbaru, dan tahap 2 hanya selesai bila mutasi rekening cocok.
+- Menguji persetujuan setelah setoran terverifikasi: bukti kas dan rekening lama tetap tersimpan, setoran kembali ke Tahap 1 atau Tahap 2 yang terdampak, dan verifikasi ulang tidak menggandakan jurnal dasar.
+- Menguji jurnal dasar nilai transaksi sumber dan jurnal delta uang/beras sebagai entri terpisah, termasuk normalisasi jurnal dasar lama hanya ketika jurnal koreksi pendamping membuktikan selisihnya.
+- Menguji satu pengajuan aktif per transaksi, penolakan tanpa dampak finansial dan alasan penolakan wajib, pembatalan oleh pemohon sebelum keputusan, alasan pembatalan wajib, tampilan delta agregat di struk, dan larangan Amil lain membatalkan pengajuan.
+- Verifikasi akhir: `node --test tests/*.test.cjs` — **43/43 test lulus dari 41 file test, 0 gagal**. Pemeriksaan `for f in js/*.js service-worker.js; do node --check "$f"; done` — **Lulus**. Regresi khusus: `tests/correction-reconciliation.test.cjs`.
+
+
+
+## Penyelarasan harness pengujian terhadap DOM aplikasi — 11 Desember 2026
+
+- Review regresi dilakukan terhadap alur aktual SiZisNur V5: shell workspace tujuh role lembaga, konsol root yang terpisah, database schema V5 di `localStorage`, isolasi tenant, transaksi Pending/Paid dan verifikasi Amil, serah-terima Bendahara, shift otomatis, periode/distribusi, layanan Muzakki, serta portal publik. Batas prototype tanpa backend tetap dipertahankan.
+- Penyebab kegagalan awal mayoritas berada pada mock browser: beberapa test hanya menyediakan `classList.toggle()`, sedangkan renderer terkini memakai operasi DOMTokenList `add`, `remove`, `toggle`, dan `contains`. Helper bersama `tests/helpers/dom.cjs` kini menyediakan classList stateful dengan kontrak tersebut dan dipakai oleh 30 file test.
+- Assertion integrasi halaman error yang sebelumnya bergantung pada satu format source/minifikasi diperbarui agar memeriksa kontrak akses yang relevan: navigasi privat tetap melalui pemeriksaan role dan penolakan diarahkan ke 401/403.
+- Tidak ada perubahan pada `js/`, schema, seed, alur transaksi, kalkulasi, aturan tenant, atau business logic. Perubahan difokuskan pada harness dan assertion test agar mengikuti implementasi aktif, bukan memaksa aplikasi kembali ke asumsi test lama.
+- Verifikasi akhir: `node --test tests/*.test.cjs` — **42/42 test lulus dari 40 file test, 0 gagal**. Pemeriksaan `node --check` untuk seluruh file `js/*.js` dan `service-worker.js` juga lulus.
+
+
+## Klasifikasi periode Ramadhan dan kebijakan penyaluran dana — 10 Desember 2026
+
+- Admin wajib memilih klasifikasi Ramadhan/di luar Ramadhan saat membuat draf periode; label periode dipakai pada dashboard, daftar periode, riwayat terkait, kanal publik, filter laporan, dan metadata ekspor arsip. Migrasi data periode lama yang belum memiliki atribut klasifikasi menggunakan nama periode sebagai heuristik sekali jalan; periode baru selalu meminta pilihan eksplisit.
+- Zakat Fitrah disembunyikan dan ditolak oleh validasi transaksi di luar Ramadhan. Fitrah hanya dapat dialokasikan pada periode Ramadhan ke Mustahik terverifikasi dari delapan asnaf. Fidyah dan Kafarat tersedia pada seluruh periode, tetapi hanya untuk Fakir/Miskin terverifikasi.
+- Zakat Maal, Zakat Profesi, dan Infak/Sedekah tetap masuk rincian penerimaan/arsip periode, tetapi tidak menjadi saldo alokasi internal maupun batch Relawan. Saldo Fitrah/Fidyah/Kafarat dipisahkan berdasarkan kategori; sumber dana historis yang tidak dapat dipetakan tidak ditebak.
+- `node --test tests/*.test.cjs` — **Lulus: 40/40 suite, 0 gagal**. `node --check` untuk seluruh JavaScript pada `js/` dan `service-worker.js` — **Lulus**. Regresi khusus: `tests/period-draft-delete.test.cjs`, `tests/period-archive-export.test.cjs`, dan `tests/ramadan-fund-policy.test.cjs`.
+- Matriks operasional, migrasi data lama, dan batas prototype dijelaskan pada `KEBIJAKAN_PERIODE_DAN_DISTRIBUSI_ZIS.md`.
+
+
+## Ekspor arsip periode XLSX — 8 Desember 2026
+
+- `node tests/period-archive-export.test.cjs` — Lulus: workbook multi-sheet untuk periode arsip, koleksi dengan `periodId`, catatan turunan melalui relasi transaksi/shift/koreksi/jurnal/antrean, baseline dan perubahan riwayat aturan, audit/notifikasi dalam rentang tanggal, referensi identitas, isolasi tenant, penolakan periode aktif/lintas tenant/non-Admin, serta tidak ada mutasi data saat ekspor.
+- Berkas XLSX uji dibuka kembali menggunakan pembaca XLSX untuk memverifikasi struktur workbook, daftar sheet, dan lembar ringkasan.
+
 
 Tanggal pembaruan: 6 Desember 2026
 
@@ -116,7 +171,7 @@ Hasil suite keseluruhan pada 3 Desember 2026 setelah penyelarasan dokumentasi da
 
 Tes Node menggunakan mock browser dan tidak membuktikan kelayakan produksi. Tampilan pratinjau thermal sudah dibatasi ke lebar roll dan deklarasi ukuran halaman diverifikasi secara struktural; hasil akhir tetap bergantung pada driver printer dan opsi paper size di Microsoft Edge. Pengujian manual end-to-end di browser nyata, kamera pada HTTPS, printer thermal, perangkat offline, integrasi API, aksesibilitas, pengujian beban, penetration test, backup/restore, serta UAT dengan stakeholder belum dilakukan.
 
-Tidak ada backend atau endpoint sinkronisasi yang disertakan. OTP autentikasi akun dan Portal Zakat Publik hanya ditampilkan di layar sebagai kode demo; challenge serta status verifikasi berada di localStorage dan bukan bukti kepemilikan kontak yang aman. Kode tidak dikirim ke WhatsApp/SMS/email. QR/banner pada prototype tidak menyinkronkan perangkat warga dengan perangkat petugas. Notifikasi email/WhatsApp masih simulasi lokal; belum ada koneksi ke penyedia eksternal. Hash audit pada localStorage bukan audit immutable. Jangan memasukkan data pribadi atau transaksi nyata.
+Tidak ada backend atau endpoint sinkronisasi yang disertakan. OTP email dan WhatsApp Tap-to-Verify untuk autentikasi akun/Portal Publik hanya disimulasikan di browser; email menampilkan kode pada pop-up sementara, sedangkan WhatsApp menampilkan tombol Tap-to-Verify. Tidak ada pesan email/WhatsApp sungguhan yang dikirim dan SMS bukan kanal OTP. Challenge serta status verifikasi berada di localStorage dan bukan bukti kepemilikan kontak yang aman. QR/banner pada prototype tidak menyinkronkan perangkat warga dengan perangkat petugas. Notifikasi email/WhatsApp/SMS umum tetap simulasi lokal; belum ada koneksi ke penyedia eksternal. Hash audit pada localStorage bukan audit immutable. Jangan memasukkan data pribadi atau transaksi nyata.
 
 Lihat `docs/TRANSAKSI_TERPADU_MULTI_JENIS.md` untuk rincian alur transaksi bersama, `SKENARIO_UAT.md` untuk prosedur uji manual, `PORTAL_ZAKAT_PUBLIK_EVALUASI.md` untuk langkah evaluasi serta checklist keamanan produksi, dan `CAKUPAN_FITUR.md` untuk pemetaan fitur serta batasannya.
 
@@ -291,11 +346,11 @@ Batas: tes menggunakan mock browser. Kamera QR, hasil gambar PNG, dialog Save as
 
 - Input identitas dan transaksi konter Operator/Amil menerima email dan nomor HP kosong sekaligus. Kontak yang diisi tetap divalidasi format dan keunikannya pada lembaga aktif. Kartu identitas lokal tetap dapat diterbitkan tanpa menciptakan kanal pesan eksternal palsu.
 - Perubahan data Muzakki terdaftar melalui submit transaksi konter memerlukan konfirmasi tambahan; membatalkan konfirmasi membatalkan penyimpanan transaksi dan perubahan identitas. Konfirmasi hanya diterapkan pada jalur konter.
-- Registrasi akun Muzakki mandiri dan Formulir Publik mewajibkan minimal satu kontak valid. Email-only dan phone-only tersedia; setiap kontak yang diisi menjalani OTP simulasi, dan kontak kosong tidak menghasilkan challenge.
+- (Perilaku yang diuji pada 4 Desember 2026; **telah digantikan pada 14 Desember 2026**) Registrasi akun Muzakki mandiri dan Formulir Publik mewajibkan minimal satu kontak valid. Pada snapshot saat itu, setiap kontak yang diisi menjalani OTP simulasi. Implementasi terkini hanya membuat satu challenge untuk kanal pilihan email atau WhatsApp.
 - Input nomor HP bertipe tel dibersihkan dari karakter selain digit dan pemisah yang diperbolehkan saat input/paste. Validasi submit menolak format atau panjang digit yang tidak sesuai. Input email divalidasi sebagai alamat email.
 - Cakupan tes diperluas pada `tests/authentication.test.cjs`, `tests/muzakki-registration.test.cjs`, dan `tests/public-intake.test.cjs`; suite penuh dijalankan kembali setelah perubahan.
 
-Catatan: validasi OTP yang berjalan tetap simulasi browser-lokal; kode OTP tidak dikirim ke provider email/WhatsApp/SMS dan bukan bukti keamanan produksi.
+Catatan historis 4 Desember 2026: validasi OTP berjalan browser-lokal. Sejak pembaruan 14 Desember, email menampilkan OTP melalui pop-up pesan simulasi sementara dan WhatsApp memakai Tap-to-Verify tanpa input kode; keduanya tetap tidak mengirim pesan provider sungguhan. SMS tidak didukung untuk verifikasi.
  Regresi baru mencakup kandidat nama sama/mirip, isolasi tenant, masking kontak/alamat, aturan nama panggilan per nama lengkap, join Muzakki, formulir publik setelah OTP untuk kontak/alamat berbeda (tanpa menimpa kontak/alamat person yang terdaftar), serta status kontak akun dan provider sosial yang masih simulasi. Regresi khusus memeriksa maksimum tujuh kombinasi unik, larangan duplikasi, pelepasan kombinasi setelah baris dihapus, sinkronisasi jumlah Fitrah lintas media, penolakan jumlah jiwa di atas tanggungan, larangan kurang bayar untuk kewajiban positif, serta pengalihan kelebihan Fitrah/Maal/Profesi/Fidyah/Kafarat menjadi Infak/Sedekah dengan media yang sama. Hasil terperinci tercatat pada ringkasan perintah di bawah. Regresi 4 Desember menambahkan pemeriksaan pembatasan kategori bagi Mustahik terverifikasi, penolakan saat submit, pencatatan Fidyah, metadata `payerType`, pemisahan daftar Muzakki/Mufdi-Munfiq, label pihak pembayar di laporan/shift/ekspor, dan ringkasan satuan yang hanya menghitung jiwa dari Zakat Fitrah tanpa mengubah kalkulator Layanan Mandiri/Formulir Publik. Selain halaman error dan pembersihan arsitektur, rangkaian regresi identitas kini memeriksa keputusan stakeholder tentang tanggungan keluarga: mode nama+hubungan atau jumlah privat pada input konter dan Formulir Publik, pengecualian registrasi akun global, pemuatan person terdaftar, sinkronisasi total jiwa Fitrah lintas media, dan penolakan jumlah baris Fitrah yang melebihi target. Pemeriksaan 2 Desember mencakup filter direktori, helper mati, renderer V5, dependensi aset/offline dan sinkronisasi antar-tab schema V5. Verifikasi 1 Desember sebelumnya mencakup registrasi multi-jalur, pembatasan kontak per Lembaga, kartu tenant-scoped, alur QR publik yang tetap mensyaratkan OTP, dan panduan per role. Penambahan 4 Desember juga menguji penolakan transaksi Pending oleh Operator/Amil, pelepasan status aktif agar transaksi koreksi untuk Muzakki yang sama dapat dibuat, penolakan pada transaksi yang sudah diproses, serta pengecualian transaksi ditolak dari seluruh agregat penerimaan.
 
 | Perintah | Hasil |
@@ -405,7 +460,7 @@ Hasil suite keseluruhan pada 3 Desember 2026 setelah penyelarasan dokumentasi da
 
 Tes Node menggunakan mock browser dan tidak membuktikan kelayakan produksi. Tampilan pratinjau thermal sudah dibatasi ke lebar roll dan deklarasi ukuran halaman diverifikasi secara struktural; hasil akhir tetap bergantung pada driver printer dan opsi paper size di Microsoft Edge. Pengujian manual end-to-end di browser nyata, kamera pada HTTPS, printer thermal, perangkat offline, integrasi API, aksesibilitas, pengujian beban, penetration test, backup/restore, serta UAT dengan stakeholder belum dilakukan.
 
-Tidak ada backend atau endpoint sinkronisasi yang disertakan. OTP autentikasi akun dan Portal Zakat Publik hanya ditampilkan di layar sebagai kode demo; challenge serta status verifikasi berada di localStorage dan bukan bukti kepemilikan kontak yang aman. Kode tidak dikirim ke WhatsApp/SMS/email. QR/banner pada prototype tidak menyinkronkan perangkat warga dengan perangkat petugas. Notifikasi email/WhatsApp masih simulasi lokal; belum ada koneksi ke penyedia eksternal. Hash audit pada localStorage bukan audit immutable. Jangan memasukkan data pribadi atau transaksi nyata.
+Tidak ada backend atau endpoint sinkronisasi yang disertakan. OTP email dan WhatsApp Tap-to-Verify untuk autentikasi akun/Portal Publik hanya disimulasikan di browser; email menampilkan kode pada pop-up sementara, sedangkan WhatsApp menampilkan tombol Tap-to-Verify. Tidak ada pesan email/WhatsApp sungguhan yang dikirim dan SMS bukan kanal OTP. Challenge serta status verifikasi berada di localStorage dan bukan bukti kepemilikan kontak yang aman. QR/banner pada prototype tidak menyinkronkan perangkat warga dengan perangkat petugas. Notifikasi email/WhatsApp/SMS umum tetap simulasi lokal; belum ada koneksi ke penyedia eksternal. Hash audit pada localStorage bukan audit immutable. Jangan memasukkan data pribadi atau transaksi nyata.
 
 Lihat `docs/TRANSAKSI_TERPADU_MULTI_JENIS.md` untuk rincian alur transaksi bersama, `SKENARIO_UAT.md` untuk prosedur uji manual, `PORTAL_ZAKAT_PUBLIK_EVALUASI.md` untuk langkah evaluasi serta checklist keamanan produksi, dan `CAKUPAN_FITUR.md` untuk pemetaan fitur serta batasannya.
 
@@ -580,11 +635,11 @@ Batas: tes menggunakan mock browser. Kamera QR, hasil gambar PNG, dialog Save as
 
 - Input identitas dan transaksi konter Operator/Amil menerima email dan nomor HP kosong sekaligus. Kontak yang diisi tetap divalidasi format dan keunikannya pada lembaga aktif. Kartu identitas lokal tetap dapat diterbitkan tanpa menciptakan kanal pesan eksternal palsu.
 - Perubahan data Muzakki terdaftar melalui submit transaksi konter memerlukan konfirmasi tambahan; membatalkan konfirmasi membatalkan penyimpanan transaksi dan perubahan identitas. Konfirmasi hanya diterapkan pada jalur konter.
-- Registrasi akun Muzakki mandiri dan Formulir Publik mewajibkan minimal satu kontak valid. Email-only dan phone-only tersedia; setiap kontak yang diisi menjalani OTP simulasi, dan kontak kosong tidak menghasilkan challenge.
+- (Perilaku yang diuji pada 4 Desember 2026; **telah digantikan pada 14 Desember 2026**) Registrasi akun Muzakki mandiri dan Formulir Publik mewajibkan minimal satu kontak valid. Pada snapshot saat itu, setiap kontak yang diisi menjalani OTP simulasi. Implementasi terkini hanya membuat satu challenge untuk kanal pilihan email atau WhatsApp.
 - Input nomor HP bertipe tel dibersihkan dari karakter selain digit dan pemisah yang diperbolehkan saat input/paste. Validasi submit menolak format atau panjang digit yang tidak sesuai. Input email divalidasi sebagai alamat email.
 - Cakupan tes diperluas pada `tests/authentication.test.cjs`, `tests/muzakki-registration.test.cjs`, dan `tests/public-intake.test.cjs`; suite penuh dijalankan kembali setelah perubahan.
 
-Catatan: validasi OTP yang berjalan tetap simulasi browser-lokal; kode OTP tidak dikirim ke provider email/WhatsApp/SMS dan bukan bukti keamanan produksi.
+Catatan historis 4 Desember 2026: validasi OTP berjalan browser-lokal. Sejak pembaruan 14 Desember, email menampilkan OTP melalui pop-up pesan simulasi sementara dan WhatsApp memakai Tap-to-Verify tanpa input kode; keduanya tetap tidak mengirim pesan provider sungguhan. SMS tidak didukung untuk verifikasi.
 
 
 ## ID Pendaftaran dan Kartu Mustahik — 7 Desember 2026

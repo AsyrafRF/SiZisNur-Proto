@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const { createClassList } = require('./helpers/dom.cjs')
 const fs = require('node:fs');
 const vm = require('node:vm');
 const crypto = require('node:crypto');
@@ -25,7 +26,7 @@ const sessionStorage = new MemoryStorage();
 const elements = { app: { innerHTML: '' }, 'modal-root': { innerHTML: '' } };
 const documentListeners = {};
 const document = {
-  body: { classList: { toggle() {} } },
+  body: { classList: createClassList() },
   getElementById(id) { return elements[id] || (elements[id] = { innerHTML: '' }); },
   addEventListener(type, listener) { (documentListeners[type] ||= []).push(listener); },
   querySelector() { return null; },

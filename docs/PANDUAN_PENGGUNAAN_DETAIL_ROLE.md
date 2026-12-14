@@ -23,10 +23,20 @@ Contoh tampilan pada panduan merupakan ilustrasi pengenal elemen menu, bukan tan
 - **Admin** — ringkasan, profil lembaga, akun dan peran, periode zakat, tarif dan rumus, Mustahik dan kelayakan, penerbitan Kartu Mustahik, notifikasi, audit dan arsip, serta acuan workbook.
 - **Muzakki** — tiga halaman terpisah: Dashboard Zakat Saya untuk ringkasan dan riwayat pribadi, Layanan Mandiri untuk daftar lembaga/profil/wilayah/Data keluarga tanggungan/kalkulator, serta Rencana Bayar Zakat untuk menyiapkan pembayaran dan memperoleh QR transaksi. Registrasi akun global tidak meminta tanggungan; menu Data keluarga tanggungan tetap menjadi sumber untuk transaksi mandiri.
 - **Operator** — ringkasan, Data Muzakki Walk-in dengan input tanggungan opsional (nama+hubungan atau jumlah saja), input transaksi konter dengan sinkronisasi jiwa Fitrah, penolakan transaksi Pending milik sendiri untuk salah input sebelum verifikasi, struk digital dan cetak, serta pengajuan koreksi.
-- **Amil** — ringkasan, Mulai Shift, pelacakan shift dan transaksi milik sendiri, input konter saat tidak ada Operator termasuk pendataan tanggungan opsional, pemindaian QR, penolakan transaksi Pending yang belum disahkan bila ada ketidaksesuaian, verifikasi, bukti setor zakat, ketentuan dan akad, serta notifikasi.
+- **Amil** — ringkasan, Mulai Shift, pelacakan shift dan transaksi milik sendiri, input konter saat tidak ada Operator termasuk pendataan tanggungan opsional, pemindaian QR, penolakan transaksi Pending yang belum disahkan bila ada ketidaksesuaian, verifikasi, bukti penerimaan zakat, ketentuan dan akad, serta notifikasi.
 - **Bendahara** — ringkasan, serah terima dan rekonsiliasi, jurnal dan laporan keuangan, koreksi, alokasi, batch penyaluran, laporan, audit, dan acuan workbook.
 - **Relawan** — ringkasan, daftar batch penyaluran, pemindaian Kartu Mustahik atau ID Pendaftaran, konfirmasi penerimaan, serta panduan kendala kamera atau jaringan.
 - **Pengurus** — ringkasan, peninjauan lembaga, pelacakan seluruh shift Amil secara baca-saja, penerimaan, rekonsiliasi, koreksi, persetujuan alokasi, jurnal, laporan, audit, dan acuan workbook dengan akses baca saja kecuali tindakan persetujuan program yang memang disediakan.
+
+## Koreksi Terkendali dan rekonsiliasi
+
+Amil/Operator mengajukan koreksi dari transaksi yang sudah disahkan dengan mengisi **nominal tujuan untuk setiap kategori dan media** yang tampil, bukan hanya total uang/beras. Periksa kembali setiap baris sumber; jumlah semua kategori uang dan beras wajib sama dengan total efektif yang dituju. Beras hanya boleh berasal dari Zakat Fitrah. Perubahan dari Fidyah ke Kafarat, misalnya, harus terlihat sebagai pengurangan Fidyah dan penambahan Kafarat. Satu transaksi hanya boleh memiliki satu pengajuan yang masih menunggu. Selama belum ditinjau, pemohon dapat memilih **Batalkan pengajuan** dengan alasan. Setelah keputusan Bendahara, koreksi tidak dapat ditarik; koreksi balik memerlukan pengajuan baru.
+
+Bendahara membuka **Koreksi Terkendali**, memilih **Tinjau**, memeriksa delta setiap kategori/media dan kecocokan total, serta meninjau bukti pendukung sebelum menyetujui/menolak dengan catatan. Persetujuan memperbarui nilai harapan berita acara dan subbuku sumber dana kategori. Bila kas fisik/rekening tidak lagi cocok, berita acara kembali ke tahap yang perlu diperiksa; bukti sebelumnya tidak boleh diubah agar tampak cocok. Halaman **Jurnal dan Laporan Keuangan** menampilkan enam subbuku sumber dana dari setoran terverifikasi. Maal, Profesi, dan Infak/Sedekah tetap tercatat terpisah meskipun tidak masuk alokasi internal.
+
+Jika koreksi mengurangi kategori yang sudah memiliki alokasi aktif, alokasi yang terdampak berstatus **Ditahan pascakoreksi**. Bendahara harus mencatat pemeriksaan terlebih dahulu, lalu Pengurus meninjau dari akun berbeda. Pelepasan hanya diizinkan ketika buku sumber telah dipetakan dan saldo kategori mencukupi semua komitmen. Penahanan menghentikan batch/konfirmasi lanjutan; histori yang sudah disalurkan tidak diubah. Koreksi historis yang hanya memiliki total harus dipetakan Bendahara berdasarkan bukti dan tidak akan otomatis dibagi ke kategori.
+
+Rujukan terperinci tentang status dan contoh skenario ada pada `KOREKSI_TERKENDALI_DAN_REKONSILIASI.md` dan bagian E `SKENARIO_UAT.md`.
 
 ## Pelacakan shift
 

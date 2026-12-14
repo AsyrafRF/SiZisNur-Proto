@@ -20,13 +20,13 @@ Halaman ini berisi daftar lembaga yang terhubung, tombol untuk bergabung dengan 
 
 Bagian Kartu Muzakki tersedia setelah akun terhubung ke Lembaga. Kartu ditampilkan untuk membership lembaga yang sedang aktif dan memuat QR yang hanya berlaku pada lembaga penerbit. Gunakan **Unduh kartu PNG** untuk menyimpan gambar atau **Cetak / Simpan PDF** melalui dialog browser. Akun global yang belum memilih lembaga belum mempunyai kartu; ketika bergabung ke lembaga lain, sistem membuat kartu berbeda untuk membership tersebut.
 
-Saat pertama kali bergabung, aplikasi menampilkan simulasi pesan WhatsApp/email yang berisi pratinjau gambar kartu dan QR. Prototype tidak mengirim pesan sungguhan. Kartu dapat dipindai pada form publik lembaga yang sama, tetapi OTP tetap wajib.
+Saat pertama kali bergabung, aplikasi menampilkan simulasi pesan WhatsApp/email yang berisi pratinjau gambar kartu dan QR. Prototype tidak mengirim pesan sungguhan. Kartu dapat dipindai pada form publik lembaga yang sama, tetapi tetap wajib memilih dan menyelesaikan satu kanal verifikasi kontak.
 
 ## 4. Akun & Keamanan
 
-Menu **Akun & Keamanan** terpisah dari Layanan Mandiri. Muzakki dapat memeriksa status verifikasi email dan nomor HP, memperbarui nama/kontak, memverifikasi kontak yang belum tervalidasi, mengubah password dengan password saat ini dan OTP, serta membuka alur **Lupa password?**. Kontak baru hanya disimpan setelah OTP pada kanal yang berubah berhasil.
+Menu **Akun & Keamanan** terpisah dari Layanan Mandiri. Muzakki dapat memeriksa status verifikasi email dan nomor WhatsApp, memperbarui nama/kontak, memverifikasi kontak yang belum tervalidasi, mengubah password dengan password saat ini dan verifikasi satu kanal pilihan, serta membuka alur **Lupa password?**. Kontak baru hanya disimpan setelah OTP pada kanal yang berubah berhasil.
 
-Pada prototype, OTP 6 digit hanya ditampilkan di browser. Akun baru diverifikasi sebelum disimpan saat registrasi; login normal akun yang kontaknya belum diverifikasi memerlukan OTP. Kode tidak dikirim ke provider. Jangan memakai data pribadi atau menganggap status verifikasi lokal sebagai bukti kepemilikan kontak produksi.
+Pada prototype, verifikasi email menampilkan OTP 6 digit pada pop-up pesan sementara dengan tombol salin satu klik; pop-up tertutup otomatis dalam 20 detik. Verifikasi WhatsApp memakai simulasi FlowKirim Verify Tap-to-Verify tanpa kode manual. Bila email dan WhatsApp sama-sama diisi, pengguna memilih satu kanal; kontak lain tetap belum diverifikasi. Akun baru diverifikasi sebelum disimpan saat registrasi. Setelah satu kontak terverifikasi, login berikutnya tidak memaksa verifikasi kontak kedua. SMS tidak didukung dan pesan email/WhatsApp sungguhan tidak dikirim. Jangan memakai data pribadi atau menganggap status verifikasi lokal sebagai bukti kepemilikan kontak produksi.
 
 ## 3. Rencana Bayar Zakat
 

@@ -86,7 +86,7 @@ for (const [role, menus] of Object.entries(expectedMenus)) {
     assert.ok(visible.includes('Kartu Digital') && visible.includes('WhatsApp dan email'), 'Admin guide explains tenant card issue and simulated delivery')
   }
   if (role === 'Muzakki') {
-    assert.ok(visible.includes('Unduh kartu PNG') && visible.includes('OTP tetap wajib'), 'Muzakki guide explains card download and public OTP')
+    assert.ok(visible.includes('Unduh kartu PNG') && visible.includes('verifikasi satu kanal pilihan tetap wajib'), 'Muzakki guide explains card download and single-channel public verification')
   }
   if (role === 'Operator') {
     assert.ok(visible.includes('ID person/Muzakki') && visible.includes('tempel token QR'), 'Operator guide explains search keys and manual QR input')

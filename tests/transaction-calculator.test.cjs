@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const { createClassList } = require('./helpers/dom.cjs')
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
@@ -22,7 +23,7 @@ const localStorage = new MemoryStorage();
 const sessionStorage = new MemoryStorage();
 const elements = { app: { innerHTML: '' }, 'modal-root': { innerHTML: '' } };
 const document = {
-  body: { classList: { toggle() {} } },
+  body: { classList: createClassList() },
   getElementById(id) { return elements[id] || (elements[id] = { innerHTML: '' }); },
   addEventListener() {}, querySelector() { return null; }, querySelectorAll() { return []; },
   createElement() { return { style: {}, click() {}, remove() {} }; },
@@ -37,7 +38,7 @@ vm.createContext(context);
 vm.runInContext(source, context, { timeout: 5000 });
 
 const db = window.__SiZisNurBridge.db;
-db.periods.push({ id: 'PR-CALC-TEST', tenantId: 'TN-ANNUR', name: 'Periode Uji Kalkulator', status: 'aktif', openedAt: '2026-11-01' });
+db.periods.push({ id: 'PR-CALC-TEST', tenantId: 'TN-ANNUR', name: 'Periode Uji Kalkulator', isRamadan: true, status: 'aktif', openedAt: '2026-11-01' });
 const annurRules = db.rules.find((x) => x.tenantId === 'TN-ANNUR');
 const alhikmahRules = db.rules.find((x) => x.tenantId === 'TN-ALHIKMAH');
 assert.equal(annurRules.moneyRate, 45000, 'existing lembaga fitrah rate is retained');

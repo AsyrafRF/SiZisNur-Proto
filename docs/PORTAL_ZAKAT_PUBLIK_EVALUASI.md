@@ -1,9 +1,9 @@
 # Portal Zakat Publik & Pendataan Mandiri — Evaluasi Prototype
 
 **Status: TAHAP EVALUASI SIMULASI. BUKAN IMPLEMENTASI PRODUKSI.**  
-Tanggal pembaruan: 1 Desember 2026
+Tanggal pembaruan: 14 Desember 2026
 
-> Portal ini belum menggunakan backend standar aman produksi. Seluruh data berada pada `localStorage` browser, OTP dibuat dan ditampilkan pada halaman yang sama, dan tautan/QR tidak menyinkronkan data ant perangkat. Tidak ada OTP sungguhan yang dikirim ke WhatsApp, SMS, atau email. Gunakan data sintetis saja; jangan masukkan data warga, kontak, alamat, ataupun transaksi nyata. Fitur ini tidak menerima atau memproses pembayaran uang/beras sungguhan.
+> Portal ini belum menggunakan backend standar aman produksi. Seluruh data berada pada `localStorage` browser, challenge verifikasi dibuat lokal dan data tidak disinkronkan ant perangkat. Email menggunakan pop-up pesan sementara dengan kode enam digit dan tombol salin satu klik; WhatsApp menggunakan simulasi FlowKirim Verify Tap-to-Verify tanpa kode manual. Tidak ada pesan email atau WhatsApp sungguhan yang dikirim. SMS tidak didukung untuk verifikasi. Gunakan data sintetis saja; jangan masukkan data warga, kontak, alamat, ataupun transaksi nyata. Fitur ini tidak menerima atau memproses pembayaran uang/beras sungguhan.
 
 ## 1. Tujuan dan ruang lingkup
 
@@ -23,7 +23,7 @@ Penanda berikut tampil pada halaman manajemen, halaman publik, banner cetak, dan
 
 - `TAHAP EVALUASI SIMULASI`.
 - Belum menggunakan backend standar aman produksi.
-- OTP hanya dibuat dan ditampilkan di browser; tidak ada WhatsApp/SMS/email sungguhan.
+- Verifikasi hanya simulasi lokal; pop-up email dan pesan WhatsApp Tap-to-Verify tidak mengirim pesan sungguhan. SMS tidak didukung.
 - Data tersimpan lokal pada browser dan tidak dibagikan ant perangkat.
 - Bukti yang dibuat adalah struk rencana simulasi, bukan bukti pembayaran resmi.
 - Dilarang memasukkan data pribadi atau transaksi nyata.
@@ -61,40 +61,41 @@ Token demo dibuat memakai `crypto.getRandomValues` di browser dan disimpan sebag
 ### Langkah 1 — Identitas
 
 - Nama lengkap: wajib.
-- Nomor HP/WhatsApp: opsional.
+- Nomor WhatsApp: opsional; nomor harus sudah terdaftar pada layanan WhatsApp, bukan sekadar nomor seluler yang tidak memakai WhatsApp.
 - Email: opsional.
-- Minimal salah satu kontak wajib diisi. Jika keduanya diisi, keduanya akan diverifikasi; jika hanya satu diisi, OTP otomatis menggunakan kanal tersebut. Nomor HP hanya menerima angka dan tanda pemisah yang wajar (bukan huruf), sedangkan email harus sesuai format email.
+- Minimal salah satu kontak wajib diisi. Jika email dan WhatsApp sama-sama diisi, modal meminta pengguna memilih satu kanal; hanya challenge kanal terpilih yang dibuat. Jika hanya satu kontak diisi, kanal itu otomatis digunakan. Format nomor WhatsApp dan email tetap divalidasi.
 - Alamat lengkap: wajib pada prototype.
 - Domisili: warga daerah lembaga atau dari luar daerah.
 - Tanggungan keluarga (opsional): pilih **nama lengkap + hubungan** setiap anggota, atau **jumlah saja** tanpa nama anggota untuk menjaga privasi. Data melekat pada person/kepala keluarga pada Lembaga terkait.
 - Persetujuan: warga harus mencentang bahwa ia memahami batas simulasi dan tidak menggunakan data nyata.
-- Pemilik kartu lembaga yang sama dapat menggunakan opsi scan QR kartu atau menempel token QR untuk mengisi awal nama/kontak. Pilihan ini opsional; OTP tetap wajib untuk setiap kontak yang diisi.
+- Pemilik kartu lembaga yang sama dapat menggunakan opsi scan QR kartu atau menempel token QR untuk mengisi awal nama/kontak. Pilihan ini opsional; verifikasi satu kanal kontak tetap wajib.
 
-### Langkah 2 — OTP simulasi
+### Langkah 2 — Verifikasi kontak simulasi
 
-- OTP 6 digit dihasilkan lokal menggunakan Web Crypto bila tersedia.
-- OTP ditampilkan langsung pada halaman dengan label `KODE OTP DEMO — TIDAK DIKIRIM KE WHATSAPP / EMAIL`.
-- Kode berlaku 5 menit dan maksimal 5 kali percobaan.
+- **Email:** kode OTP enam digit dihasilkan lokal menggunakan Web Crypto dan muncul di pop-up pesan email simulasi. Pop-up tertutup otomatis setelah 20 detik; tombol **Salin kode** menyalin kode dengan satu klik. Pengguna dapat membuka ulang pesan dari halaman verifikasi.
+- **WhatsApp:** simulasi FlowKirim Verify menampilkan pesan sementara berisi tombol **Tap-to-Verify**. Satu ketukan menyelesaikan verifikasi tanpa mengetik kode manual.
+- Hanya satu challenge dibuat untuk kanal pilihan. Kanal lain tidak menerima kode atau permintaan verifikasi.
+- Challenge berlaku 5 menit, maksimal 5 percobaan, maksimal 3 kali kirim ulang dengan jeda 30 detik.
 - Sesi setelah verifikasi berlaku 10 menit pada memori halaman.
-- Ubah data atau mulai ulang mengharuskan pembuatan kode baru.
+- Ubah data atau mulai ulang mengharuskan pembuatan challenge baru.
 
-Ini hanya simulasi antarmuka. OTP tidak membuktikan penguasaan kontak pada perangkat lain karena penerima dan kode berada di browser yang sama.
+Ini hanya simulasi antarmuka. Tidak ada pengiriman email atau WhatsApp sungguhan, tidak ada SMS OTP, dan status lokal bukan bukti penguasaan kontak pada perangkat lain.
 
 ### Langkah 3 — Pemeriksaan identitas dan transaksi
 
-Setelah OTP demo dianggap benar, aplikasi mencari identitas hanya pada Lembaga yang membuka tautan (kunci internal `tenantId`) dan periode terkait. Pencocokan dilakukan pada kontak sesuai kanal verifikasi, dinormalisasi, serta nama yang harus cocok dengan identitas tersimpan. Jika QR kartu dipindai, hasil scan harus cocok dengan person yang sama; scan tidak menggantikan OTP.
+Setelah kanal pilihan berhasil diverifikasi, aplikasi mencari identitas hanya pada Lembaga yang membuka tautan (kunci internal `tenantId`) dan periode terkait. Pencocokan dilakukan pada kontak sesuai kanal verifikasi, dinormalisasi, serta nama yang harus cocok dengan identitas tersimpan. Jika QR kartu dipindai, hasil scan harus cocok dengan person yang sama; scan tidak menggantikan verifikasi satu kanal kontak.
 
 Kasus ambigu dihentikan dan diarahkan ke petugas, antara lain:
 
 - satu kontak terhubung ke beberapa identitas;
-- nomor HP dan email mengarah ke orang berbeda;
+- nomor WhatsApp dan email mengarah ke orang berbeda;
 - kontak ditemukan tetapi nama tidak cocok.
 
 Aplikasi tidak otomatis menggabungkan dua data hanya karena nomor HP/email sama. Pada prototype per 1 Desember 2026, nomor HP dan email yang diisi juga ditolak bila sudah digunakan person lain dalam Lembaga yang sama. Aturan ketat ini mengurangi hasil pencarian ambigu, tetapi dapat menolak keluarga yang berbagi satu kontak; pengecualian keluarga/wali belum diputuskan untuk produksi. Ini tidak membatalkan keputusan terpisah pada 3 Desember 2026 bahwa tanggungan boleh dicatat sebagai nama+hubungan atau jumlah saja; kedua kebijakan memiliki tujuan berbeda.
 
 ### Kartu Muzakki lembaga setelah OTP
 
-Jika QR kartu dipindai pada Langkah 1, sistem memeriksa bahwa kartu aktif dan diterbitkan oleh Lembaga dari tautan yang sedang dibuka. Nama dan setiap kontak yang diisi harus sesuai dengan data person pemilik kartu; nomor HP atau email yang tidak disertakan tidak menjadi syarat tambahan. Setiap kontak yang disertakan tetap menjalani OTP sesuai challenge yang dibuat formulir publik; QR tidak membuka histori atau transaksi sebelum OTP benar.
+Jika QR kartu dipindai pada Langkah 1, sistem memeriksa bahwa kartu aktif dan diterbitkan oleh Lembaga dari tautan yang sedang dibuka. Nama dan setiap kontak yang diisi harus sesuai dengan data person pemilik kartu; nomor HP atau email yang tidak disertakan tidak menjadi syarat tambahan. Jika email dan WhatsApp disertakan, pengguna memilih satu kanal untuk verifikasi; hanya kanal terpilih yang diverifikasi dan QR tidak membuka histori atau transaksi sebelum proses tersebut berhasil.
 
 Jika setelah OTP person belum ditemukan, aplikasi membuat person tenant-scoped dan langsung menerbitkan kartu sebelum warga membuat transaksi. Kartu memakai kode unik dan QR `SIZISNUR|MUZAKKI|tenantId|personId|cardCode`. Modal/popup browser menampilkan pesan simulasi WhatsApp/email beserta pratinjau kartu gambar yang memiliki QR, serta opsi unduh PNG dan cetak/simpan PDF. Person yang sudah memiliki kartu tidak mendapat kartu duplikat.
 
@@ -207,7 +208,7 @@ Semua item berikut merupakan pekerjaan sebelum Portal Zakat Publik boleh dipakai
 
 ### 8.3 OTP dan verifikasi kontak
 
-- Integrasikan provider WhatsApp Business/SMS/email yang sah; pengiriman dan validasi dilakukan melalui server.
+- Integrasikan provider email dan WhatsApp Business/FlowKirim Verify yang sah; pengiriman dan validasi dilakukan melalui server. SMS bukan kanal verifikasi yang direncanakan pada tahap ini.
 - OTP dibuat dengan CSPRNG pada server, di-hash saat disimpan, sekali pakai, maksimum 5 menit, dan terikat pada tujuan, kontak, tenant, serta sesi.
 - Terapkan batas kirim/resend, batas percobaan, cooldown, lockout adaptif, deteksi otomatisasi, dan rate limit per IP, nomor, email, token, serta perangkat.
 - Jangan mengembalikan OTP pada response API; jangan menulis OTP atau isi lengkap pesan ke log.

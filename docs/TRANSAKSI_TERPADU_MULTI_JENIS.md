@@ -14,7 +14,7 @@ Perbedaan kanal hanya pada cara memperoleh identitas Muzakki dan konteks pencata
 
 ## Bentuk transaksi multi-baris
 
-Satu baris mewakili satu kombinasi **jenis zakat/donasi + media pembayaran**. Satu transaksi dapat memuat maksimal **7 rincian input unik**: Fitrah uang, Fitrah beras, Maal, Profesi, Fidyah, Kafarat, dan Infak/Sedekah.
+Satu baris mewakili satu kombinasi **jenis zakat/donasi + media pembayaran**. Pada periode Ramadhan, satu transaksi dapat memuat maksimal **7 rincian input unik**: Fitrah uang, Fitrah beras, Maal, Profesi, Fidyah, Kafarat, dan Infak/Sedekah. Di luar Ramadhan, kedua rincian Fitrah tidak ditampilkan maupun diterima oleh validasi sehingga maksimal lima kategori lainnya yang tersedia.
 
 Contoh satu transaksi gabungan:
 
@@ -26,7 +26,7 @@ Contoh satu transaksi gabungan:
 
 Ketiga rincian tersebut tersimpan di bawah satu nomor transaksi, satu status, satu QR, dan satu struk. Sistem menjumlahkan kewajiban dan pembayaran uang serta beras secara terpisah. Jumlah jiwa Fitrah dijumlahkan dari semua baris Fitrah, baik uang maupun beras. Bila identitas Muzakki memiliki data tanggungan, total jiwa semua baris Fitrah disinkronkan ke jumlah tersebut; jumlah tidak digandakan pada tiap media. Lihat `INPUT_TRANSAKSI_TERPADU.md` dan `KEPUTUSAN_STAKEHOLDER_TANGGUNGAN_KELUARGA.md`.
 
-Kategori yang didukung: Zakat Fitrah, Zakat Maal, Zakat Profesi, Fidyah, Kafarat, dan Infak/Sedekah; Fitrah memiliki dua pilihan media sehingga total kombinasi input menjadi tujuh. Setiap kombinasi hanya boleh muncul satu kali dalam satu transaksi pembayar. Form secara adaptif menonaktifkan jenis/media yang sudah dipakai, tombol tambah memilih kombinasi yang belum digunakan, dan Hapus baris tetap tersedia serta membebaskan pilihan terkait. **Batas aturan prototype saat ini:** pilihan beras hanya tersedia untuk Zakat Fitrah; kategori lain menggunakan uang. Jika ada aturan lembaga yang kelak mengizinkan bentuk natura untuk kategori lain, perubahan itu harus dimodelkan dan disetujui tersendiri, bukan diasumsikan oleh kalkulator.
+Kategori yang didukung: Zakat Fitrah (hanya pada periode Ramadhan), Zakat Maal, Zakat Profesi, Fidyah, Kafarat, dan Infak/Sedekah; Fitrah memiliki dua pilihan media sehingga total kombinasi input pada periode Ramadhan menjadi tujuh. Setiap kombinasi hanya boleh muncul satu kali dalam satu transaksi pembayar. Form secara adaptif menonaktifkan jenis/media yang sudah dipakai, tombol tambah memilih kombinasi yang belum digunakan, dan Hapus baris tetap tersedia serta membebaskan pilihan terkait. **Batas aturan prototype saat ini:** pilihan beras hanya tersedia untuk Zakat Fitrah; kategori lain menggunakan uang. Jika ada aturan lembaga yang kelak mengizinkan bentuk natura untuk kategori lain, perubahan itu harus dimodelkan dan disetujui tersendiri, bukan diasumsikan oleh kalkulator.
 
 ## Identitas konter, kategori Mustahik, dan pemisahan daftar
 
@@ -70,6 +70,14 @@ Media selain Fitrah ditetapkan sebagai uang oleh aturan prototype, sehingga pili
 Penambahan/penghapusan baris, perubahan jenis, kuantitas, harta/penghasilan, haul, tahap kafarat, atau media akan memperbarui pratinjau secara langsung. Ketika kategori/media diubah, nilai otomatis dihitung ulang untuk menghindari nominal lama tertinggal pada pilihan baru. Nilai yang dimasukkan sendiri oleh pengguna tidak ditimpa oleh kalkulasi otomatis.
 
 Semua nominal uang memakai format Rupiah Indonesia dengan titik setiap tiga digit, misalnya `1.250.000`. Pemisah tersebut dibersihkan saat data dibaca untuk perhitungan numerik. Input kilogram memakai koma desimal, misalnya `2,5 kg`.
+
+## Klasifikasi periode dan kebijakan penyaluran dana
+
+Klasifikasi periode disimpan saat Admin membuat draf dan wajib dipilih secara eksplisit: di dalam bulan Ramadhan atau di luar bulan Ramadhan. Kategori transaksi selalu mengikuti periode aktif, bukan nama yang diketik pada transaksi. Pada periode di luar Ramadhan, Zakat Fitrah tidak tersedia pada seluruh kanal (konter, Layanan Mandiri, dan Formulir Publik) dan payload yang memaksakan kategori itu tetap ditolak oleh validasi bersama. Fidyah, Kafarat, Maal, Profesi, dan Infak/Sedekah tetap dapat dicatat pada kedua jenis periode.
+
+Untuk distribusi internal, hanya Zakat Fitrah, Fidyah, dan Kafarat yang dapat menjadi sumber alokasi. Mustahik wajib terverifikasi. Fitrah dapat dialokasikan kepada semua delapan asnaf; Fidyah dan Kafarat hanya kepada Fakir dan Miskin. Maal, Profesi, dan Infak/Sedekah dicatat di dalam periode dan masuk arsip, tetapi tidak menjadi saldo alokasi ataupun batch internal karena penyalurannya dilakukan di luar sistem. Saldo internal dihitung terpisah berdasarkan kategori dari transaksi yang telah direkonsiliasi Bendahara; dana antar kategori tidak dapat dicampur. Validasi sumber dana dan asnaf diulang pada tahap persetujuan, batch, dan konfirmasi Relawan.
+
+Rincian seluruh aturan, penanganan data periode lama, dan batas prototype tersedia pada [`KEBIJAKAN_PERIODE_DAN_DISTRIBUSI_ZIS.md`](KEBIJAKAN_PERIODE_DAN_DISTRIBUSI_ZIS.md).
 
 ## Domisili Daerah, RW, dan RT
 

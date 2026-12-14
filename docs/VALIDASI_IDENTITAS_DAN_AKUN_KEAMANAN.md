@@ -15,7 +15,7 @@ Helper terpusat `js/identity-validation.js` dipakai pada jalur input identitas y
 
 Nama dinormalisasi (termasuk kapitalisasi, aksen, tanda baca, dan spasi) lalu dibandingkan dengan ukuran kemiripan string/token. Karena ini pendeteksi kandidat, bukan verifikasi identitas, kemiripan tidak pernah dianggap bukti bahwa dua record adalah orang yang sama.
 
-Ketika kandidat ditemukan, dialog menampilkan nama lengkap yang tercatat, kontak yang disamarkan sebagian (email/nomor HP bila tersedia), dan alamat lengkap yang disamarkan sebagian. Pengguna memilih:
+Ketika kandidat ditemukan, dialog menampilkan nama lengkap yang tercatat, kontak yang disamarkan sebagian (email/nomor WhatsApp bila tersedia), dan alamat lengkap yang disamarkan sebagian. Pengguna memilih:
 
 - **Orang yang sama:** pada jalur pembuatan person baru, gunakan person terpilih yang ada di lembaga aktif. Data kontak/alamat yang sudah terdaftar tidak ditimpa hanya karena nama cocok. Khusus Formulir Publik, OTP hanya membuktikan akses ke kontak yang baru dimasukkan, bukan kepemilikan record terdaftar; karena itu kontak, alamat, dan data keluarga person lama tetap dipertahankan.
 - **Orang berbeda:** buat identitas person terpisah dan minta nama panggilan/penanda.
@@ -54,22 +54,22 @@ Menu Akun & Keamanan untuk akun Muzakki dan Panitia memuat perubahan:
 
 - username (unik secara global pada koleksi akun),
 - nama lengkap,
-- email dan nomor HP,
+- email dan nomor WhatsApp,
 - alamat lengkap,
 - password (password lama diminta sebelum penggantian),
 - tautan akun Google, Facebook, dan Microsoft.
 
-Perubahan profil dilindungi OTP simulasi yang ditujukan ke kontak akun yang telah terdaftar sebelum perubahan. Kontak baru tidak digunakan untuk membuktikan dirinya sendiri. Setelah verifikasi berhasil, perubahan profil diterapkan. Kanal email/nomor HP yang berubah ditandai belum terverifikasi sampai pengguna menjalankan verifikasi kanal tersebut.
+Perubahan profil dilindungi melalui satu kanal pilihan pada kontak akun yang telah terdaftar sebelum perubahan. Jika email dan WhatsApp tersedia, pengguna memilih salah satunya pada modal sebelum challenge dibuat. Setelah verifikasi berhasil, perubahan profil diterapkan. Kontak baru yang tidak dipilih sebagai tujuan challenge tetap berstatus belum terverifikasi dan dapat diverifikasi kemudian dari Akun & Keamanan.
 
 Untuk akun Muzakki, nama/kontak/alamat akun dan snapshot profil person pada membership-nya diperbarui konsisten. Username dan password merupakan kredensial akun, bukan atribut person. Untuk Panitia, pembaruan profil mengaitkan person tenant setelah OTP selesai dan tetap tunduk pada aturan identitas lembaga.
 
-Perubahan password memerlukan password saat ini dan OTP ke kontak yang sudah terdaftar. Jika kontak lama tidak lagi dapat diakses, prototype tidak menyediakan verifikasi alternatif yang kuat; kebutuhan pemulihan terawasi harus dibangun di backend produksi.
+Perubahan password memerlukan password saat ini dan verifikasi melalui satu kanal kontak yang dipilih dari kontak yang sudah terdaftar. Jika kontak lama tidak lagi dapat diakses, prototype tidak menyediakan verifikasi alternatif yang kuat; kebutuhan pemulihan terawasi harus dibangun di backend produksi.
 
 ## 6. Google, Facebook, dan Microsoft
 
-Tombol Apple pada form login diganti dengan Microsoft. UI Akun & Keamanan menyediakan aksi menautkan Google, Facebook, dan Microsoft; provider yang telah ditandai tertaut dapat dipilih pada jalur login sosial dan tetap meminta OTP lokal sebagai lapisan konfirmasi demo.
+Tombol Apple pada form login diganti dengan Microsoft. UI Akun & Keamanan menyediakan aksi menautkan Google, Facebook, dan Microsoft melalui layar persetujuan simulasi OAuth2 PocketBase. Login sosial pada akun tertaut juga memakai persetujuan simulasi dan tidak meminta OTP kontak tambahan.
 
-**Penting: tautan sosial ini belum merupakan OAuth.** Pada prototype, keberhasilan OTP hanya menyimpan penanda provider lokal (`local-simulation`) pada akun. Aplikasi belum mengarahkan pengguna ke Google/Facebook/Microsoft, belum menerima callback, belum memvalidasi token provider, dan belum membuktikan kepemilikan akun eksternal. Karena itu tombol tersebut hanya mensimulasikan alur antarmuka dan tidak boleh dipakai sebagai login produksi atau klaim bahwa akun eksternal benar-benar tertaut.
+**Penting: OAuth2 masih simulasi lokal.** Persetujuan hanya menyimpan metadata `pocketbase-oauth2-simulation`; tidak ada redirect, callback, token, SDK, endpoint, koneksi PocketBase, atau validasi akun eksternal. Karena itu tombol tersebut hanya mensimulasikan alur antarmuka dan tidak boleh dipakai sebagai login produksi atau klaim bahwa akun eksternal benar-benar tertaut.
 
 Implementasi produksi perlu registrasi aplikasi resmi pada tiap provider, OAuth 2.0 / OpenID Connect sesuai provider, redirect URI HTTPS, `state` dan `nonce`, PKCE bila sesuai, validasi signature/issuer/audience/expiry token di backend, pemetaan `subject` provider ke akun internal, persetujuan penautan ulang, pencabutan link, audit, dan kebijakan MFA. Token rahasia tidak boleh disimpan dalam JavaScript atau localStorage.
 
@@ -88,7 +88,7 @@ Test otomatis menggunakan harness/mock browser. Tetap diperlukan UAT manual di b
 
 ## 8. Batasan dan checklist sebelum produksi
 
-Semua data, OTP challenge, status verifikasi, dan penanda provider pada build ini tersimpan di browser `localStorage`. OTP ditampilkan di browser, bukan dikirim ke email/SMS. Tidak ada backend yang dapat dipercaya untuk isolasi tenant, unique constraint, transaksi atomik, otorisasi, password, atau MFA. Jangan memasukkan data pribadi warga sungguhan.
+Semua data, OTP challenge, status verifikasi, dan penanda provider pada build ini tersimpan di browser `localStorage`. OTP email ditampilkan pada pop-up sementara di browser; WhatsApp memakai Tap-to-Verify simulasi. Tidak ada pesan provider sungguhan dan SMS tidak didukung untuk verifikasi. Tidak ada backend yang dapat dipercaya untuk isolasi tenant, unique constraint, transaksi atomik, otorisasi, password, atau MFA. Jangan memasukkan data pribadi warga sungguhan.
 
 Sebelum produksi:
 
@@ -98,3 +98,10 @@ Sebelum produksi:
 4. Implementasikan OAuth/OIDC nyata untuk provider terpilih dan MFA berbasis faktor yang diverifikasi server; jangan menganggap penanda `local-simulation` sebagai tautan eksternal.
 5. Tinjau ambang kemiripan nama dengan data sintetis yang beragam dan UAT stakeholder. Ambang ini hanya heuristic untuk mengundang konfirmasi; jangan pernah menolak/menyatukan orang secara otomatis atas dasar skor nama.
 6. Lakukan tinjauan privasi dan minimisasi tampilan data. Alamat/kontak yang disamarkan tetap merupakan data personal; batasi kepada petugas berwenang dan catat aksesnya.
+
+
+## 7. Kebijakan password dan UI progresif
+
+Semua password baru pada registrasi Muzakki, akun Panitia, Admin awal, penggantian password pertama, perubahan password akun, dan pemulihan password wajib minimal 12 karakter serta memiliki huruf besar, huruf kecil, angka, dan simbol. UI menampilkan progres kriteria, meter kekuatan, kecocokan konfirmasi, dan kontrol tampil/sembunyikan password. Handler proses memvalidasi ulang sebelum penyimpanan/OTP. Rincian implementasi terdapat pada `docs/PASSWORD_DAN_LOGIN_SOSIAL.md`.
+
+Ikon Google, Facebook, dan Microsoft pada login dan akun tertaut memakai Iconify. Status tautan tetap simulasi lokal; perubahan ikon tidak menambahkan OAuth.

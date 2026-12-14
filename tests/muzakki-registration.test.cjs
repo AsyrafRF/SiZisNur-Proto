@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const { createClassList } = require('./helpers/dom.cjs')
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
@@ -24,7 +25,7 @@ const sessionStorage = new MemoryStorage();
 const elements = { app: { innerHTML: '' }, 'modal-root': { innerHTML: '' } };
 const listeners = {};
 const document = {
-  body: { classList: { toggle() {} } },
+  body: { classList: createClassList() },
   getElementById(id) { return elements[id] || (elements[id] = { innerHTML: '', textContent: '', dataset: {} }); },
   addEventListener(type, listener) { (listeners[type] ||= []).push(listener); },
   querySelector() { return null; },
@@ -217,7 +218,7 @@ console.log('PASS — pilihan lembaga menampilkan ID unik, alamat, daerah, peta 
 
 
 // Counter operator keeps the existing-record / new-record selector and gains search + QR lookup.
-if (!bridge.db.periods.some((item) => item.tenantId === 'TN-ANNUR' && item.status === 'aktif')) bridge.db.periods.push({ id: 'PR-CARD-TEST', tenantId: 'TN-ANNUR', name: 'Periode uji kartu', status: 'aktif' });
+if (!bridge.db.periods.some((item) => item.tenantId === 'TN-ANNUR' && item.status === 'aktif')) bridge.db.periods.push({ id: 'PR-CARD-TEST', tenantId: 'TN-ANNUR', name: 'Periode uji kartu', isRamadan: true, status: 'aktif' });
 bridge.login('US-OPR', false);
 app.navigateRef('transactions');
 const nicknameCounterPerson = bridge.db.persons.find((item) => item.tenantId === 'TN-ANNUR');
@@ -247,7 +248,7 @@ assert.equal(typedPhone.value, '08121234', 'alphabetic characters are stripped i
 
 // Counter identity inputs may legitimately omit both contacts; provided contacts stay format-checked.
 fireClick('operator-person-new');
-assert.ok(bridge.state.modal.body.includes('Nomor HP bersifat opsional') || bridge.state.modal.body.includes('Nomor HP dan email bersifat opsional'));
+assert.ok(bridge.state.modal.body.includes('Nomor HP / WhatsApp dan email bersifat opsional'));
 submitForm('operator-person', { name: 'Walk-in Tanpa Kontak', phone: '', email: '', address: 'Alamat warga datang langsung', domicileStatus: 'non_daerah' });
 const walkInWithoutContact = bridge.db.persons.find((person) => person.tenantId === 'TN-ANNUR' && person.name === 'Walk-in Tanpa Kontak');
 assert.ok(walkInWithoutContact, 'counter registration accepts a walk-in person without email or phone');

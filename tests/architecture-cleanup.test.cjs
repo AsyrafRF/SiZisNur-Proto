@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict')
+const { createClassList } = require('./helpers/dom.cjs')
 const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
@@ -65,6 +66,8 @@ assert.match(revisionSource, /A\.set\('helpPage',\s*helpPageV5\)/)
 // Check that first-party scripts declared by index.html and shell-cache assets exist.
 const indexSource = read('index.html')
 const indexScripts = [...indexSource.matchAll(/<script[^>]+src=["']([^"']+)["']/g)].map((match) => match[1])
+assert.match(indexSource, /<base href="\/">/, 'deep links must resolve first-party assets from the application root')
+assert.equal(indexScripts.at(-1), 'js/router.js', 'client router must load after all existing SPA modules')
 assert.ok(indexScripts.length > 0, 'index.html should declare the application scripts')
 for (const src of indexScripts) assert.ok(fs.existsSync(path.join(root, src)), `index script ${src} must exist`)
 const stylesheets = [...indexSource.matchAll(/<link[^>]+href=[\"']([^\"']+\"')[^>]*rel=[\"']stylesheet[\"']/g)].map((match) => match[1])
@@ -93,7 +96,7 @@ const elements = { app: { innerHTML: '' }, 'modal-root': { innerHTML: '' }, 'toa
 const documentListeners = {}
 const windowListeners = {}
 const document = {
-  body: { classList: { toggle() {} } },
+  body: { classList: createClassList() },
   getElementById(id) { return elements[id] || (elements[id] = { innerHTML: '', textContent: '', value: '', dataset: {} }) },
   addEventListener(type, listener) { (documentListeners[type] ||= []).push(listener) },
   querySelector() { return null },

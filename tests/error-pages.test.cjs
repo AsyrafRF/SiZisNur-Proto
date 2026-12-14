@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict')
+const { createClassList } = require('./helpers/dom.cjs')
 const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
@@ -37,7 +38,7 @@ function createHarness(search = '') {
     set(name, fn) { assert.equal(name, 'render'); this.render = fn },
   }
   const document = {
-    body: { classList: { toggle() {} } },
+    body: { classList: createClassList() },
     getElementById: (id) => elements[id] || (elements[id] = { innerHTML: '' }),
     querySelector: (selector) => selector === '[data-error-connection-status]' ? statusNode : null,
     addEventListener(type, listener) { (documentListeners[type] ||= []).push(listener) },
@@ -148,7 +149,11 @@ assert.equal(renderFailureHarness.window.__SIZISNUR_ERROR_PAGES.current, '500')
 assert.ok(renderFailureHarness.elements.app.innerHTML.includes('Terjadi kendala pada sistem'))
 
 // Access checks remain authoritative; only denied-access feedback is routed to 401/403.
-assert.match(appSource, /if\(page!==\'public\'&&!can\(page\)\)\{const errorPages=window\.__SIZISNUR_ERROR_PAGES;if\(errorPages\)\{errorPages\.show\(user\(\)\?403:401\)/)
+// The app delegates access denial to the shared error-page API. Keep this
+// assertion independent of minification/whitespace and brace formatting.
+assert.match(appSource, /function navigate\(page\)/, 'navigation must retain its central access-check entry point')
+assert.match(appSource, /page\s*!==\s*['\"]public['\"]\s*&&\s*!can\(page\)/, 'private navigation must still check the current role')
+assert.match(appSource, /errorPages\.show\(user\(\)\s*\?\s*403\s*:\s*401\)/, 'denied navigation maps signed-in users to 403 and guests to 401')
 assert.match(indexSource, /<script src="js\/error-pages\.js"><\/script>/)
 assert.match(serviceWorkerSource, /'\.\/js\/error-pages\.js'/)
 assert.match(serviceWorkerSource, /Response\.redirect\(new URL\('\?error=offline', self\.registration\.scope\)/)

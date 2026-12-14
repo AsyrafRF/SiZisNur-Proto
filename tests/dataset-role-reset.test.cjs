@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict')
+const { createClassList } = require('./helpers/dom.cjs')
 const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
@@ -22,7 +23,7 @@ function createRuntime(localValues = new Map()) {
   const elements = { app: { innerHTML: '' }, 'modal-root': { innerHTML: '' }, 'toast-host': { innerHTML: '' } }
   const listeners = {}
   const document = {
-    body: { classList: { toggle() {} } },
+    body: { classList: createClassList() },
     getElementById(id) { return elements[id] || (elements[id] = { innerHTML: '', textContent: '' }) },
     addEventListener(type, fn) { (listeners[type] ||= []).push(fn) },
     querySelector() { return null }, querySelectorAll() { return [] },
