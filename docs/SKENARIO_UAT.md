@@ -10,6 +10,18 @@ Semua data pada prototype adalah data demo lokal. Jangan memakai identitas warga
 4. Sebelum skenario transaksi mandiri, login sebagai Admin Lembaga dan periksa konfigurasi tarif serta riwayat pada menu **Tarif & Konfigurasi Perhitungan**. Jalankan skenario UAT tarif di bawah hanya pada dataset/lembaga uji; jangan mengubah data yang sedang dipakai untuk demonstrasi lain.
 5. Catat hasil, browser, perangkat, tanggal, dan temuan yang memerlukan keputusan stakeholder.
 
+## UAT mode pemeliharaan platform
+
+1. Login sebagai **Admin SiZisNur** root, buka **Pengaturan Sistem**, lalu pastikan pengaturan **Mode pemeliharaan** dan **Pesan pemeliharaan** hanya tersedia pada konsol root.
+2. Aktifkan mode pemeliharaan dan simpan pesan uji yang mudah dikenali. Pastikan Audit Platform mencatat pembaruan pengaturan global.
+3. Buka landing page dan halaman publik. Pastikan keduanya tetap tampil normal saat mode pemeliharaan aktif. Login kembali ke konsol root dan pastikan root tetap dapat mengelola pengaturan serta menonaktifkan mode.
+4. Login sebagai Admin Lembaga atau role Panitia lain pada lembaga aktif. Pastikan halaman operasional diarahkan ke tampilan **Pemeliharaan Layanan** pada route SPA `/app/pemeliharaan`, pesan root tampil, dan tombol **Periksa kembali** serta **Keluar dari akun** tersedia.
+5. Login sebagai Muzakki yang sudah memiliki membership. Pastikan tenant aktif dari membership/session menjadi konteks halaman pemeliharaan, walaupun akun Muzakki tidak menyimpan `tenantId` global. Ulangi dengan akun Muzakki yang belum terhubung ke lembaga; akun tersebut tidak boleh dikunci hanya karena mode global aktif.
+6. Dari sesi tenant, buka landing page lalu kembali ke route operasional. Pastikan landing page tetap normal dan halaman operasional kembali diarahkan ke maintenance.
+7. Nonaktifkan mode melalui Admin SiZisNur root, lalu muat ulang sesi Panitia dan Muzakki. Pastikan masing-masing kembali ke halaman awal sesuai role.
+8. Tangguhkan satu lembaga tanpa mengaktifkan maintenance. Pastikan layar blokir status lembaga tetap berbeda dan tidak tertukar dengan halaman pemeliharaan global.
+9. Pastikan pengaktifan/penonaktifan maintenance tidak menghapus, mengubah, atau mereset transaksi, periode, membership, maupun data operasional lainnya.
+
 ## UAT tarif, parameter, riwayat, dan replikasi kebijakan
 
 1. Login sebagai Admin Lembaga pada dataset uji, lalu buka **Tarif & Konfigurasi Perhitungan**. Pastikan seluruh input disabled/read-only, tombol simpan tidak tampil, serta tombol **Riwayat** berada di kanan atas sejajar dengan header halaman.

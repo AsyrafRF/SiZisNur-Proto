@@ -144,7 +144,7 @@ function assertConfirmationOpen(actorLabel) {
   bridge.db.platformSettings.maintenanceMode = true
   bridge.login('US-ADM')
   bridge.render()
-  assert.match(app.html(), /tenant-access-block[\s\S]*data-action="logout"/, 'tenant maintenance screen exposes logout')
+  assert.match(app.html(), /sn-maintenance-page[\s\S]*data-action="logout"/, 'tenant maintenance page exposes logout')
   await clickAction('logout')
   assertConfirmationOpen('restricted tenant access')
   assert.ok(bridge.session, 'restricted-screen confirmation must not immediately end the session')

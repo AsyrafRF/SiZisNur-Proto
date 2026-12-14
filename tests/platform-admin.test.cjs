@@ -103,6 +103,41 @@ assert.ok(app.html().includes('AKSES LEMBAGA DIBATASI'))
 assert.ok(app.html().includes('ditangguhkan'))
 db.tenants.find((item) => item.id === 'TN-ANNUR').status = originalStatus
 
+// The root-only global maintenance switch renders a dedicated SPA holding page for tenant users.
+db.platformSettings.maintenanceMode = true
+db.platformSettings.maintenanceMessage = 'Pemeliharaan terjadwal untuk pengujian prototype.'
+bridge.login('US-ADM', false)
+assert.equal(bridge.state.page, 'maintenance')
+assert.ok(app.html().includes('sn-maintenance-page'))
+assert.ok(app.html().includes('Pemeliharaan terjadwal untuk pengujian prototype.'))
+assert.ok(app.html().includes('data-action="logout"'))
+
+// A tenant session can still view the public landing page; only operational SPA pages are gated.
+bridge.state.page = 'landing'
+bridge.render()
+assert.equal(bridge.state.page, 'landing')
+assert.ok(!app.html().includes('sn-maintenance-page'))
+
+// Returning to an operational page immediately re-applies maintenance.
+bridge.state.page = 'dashboard'
+bridge.render()
+assert.equal(bridge.state.page, 'maintenance')
+
+// Muzakki is globally registered, but the selected tenant is resolved from membership/session.
+bridge.login('US-MZK', false)
+assert.ok(bridge.session.tenantId, 'Muzakki session should resolve its selected tenant from membership')
+assert.equal(bridge.state.page, 'maintenance')
+assert.ok(app.html().includes('Konteks lembaga:'), 'Muzakki uses the active membership tenant context')
+assert.ok(app.html().includes('sn-maintenance-page'))
+
+// The root account remains exempt from maintenance and can disable the global switch.
+bridge.login(rootAccount.id, false)
+assert.equal(bridge.state.page, 'platform-admin')
+assert.ok(app.html().includes('KONSOL PLATFORM / ROOT'))
+db.platformSettings.maintenanceMode = false
+bridge.login('US-MZK', false)
+assert.equal(bridge.state.page, 'my-zis', 'Muzakki returns to the role landing page once maintenance is disabled')
+
 // The root actor remains separate after switching back to the platform workspace.
 bridge.login(rootAccount.id, false)
 assert.ok(app.html().includes('KONSOL PLATFORM / ROOT'))

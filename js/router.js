@@ -19,6 +19,7 @@
     'public-intake': { path: '/formulir-publik', title: 'Formulir Zakat Publik' },
     login: { path: '/masuk', title: 'Masuk / Coba Demo' },
     'platform-admin': { path: '/platform', title: 'Konsol Admin SiZisNur' },
+    maintenance: { path: '/app/pemeliharaan', title: 'Pemeliharaan Layanan' },
     dashboard: { path: '/app/ringkasan', title: 'Ringkasan' },
     account: { path: '/app/akun-keamanan', title: 'Akun & Keamanan' },
     'my-zis': { path: '/app/zakat-saya', title: 'Dashboard Zakat Saya' },
@@ -261,12 +262,17 @@
     }
 
     if (!PUBLIC_PAGES.has(route.page) && !isPlatformUser()) {
-      if (!A.user?.()) {
+      const user = A.user?.()
+      if (!user) {
         forcedHistoryMode = options.historyMode || 'replace'
         showRouteError('401')
         return false
       }
-      if (!A.can?.(route.page)) {
+      const hasTenantContext = Boolean(A.tenantId?.() || A.session?.tenantId || user.tenantId)
+      // Maintenance is a shared operational holding page for tenant-linked actors,
+      // rather than a role-specific business module. Other pages retain A.can().
+      const maintenanceRouteAllowed = route.page === 'maintenance' && hasTenantContext
+      if (!maintenanceRouteAllowed && !A.can?.(route.page)) {
         forcedHistoryMode = options.historyMode || 'replace'
         showRouteError('403')
         return false

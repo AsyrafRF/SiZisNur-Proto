@@ -1,5 +1,14 @@
 # Changelog SiZisNur Prototype
 
+## Halaman Coming Soon dan Maintenance operasional — 14 Desember 2026
+
+- Menambahkan `/coming-soon/index.html` sebagai halaman publik mandiri dengan identitas visual SiZisNur, dukungan tema terang/gelap, serta konten pengembangan yang mengikuti cakupan prototype.
+- Memisahkan dokumen Coming Soon dari SPA dan menyesuaikan `serve.json`, `netlify.toml`, serta `vercel.json` agar `/coming-soon` dan variasi URL-nya dilayani sebagai berkas statis, sementara deep link aplikasi tetap memakai fallback SPA.
+- Mengganti blokir maintenance sederhana menjadi halaman SPA `maintenance` di `/app/pemeliharaan` untuk pengguna operasional Panitia dan Muzakki yang memiliki konteks Lembaga.
+- Mempertahankan `platformSettings.maintenanceMode` dan `maintenanceMessage` sebagai sumber pengaturan yang hanya dikelola Admin SiZisNur root; halaman publik dan konsol root tetap dapat diakses.
+- Menyelaraskan pemeriksaan konteks Muzakki dengan resolver membership/session V5, tanpa mengubah aturan transaksi, role modul, status lembaga ditangguhkan, atau data operasional.
+- Menambahkan stylesheet maintenance SPA, cache offline halaman statis, dokumentasi routing/root, serta pengujian route dan pengecualian akun root.
+
 ## Simulasi verifikasi satu kanal dan kanal autentikasi — 14 Desember 2026
 
 - Meninjau keseluruhan jalur autentikasi dan kontak yang diverifikasi: registrasi akun Muzakki, pengajuan lembaga, login saat kontak belum diverifikasi, pemulihan/penggantian password, Akun & Keamanan, Formulir Publik, akun Admin awal, serta pengecualian Input Konter. Alur transaksi, role/tenant, membership, dan aturan bisnis di luar kebutuhan verifikasi tetap dipertahankan.

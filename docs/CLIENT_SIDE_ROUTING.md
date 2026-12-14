@@ -18,6 +18,7 @@ Navigasi UI yang sudah ada tetap menjalankan handler sebelumnya. Router mengamat
 | `public-intake` | `/formulir-publik?portal=:token` |
 | `login` | `/masuk?view=:authView` |
 | `platform-admin` | `/platform` |
+| `maintenance` | `/app/pemeliharaan` |
 | `dashboard` | `/app/ringkasan` |
 | `account` | `/app/akun-keamanan` |
 | `my-zis` | `/app/zakat-saya` |
@@ -50,9 +51,9 @@ Subview autentikasi dipertahankan pada satu halaman login melalui parameter `vie
 
 ## Halaman statis di luar SPA
 
-`/changelog/index.html` adalah halaman HTML mandiri dengan stylesheet dan script timeline tersendiri; halaman ini bukan nilai `state.page` dan sengaja tidak didaftarkan pada `ROUTES`. Tautan footer harus mengarah langsung ke URL bersih `/changelog` (bukan `/changelog/index.html` maupun `/changelog/`) karena konfigurasi hosting telah mengecualikan `/changelog` dari rewrite catch-all SPA dan mengalihkan variasi URL lainnya secara kanonis ke `/changelog`. Navigasi ke dokumen ini memakai perpindahan dokumen browser (Back/Forward tetap bekerja secara native); setelah kembali ke aplikasi, navigasi halaman aplikasi kembali dikelola SPA router.
+`/changelog/index.html` dan `/coming-soon/index.html` adalah halaman HTML mandiri dengan stylesheet serta script masing-masing; kedua halaman ini bukan nilai `state.page` dan sengaja tidak didaftarkan pada `ROUTES`. Tautan ke dokumen statis harus memakai URL bersih `/changelog` atau `/coming-soon` (bukan path `index.html` maupun trailing slash); konfigurasi hosting mengecualikan kedua folder dari rewrite catch-all SPA dan mengalihkan variasi URL lainnya secara kanonis. Navigasi ke dokumen ini memakai perpindahan dokumen browser (Back/Forward tetap bekerja secara native); setelah kembali ke aplikasi, navigasi halaman aplikasi kembali dikelola SPA router.
 
-Jangan menambahkan route changelog ke `ROUTES` kecuali halaman tersebut benar-benar dipindahkan ke renderer SPA dan lifecycle pencarian/timeline-nya diintegrasikan.
+Jangan menambahkan route untuk halaman statis Coming Soon atau changelog ke `ROUTES` kecuali halaman tersebut benar-benar dipindahkan ke renderer SPA dan lifecycle masing-masing diintegrasikan. Halaman maintenance berbeda: state `maintenance` memang bagian SPA agar bisa dipakai lintas role operasional.
 
 ## Menambah rute
 
@@ -81,13 +82,13 @@ window.__SIZISNUR_ROUTER.current()
 - Navigasi antarhalaman memakai `pushState`; inisialisasi URL dan normalisasi akses memakai `replaceState`.
 - `popstate` merender route yang dituju tanpa meminta ulang dokumen dan memulihkan posisi scroll jika nilai untuk entri tersebut tersedia; selebihnya browser tetap dapat menjalankan pemulihan scroll native.
 - Perpindahan dari Portal Publik atau formulir publik menghentikan stream kamera yang aktif; listener `pagehide` formulir publik juga membersihkan kamera saat dokumen benar-benar ditinggalkan.
-- Direct URL privat tetap melewati `A.can(page)`. Pengunjung tanpa sesi menerima 401 dan pengguna tanpa izin menerima 403; router tidak membuat aturan role baru.
+- Direct URL privat tetap melewati `A.can(page)`. Pengecualian hanya state `maintenance`, yang dapat dibuka aktor dengan konteks Lembaga aktif karena halaman ini bukan modul bisnis yang dibatasi per role. Pengunjung tanpa sesi menerima 401; route maintenance tanpa konteks Lembaga tidak diberikan. Otorisasi modul lain tetap mengikuti `A.can(page)`.
 - URL yang tidak terdaftar diarahkan ke halaman 404 terkelola melalui state error existing (`error-page`); rute status juga dapat dibuka sebagai `/error/400`, `/error/401`, `/error/403`, `/error/404`, `/error/429`, `/error/500`, `/error/503`, atau `/error/offline`.
 - Link anchor landing (`#fitur`, `#alur`, dan lainnya) tetap menggunakan perilaku hash/native browser dan tidak dianggap sebagai pergantian halaman.
 - URL formulir publik berisi token QR tetap diperlakukan sebagai rute khusus; token tidak dipindah ke state history tambahan yang tidak perlu.
 
 ## Hosting dan direct-link
 
-`index.html` memakai `<base href="/">` karena project dipublikasikan dari root origin sesuai panduan deployment. `netlify.toml` dan `vercel.json` mengarahkan URL SPA yang tidak cocok dengan berkas fisik ke `index.html`; aset statis tetap harus disajikan langsung oleh hosting. Pada platform lain, siapkan fallback rewrite setara.
+`index.html` memakai `<base href="/">` karena project dipublikasikan dari root origin sesuai panduan deployment. `serve.json`, `netlify.toml`, dan `vercel.json` mengecualikan `/changelog` serta `/coming-soon` dari fallback SPA; URL SPA lainnya diarahkan ke `index.html`, sedangkan aset statis tetap disajikan langsung oleh hosting. Pada platform lain, siapkan fallback rewrite setara.
 
 Service Worker menyimpan `js/router.js` di application shell dan cache version dinaikkan agar klien memperbarui file router. Offline deep-link memakai fallback shell `index.html`; seperti bagian prototype lain, ini tidak menggantikan backend atau kontrol akses server.

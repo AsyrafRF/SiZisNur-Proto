@@ -1,3 +1,22 @@
+# Canonicalize /coming-soon/index.html and /coming-soon/ to clean /coming-soon
+[[redirects]]
+  from = "/coming-soon/index.html"
+  to = "/coming-soon"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/coming-soon/"
+  to = "/coming-soon"
+  status = 301
+  force = true
+
+# Serve the standalone Coming Soon document outside the SPA fallback
+[[redirects]]
+  from = "/coming-soon"
+  to = "/coming-soon/index.html"
+  status = 200
+
 # Canonicalize /changelog/index.html and /changelog/ to clean /changelog URL
 [[redirects]]
   from = "/changelog/index.html"

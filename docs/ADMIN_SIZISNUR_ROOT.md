@@ -36,6 +36,12 @@ Pada halaman pilihan akses, buka **Akses Demo Langsung** lalu pilih tile **Admin
 Saat lembaga baru dibuat, prototype juga membuat satu akun Admin lembaga, menyalin parameter aturan awal dari lembaga contoh, dan menambahkan satu periode draf. Admin lembaga harus memeriksa serta mengesahkan tarif dan parameter lokal sebelum dipakai.
 
 
+### Halaman Maintenance operasional
+
+Mode pemeliharaan tetap dikendalikan dari **Pengaturan Sistem** pada konsol Admin SiZisNur root (`platformSettings.maintenanceMode` dan `platformSettings.maintenanceMessage`). Ketika aktif, renderer mengarahkan pengguna Panitia dan Muzakki yang sudah memiliki konteks Lembaga ke halaman SPA `maintenance`. Akun Muzakki bersifat global sehingga konteks lembaga dibaca melalui resolver tenant V5 dari membership/session; akun yang belum terhubung ke Lembaga tidak diblokir hanya karena memiliki akun global. Halaman ini tidak menghapus atau mengubah data operasional. Mode pemeliharaan tidak memblokir landing page, halaman publik, maupun konsol root. Ketika mode dinonaktifkan, pengguna kembali ke halaman operasional sebelumnya atau halaman awal sesuai role.
+
+Pemisahan status dipertahankan: lembaga berstatus `ditangguhkan` tetap menampilkan blokir akses lembaga yang sudah ada, bukan halaman pemeliharaan global. Route `/app/pemeliharaan` adalah state SPA bersama dan bukan menu pengaturan; pengaturan tidak ditambahkan ke akun Panitia/Muzakki.
+
 ### Akun & Keamanan Root
 
 Bagian **Akun root** menggunakan komponen keamanan akun bersama. Root dapat memeriksa status kontak, memverifikasi email dan nomor WhatsApp yang tersedia, memperbarui kontak setelah OTP simulasi, mengubah password dengan password saat ini + satu kanal verifikasi pilihan, atau memulai pemulihan password dari halaman tersebut. Root tetap terpisah dari role lembaga dan tidak masuk melalui Login Panitia.
@@ -70,7 +76,7 @@ Formulir Kontak di halaman awal SiZisNur juga membuat tiket pada `supportTickets
 - Akun root disimpan di `platformAdmins`, sedangkan semua akun lembaga tetap berada di `users` dengan `tenantId`.
 - `scope: platform` dan role `Admin SiZisNur` menjadi penanda aktor root pada UI prototype.
 - Admin SiZisNur mengelola status dan metadata lembaga serta pengaturan platform, tetapi tidak mengelola transaksi, kas, tarif zakat, Mustahik, atau penyaluran sebagai operator lembaga.
-- Lembaga berstatus `ditangguhkan` tidak dapat membuka workspace. Saat `maintenanceMode` aktif, workspace pengguna lembaga dibatasi dan pesan pemeliharaan ditampilkan; akun root tetap dapat masuk.
+- Lembaga berstatus `ditangguhkan` tidak dapat membuka workspace. Saat `platformSettings.maintenanceMode` aktif, akun Panitia dan Muzakki yang memiliki konteks Lembaga diarahkan ke halaman SPA `maintenance` (`/app/pemeliharaan`) dengan pesan dari `maintenanceMessage`. Akun Muzakki menggunakan konteks tenant dari membership/session aktif, bukan mengandalkan `user.tenantId`. Landing page dan halaman publik, serta akun Admin SiZisNur root, tetap dapat diakses; pengaturan hanya tersedia pada konsol root.
 - Pengajuan publik disimpan dengan status `menunggu` dan hanya diputuskan dari konsol root. Jalur pemeriksaan platform publik yang lama telah ditutup.
 - `platformSettings` menyimpan konfigurasi global dan `platformAudit` menyimpan catatan aktivitas root, terpisah dari pengaturan dan audit lembaga.
 

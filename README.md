@@ -42,7 +42,7 @@ Pembaruan ini mempertahankan modul dan angka workbook yang sudah ada, lalu menam
 
 ## 2. Catatan pembaruan landing page
 
-Riwayat pengembangan tersedia pada halaman khusus [Riwayat Pembaruan](/changelog/) yang membaca entri secara langsung dari [`CHANGELOG.md`](/CHANGELOG.md) dan menyajikannya dalam timeline vertikal.
+Riwayat pengembangan tersedia pada halaman khusus [Riwayat Pembaruan](/changelog) yang membaca entri secara langsung dari [`CHANGELOG.md`](/CHANGELOG.md) dan menyajikannya dalam timeline vertikal. Halaman [Segera Hadir](/coming-soon) juga berdiri sebagai dokumen statis terpisah dari renderer SPA.
 
 Landing page V5 mempertahankan komposisi utama dari landing page V3: ilustrasi dashboard di area hero, strip ringkasan, kartu layanan, kartu fitur, diagram langkah, visual tujuh peran, ilustrasi multi-lembaga, CTA, dan footer. Pembaruan 29 November 2026 memisahkan konten Tentang/Kolaborasi dan Kontak menjadi halaman khusus, menempatkan tautan halaman informasi serta Kebijakan Privasi di footer, dan merapikan navbar utama agar responsif dengan active state dan menu mobile. Alur transaksi, autentikasi, dukungan, serta business logic modul operasional tidak diubah oleh pembaruan tampilan ini.
 
@@ -87,11 +87,11 @@ Petunjuk pengaturan dan autentikasi simulasi tersedia pada *[docs/PENGATURAN_PRO
 
 Prototype tetap memakai SPA Vanilla JavaScript yang sudah ada. `js/router.js` hanya menjadi lapisan pemetaan URL ke `state.page`; renderer, autentikasi, pemeriksaan akses per role, serta alur bisnis modul tidak diganti. Perpindahan halaman memakai History API (`pushState` / `replaceState`) sehingga tidak memuat ulang dokumen, sedangkan tombol Back/Forward browser mengembalikan halaman berdasarkan URL.
 
-Rute halaman publik antara lain `/`, `/tentang-kami`, `/kebijakan-privasi`, `/publik`, `/publik/:tenantId`, `/masuk`, dan `/formulir-publik?portal=:token`. Area kerja menggunakan pola `/app/...`, misalnya `/app/ringkasan`, `/app/penerimaan-verifikasi`, `/app/laporan-statistik`, `/app/profil-lembaga`, serta `/app/zakat-saya` untuk Muzakki. Daftar lengkap dan cara menambah rute ada di `docs/CLIENT_SIDE_ROUTING.md`.
+Rute halaman publik antara lain `/`, `/tentang-kami`, `/kebijakan-privasi`, `/publik`, `/publik/:tenantId`, `/masuk`, dan `/formulir-publik?portal=:token`. Area kerja menggunakan pola `/app/...`, misalnya `/app/ringkasan`, `/app/penerimaan-verifikasi`, `/app/laporan-statistik`, `/app/profil-lembaga`, `/app/zakat-saya` untuk Muzakki, dan `/app/pemeliharaan` sebagai halaman maintenance bersama. Daftar lengkap dan cara menambah rute ada di `docs/CLIENT_SIDE_ROUTING.md`.
 
 Agar URL dalam dapat dibuka langsung atau dimuat ulang, project menyertakan rewrite SPA untuk Netlify dan Vercel. Hosting statis lain perlu mengarahkan URL rute aplikasi yang tidak menunjuk berkas fisik kembali ke `index.html`. Project ini ditujukan untuk dipublikasikan pada root domain/origin; ketika diuji lokal, jalankan server pada folder project seperti instruksi di atas.
 
-Halaman riwayat pembaruan adalah dokumen statis terpisah di `/changelog/index.html`, bukan state halaman SPA. Footer memakai URL `/changelog` yang diatur agar dokumen tersebut tidak tertangkap fallback SPA; alias `/changelog/index.html` dan `/changelog/` juga diarahkan ke berkas statis pada konfigurasi hosting.
+Halaman riwayat pembaruan dan Segera Hadir adalah dokumen statis terpisah di `/changelog/index.html` dan `/coming-soon/index.html`, bukan state halaman SPA. Halaman Coming Soon diakses melalui `/coming-soon`; konfigurasi hosting mengecualikan kedua folder statis dari fallback SPA dan mengarahkan alias `/changelog/index.html`, `/changelog/`, `/coming-soon/index.html`, serta `/coming-soon/` ke URL kanonis masing-masing.
 
 ## 7. Pelacakan Shift Amil otomatis
 
@@ -188,7 +188,7 @@ Pengaturan akses pada prototype berlaku di lapisan UI JavaScript. Itu bukan peng
 - **Cara masuk:** pilih tile **Admin SiZisNur** pada halaman **Akses Demo Langsung**. Akun root tidak diterima pada jalur Login Panitia.
 - **Konsol:** Ringkasan, Lembaga Terdaftar, Pengajuan Lembaga, Akun Pengguna Lembaga, **Tiket Bantuan**, Pengaturan Sistem Root, Audit Platform, dan Profil Akun Root.
 
-Admin SiZisNur dapat membuat lembaga beserta akun Admin awal dan aturan/periode draf, mengaktifkan/menangguhkan lembaga, meninjau pengajuan publik, mengubah metadata lembaga, mengaktifkan/nonaktifkan akun lembaga, serta menangani **Tiket Bantuan** lintas lembaga. Tiket menyimpan asal Lembaga dan identitas pelapor; root dapat membalas langsung dan mengubah status, sedangkan pengguna Lembaga dapat membaca jawaban serta membalas kembali. Lembaga yang ditangguhkan atau ketika mode pemeliharaan aktif tidak dapat membuka workspace operasional. Pengajuan publik yang masuk tetap berstatus **menunggu** sampai ditinjau dari konsol root.
+Admin SiZisNur dapat membuat lembaga beserta akun Admin awal dan aturan/periode draf, mengaktifkan/menangguhkan lembaga, meninjau pengajuan publik, mengubah metadata lembaga, mengaktifkan/nonaktifkan akun lembaga, serta menangani **Tiket Bantuan** lintas lembaga. Tiket menyimpan asal Lembaga dan identitas pelapor; root dapat membalas langsung dan mengubah status, sedangkan pengguna Lembaga dapat membaca jawaban serta membalas kembali. Lembaga yang ditangguhkan tetap diblokir oleh status lembaga; ketika mode pemeliharaan aktif, Panitia dan Muzakki dengan konteks Lembaga diarahkan ke halaman SPA `/app/pemeliharaan`, sedangkan landing page, halaman publik, dan konsol root tetap dapat diakses. Pengajuan publik yang masuk tetap berstatus **menunggu** sampai ditinjau dari konsol root.
 
 Catatan review alur sistem dan keputusan desain tiket support tersedia pada [`docs/REVIEW_ALUR_DAN_TIKET_SUPPORT_2026-11-25.md`](docs/REVIEW_ALUR_DAN_TIKET_SUPPORT_2026-11-25.md).
 

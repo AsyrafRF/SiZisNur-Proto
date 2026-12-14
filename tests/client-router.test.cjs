@@ -276,3 +276,23 @@ test('routes unauthenticated direct application links to the existing 401 page',
   assert.equal(harness.window.__SIZISNUR_ERROR_PAGES.current, '401')
   assert.equal(new URL(harness.url).pathname, '/error/401')
 })
+
+
+test('registers the tenant-scoped maintenance holding page as an SPA route', () => {
+  const harness = createRouterHarness('https://example.test/app/pemeliharaan', {
+    user: { id: 'u-maintenance', role: 'Muzakki', tenantId: 'TN-ANNUR' },
+    pageAccess: ['my-zis'],
+  })
+  assert.equal(harness.bridge.state.page, 'maintenance')
+  assert.equal(new URL(harness.url).pathname, '/app/pemeliharaan')
+  assert.equal(harness.window.__SIZISNUR_ROUTER.resolve('https://example.test/coming-soon'), null)
+})
+
+test('does not allow a global Muzakki account without tenant context to open the maintenance route directly', () => {
+  const harness = createRouterHarness('https://example.test/app/pemeliharaan', {
+    user: { id: 'u-global-muzakki', role: 'Muzakki' },
+    pageAccess: ['my-zis'],
+  })
+  assert.equal(harness.bridge.state.page, 'error-page')
+  assert.equal(harness.window.__SIZISNUR_ERROR_PAGES.current, '403')
+})
