@@ -1,5 +1,13 @@
 # Changelog SiZisNur Prototype
 
+## Foto profil dan pengelolaan penghapusan akun — 15 Desember 2026
+
+- Menambahkan **Foto profil** pada Akun & Keamanan untuk akun Muzakki dan Panitia. URL gambar publik `http`/`https` disimpan di `photoUrl` pada database prototype; avatar topbar dan preview menampilkan gambar bila tersedia, sementara URL yang dihapus atau gagal dimuat kembali ke avatar default berbasis inisial. Tidak ada upload file maupun API backend baru.
+- Menambahkan **Hapus akun** dengan verifikasi password saat ini, frasa konfirmasi `HAPUS AKUN`, uraian dampak, dan penonaktifan akun yang mempertahankan transaksi, setoran, distribusi, membership, kartu, person, serta audit. Admin aktif terakhir tidak dapat menghapus akunnya sendiri; akun Admin SiZisNur root tetap mengikuti tata kelola platform terpisah.
+- Permintaan Operator, Amil, Bendahara, Relawan, dan Pengurus masuk antrean persetujuan Admin Lembaga pada tenant yang sama. Akun tetap aktif selama menunggu; pemilik dapat membatalkan, Admin dapat menyetujui/menolak dengan konfirmasi kedua, dan persetujuan menutup shift Amil yang terbuka melalui hook V5 yang sudah ada. Pemeriksaan tenant diterapkan di daftar maupun proses keputusan.
+- Menambahkan koleksi `accountDeletionRequests` melalui inisialisasi kompatibel pada schema V5 tanpa mengganti storage key atau merombak relasi operasional. Memperbarui panduan autentikasi, navigasi akun, README, dan catatan privasi untuk menjelaskan batas penyimpanan lokal serta kebutuhan kebijakan produksi.
+- Menambahkan uji regresi untuk URL foto dan pemulihan avatar default, validasi protokol, autentikasi penghapusan, antrean/isolasi tenant, keputusan Admin, preservasi histori, perlindungan Admin terakhir, serta akun root.
+
 ## Halaman Coming Soon dan Maintenance operasional — 14 Desember 2026
 
 - Menambahkan `/coming-soon/index.html` sebagai halaman publik mandiri dengan identitas visual SiZisNur, dukungan tema terang/gelap, serta konten pengembangan yang mengikuti cakupan prototype.

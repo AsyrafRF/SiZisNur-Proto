@@ -1,5 +1,12 @@
 # Hasil QA SiZisNur Prototype
 
+## Foto profil URL dan penghapusan akun — 15 Desember 2026
+
+- Meninjau kembali struktur SPA, storage schema V5, role/tenant, komponen Akun & Keamanan, manajemen akun Panitia, audit, transaksi, membership Muzakki, dan shift Amil sebelum menambahkan fitur. Tidak mengganti storage key, kalkulasi, atau workflow transaksi/keuangan.
+- `tests/account-profile-deletion.test.cjs` menguji penyimpanan URL foto `http`/`https`, fallback inisial, penolakan skema selain HTTP(S), konfirmasi penghapusan foto, persetujuan/pembatalan/penolakan antrean Panitia, isolasi tenant, konfirmasi kedua Admin, preservasi transaksi/setoran/person/membership, penonaktifan akun Muzakki, proteksi Admin aktif terakhir, dan pengecualian root.
+- Regresi lengkap: `node --test tests/*.test.cjs` — **78/78 test lulus dari 47 file test, 0 gagal**. `node --check` pada JavaScript terkait dan Service Worker — **lulus**. Cache Service Worker: `sizisnur-shell-20261215-account-profile-deletion-v1`.
+- Belum dilakukan uji browser/perangkat nyata atau backend/API karena fitur masih memakai `localStorage`; antrean persetujuan hanya tersedia pada database prototype/browser yang sama dan tidak mengirim notifikasi sungguhan. Kebijakan retensi dan penghapusan backend tetap harus ditetapkan sebelum go-live.
+
 ## Verifikasi akun satu kanal, pesan sementara, dan OAuth simulasi — 14 Desember 2026
 
 - Meninjau jalur registrasi/login/pemulihan akun, Akun & Keamanan, Formulir Publik, pengajuan lembaga, akun Admin awal, notifikasi, dan pengecualian Input Konter. Pemilihan/verifikasi kanal diseragamkan tanpa mengubah alur transaksi, role, membership, isolasi tenant, atau validasi domain lain.

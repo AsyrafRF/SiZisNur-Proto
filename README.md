@@ -79,6 +79,8 @@ Catatan: klaim histori transaksi Walk-in ke akun baru belum diaktifkan. Penautan
 
 Profil lembaga untuk pemilihan Muzakki menampilkan ID publik unik, nama dan logo lembaga, alamat dan wilayah, peta simulasi, serta carousel foto yang dikelola Admin melalui **Profil Lembaga**. Logo lembaga memakai URL gambar karena prototype belum memiliki backend untuk upload file. Petunjuk pengaturan, format URL foto, pola ID, dan batasan peta ada di `docs/PROFIL_LEMBAGA_PETA_GALERI_ID.md`.
 
+Menu **Akun & Keamanan** juga menyediakan foto profil berbasis URL dan penghapusan akun dengan penonaktifan terkontrol. Penghapusan Panitia non-Admin memerlukan persetujuan Admin Lembaga yang sama; catatan transaksi/audit tetap dipertahankan. Batas lokal prototype, dampak per role, dan skenario penggunaan dijelaskan dalam `docs/LOGIN_REGISTER_DAN_AKSES_DEMO.md`.
+
 Navigasi akun Muzakki dipisahkan menjadi tiga halaman: **Dashboard Zakat Saya** untuk ringkasan dan riwayat pribadi, **Layanan Mandiri** untuk profil/keluarga/kalkulator zakat, serta **Rencana Bayar Zakat** untuk memulai perencanaan pembayaran dan memperoleh QR transaksi Pending. Dashboard tidak lagi menampung panel layanan mandiri berbentuk dropdown.
 
 Petunjuk pengaturan dan autentikasi simulasi tersedia pada *[docs/PENGATURAN_PROTOTYPE.md](/docs/PENGATURAN_PROTOTYPE.md)* dan *[docs/LOGIN_REGISTER_DAN_AKSES_DEMO.md](/docs/LOGIN_REGISTER_DAN_AKSES_DEMO.md)*. Petunjuk detail penyatuan form dan format transaksi ada pada *[docs/INPUT_TRANSAKSI_TERPADU.md](/docs/INPUT_TRANSAKSI_TERPADU.md)*. Project dijalankan sebagai aplikasi web dari folder project melalui HTTPS atau server lokal; distribusi HTML satu file tidak lagi disediakan.

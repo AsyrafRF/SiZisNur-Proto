@@ -207,6 +207,8 @@
   db.accounts ||= []
   db.households ||= []
   db.muzakkiMemberships ||= []
+  const hadAccountDeletionRequests = Array.isArray(db.accountDeletionRequests)
+  db.accountDeletionRequests ||= []
   db.batches ||= []
   db.shiftSessions ||= []
   db.corrections ||= []
@@ -215,6 +217,7 @@
   db.syncQueue ||= []
   db.periodReports ||= []
   db.transactions ||= []
+  if (!hadAccountDeletionRequests) A.persist()
   // Preserve legacy records while migrating every Pending transaction to the
   // current two-hour verification window from its original creation time.
   let migratedTransactions = false
@@ -3167,7 +3170,7 @@
     const openShifts = db.shiftSessions.filter((item) => item.tenantId === amil.tenantId && item.amilId === amil.id && item.status === 'open')
     if (!openShifts.length) return false
     const closedAt = timestamp()
-    const reasonLabels = { manual: 'ditutup Amil', logout: 'ditutup otomatis saat logout', 'account-switch': 'ditutup otomatis saat pergantian akun', 'pagehide': 'ditutup otomatis saat halaman ditinggalkan', 'navigation-exit': 'ditutup otomatis saat keluar dari area akun' }
+    const reasonLabels = { manual: 'ditutup Amil', logout: 'ditutup otomatis saat logout', 'account-switch': 'ditutup otomatis saat pergantian akun', 'pagehide': 'ditutup otomatis saat halaman ditinggalkan', 'navigation-exit': 'ditutup otomatis saat keluar dari area akun', 'account-deletion': 'ditutup otomatis saat akun dihapus' }
     openShifts.forEach((shift) => {
       const totals = shiftTotals(shift)
       shift.closedAt = closedAt
@@ -3189,6 +3192,7 @@
     A.persist()
     return true
   }
+  window.__SIZISNUR_CLOSE_AMIL_SHIFT_FOR_ACCOUNT = (amil, reason = 'account-deletion') => closeAmilShift(amil, reason)
   function shiftControl(open) {
     const u = activeUser()
     if (u?.role !== 'Amil') throw new Error('Hanya Amil yang dapat membuka atau menutup shift')

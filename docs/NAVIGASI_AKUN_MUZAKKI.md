@@ -26,6 +26,8 @@ Saat pertama kali bergabung, aplikasi menampilkan simulasi pesan WhatsApp/email 
 
 Menu **Akun & Keamanan** terpisah dari Layanan Mandiri. Muzakki dapat memeriksa status verifikasi email dan nomor WhatsApp, memperbarui nama/kontak, memverifikasi kontak yang belum tervalidasi, mengubah password dengan password saat ini dan verifikasi satu kanal pilihan, serta membuka alur **Lupa password?**. Kontak baru hanya disimpan setelah OTP pada kanal yang berubah berhasil.
 
+Bagian **Foto profil** menerima URL gambar publik `http://`/`https://`; mengosongkan URL atau mengonfirmasi **Hapus foto** mengembalikan avatar inisial default. Bagian **Hapus akun** meminta password saat ini serta frasa `HAPUS AKUN`. Akun Muzakki dinonaktifkan secara global, sementara membership, kartu, person, transaksi, dan riwayat di tiap Lembaga tetap disimpan pada prototype. Permintaan penghapusan Panitia non-Admin menunggu keputusan Admin tenant yang sama; lihat rincian seluruh role pada `LOGIN_REGISTER_DAN_AKSES_DEMO.md`.
+
 Pada prototype, verifikasi email menampilkan OTP 6 digit pada pop-up pesan sementara dengan tombol salin satu klik; pop-up tertutup otomatis dalam 20 detik. Verifikasi WhatsApp memakai simulasi FlowKirim Verify Tap-to-Verify tanpa kode manual. Bila email dan WhatsApp sama-sama diisi, pengguna memilih satu kanal; kontak lain tetap belum diverifikasi. Akun baru diverifikasi sebelum disimpan saat registrasi. Setelah satu kontak terverifikasi, login berikutnya tidak memaksa verifikasi kontak kedua. SMS tidak didukung dan pesan email/WhatsApp sungguhan tidak dikirim. Jangan memakai data pribadi atau menganggap status verifikasi lokal sebagai bukti kepemilikan kontak produksi.
 
 ## 3. Rencana Bayar Zakat

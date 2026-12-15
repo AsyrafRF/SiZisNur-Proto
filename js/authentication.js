@@ -264,6 +264,113 @@
       A.aud('AUTH_SECURITY', `${type}: ${detail}`)
     }
   }
+  function normalizeProfilePhotoUrl(value) {
+    const url = String(value || '').trim()
+    if (!url) return ''
+    if (url.length > 2048 || !/^https?:\/\/[^\s<>"']+$/i.test(url)) {
+      throw new Error('URL foto profil harus berupa tautan gambar http:// atau https:// yang valid (maksimal 2.048 karakter).')
+    }
+    return url
+  }
+  function setProfilePhoto(user, url) {
+    user.photoUrl = url
+    const account = db.accounts?.find((item) => item.userId === user.id)
+    if (account) account.photoUrl = url
+    auditSecurity('PROFILE_PHOTO_UPDATED', url ? `Foto profil akun ${user.id} diperbarui menggunakan URL eksternal.` : `Foto profil akun ${user.id} dihapus dan avatar default dipulihkan.`, user)
+    A.persist()
+    state.modal = null
+    A.render()
+    A.toast(url ? 'Foto profil berhasil diperbarui.' : 'Foto profil dihapus. Avatar default dipulihkan.', 'success')
+  }
+  function saveProfilePhoto(data) {
+    const user = A.user()
+    if (!user) throw new Error('Sesi akun tidak ditemukan.')
+    setProfilePhoto(user, normalizeProfilePhotoUrl(data.photoUrl))
+  }
+  function pendingAccountDeletion(user) {
+    return (db.accountDeletionRequests || []).find((item) => item.userId === user.id && item.tenantId === user.tenantId && item.status === 'menunggu') || null
+  }
+  function isStaffNeedingApproval(user) {
+    return user?.scope !== 'platform' && ['Operator', 'Amil', 'Bendahara', 'Relawan', 'Pengurus'].includes(user?.role)
+  }
+  function accountDeletionMarkup(user) {
+    if (user.scope === 'platform') {
+      return `<section class="card account-delete-card"><div class="card-top"><div><h2>Penghapusan akun</h2><p class="caption">Akun platform memiliki tata kelola terpisah dari akun Lembaga.</p></div><span class="tag info">Akun sistem</span></div><p>Akun Admin SiZisNur tidak dapat dihapus melalui menu Akun & Keamanan Lembaga. Perubahan status akun sistem harus mengikuti prosedur administrasi platform agar akses lintas Lembaga tidak terputus.</p></section>`
+    }
+    const pending = isStaffNeedingApproval(user) ? pendingAccountDeletion(user) : null
+    const isAdmin = user.role === 'Admin' && user.scope !== 'platform'
+    const detail = isStaffNeedingApproval(user)
+      ? 'Karena akun ini merupakan akun Panitia non-Admin, permintaan harus disetujui Admin Lembaga yang sama. Akun tetap aktif sampai Admin mengambil keputusan.'
+      : isAdmin
+        ? 'Penghapusan Admin Lembaga dilakukan langsung setelah konfirmasi. Sistem akan menolak tindakan ini bila Anda merupakan Admin aktif terakhir pada Lembaga.'
+        : 'Penghapusan akun Muzakki berlaku untuk akun global dan seluruh Lembaga yang terhubung. Anda tidak dapat lagi masuk atau menggunakan layanan mandiri.'
+    const impacts = isStaffNeedingApproval(user)
+      ? 'Setelah disetujui, akses login dinonaktifkan dan URL foto profil dihapus. Data transaksi, serah terima, penugasan, shift, distribusi, dan audit yang pernah dibuat tetap disimpan sebagai riwayat Lembaga.'
+      : isAdmin
+        ? 'Akun Anda dinonaktifkan, URL foto profil dihapus, dan sesi saat ini diakhiri. Lembaga, pengguna lain, transaksi, dan arsipnya tetap ada.'
+        : 'Akses login dan layanan mandiri dinonaktifkan serta URL foto profil dihapus pada akun ini. Membership, kartu Muzakki, identitas person, transaksi ZIS, dan catatan historis tetap dipertahankan agar riwayat pada setiap Lembaga tidak terputus.'
+    if (pending) {
+      return `<section class="card account-delete-card"><div class="card-top"><div><h2>Penghapusan akun</h2><p class="caption">Permintaan Anda sedang menunggu keputusan Admin Lembaga.</p></div><span class="tag warn">Menunggu persetujuan</span></div><div class="alert light">Diajukan ${esc(new Date(pending.requestedAt || Date.now()).toLocaleString('id-ID'))}. Akun masih aktif hingga permintaan disetujui atau ditolak. Karena belum ada backend, antrean hanya tersimpan di browser prototype ini dan tidak mengirim notifikasi server.</div><div class="form-actions"><button type="button" class="btn" data-auth-action="cancel-account-deletion">Batalkan permintaan</button></div></section>`
+    }
+    return `<section class="card account-delete-card"><div class="card-top"><div><h2>Hapus akun</h2><p class="caption">Tindakan penting yang memengaruhi akses akun dan data yang terhubung.</p></div><span class="tag bad">Tindakan sensitif</span></div><p>${esc(detail)}</p><div class="alert warn"><b>Data yang terdampak</b><p>${esc(impacts)}</p><p>Catatan keuangan dan audit tidak dihapus otomatis. Pada prototype ini data disimpan di browser (localStorage), bukan diajukan ke server atau diproses sebagai penghapusan produksi.</p></div><div class="form-actions"><button type="button" class="btn danger" data-auth-action="request-account-deletion">Lanjutkan penghapusan akun</button></div></section>`
+  }
+  async function confirmAccountDeletion(data) {
+    const user = A.user()
+    if (!user || user.scope === 'platform') throw new Error('Akun ini tidak dapat dihapus melalui menu Akun & Keamanan lembaga.')
+    if (!await verifyPassword(data.currentPassword, user.passwordAuth)) throw new Error('Password saat ini tidak sesuai. Penghapusan akun dibatalkan.')
+    if (String(data.confirmPhrase || '').trim() !== 'HAPUS AKUN') throw new Error('Ketik HAPUS AKUN pada kolom konfirmasi agar tindakan dapat dilanjutkan.')
+    const requestedAt = A.now()
+    if (isStaffNeedingApproval(user)) {
+      if (pendingAccountDeletion(user)) throw new Error('Permintaan penghapusan akun Anda sudah menunggu keputusan Admin Lembaga.')
+      const hasAdmin = db.users.some((item) => item.tenantId === user.tenantId && item.role === 'Admin' && item.active)
+      if (!hasAdmin) throw new Error('Tidak ada Admin aktif pada Lembaga ini untuk menyetujui permintaan. Hubungi Admin SiZisNur.')
+      db.accountDeletionRequests ||= []
+      db.accountDeletionRequests.push({
+        id: A.id('ADR'), tenantId: user.tenantId, userId: user.id, userName: A.displayName(user), role: user.role,
+        requestedBy: user.id, requestedAt, status: 'menunggu',
+      })
+      user.deletionRequestedAt = requestedAt
+      auditSecurity('ACCOUNT_DELETION_REQUESTED', `Pengguna ${user.id} mengajukan penghapusan akun; menunggu persetujuan Admin Lembaga ${user.tenantId}.`, user)
+      A.persist()
+      state.modal = null
+      A.render()
+      A.toast('Permintaan penghapusan dicatat pada antrean Admin Lembaga di prototype lokal. Akun tetap aktif sampai ada keputusan.', 'success')
+      return
+    }
+    if (user.role === 'Admin') {
+      const otherAdmins = db.users.filter((item) => item.tenantId === user.tenantId && item.role === 'Admin' && item.active && item.id !== user.id)
+      if (!otherAdmins.length) throw new Error('Akun ini adalah Admin aktif terakhir. Tambahkan atau aktifkan Admin Lembaga lain sebelum menghapus akun ini.')
+    }
+    auditSecurity('ACCOUNT_DELETED', `Pengguna ${user.id} mengonfirmasi penghapusan akun. Akses dinonaktifkan; riwayat operasional tetap dipertahankan.`, user)
+    user.active = false
+    user.deletionStatus = 'deleted'
+    user.photoUrl = ''
+    user.deletedAt = requestedAt
+    user.deletedBy = user.id
+    const linkedAccount = db.accounts?.find((item) => item.userId === user.id)
+    if (linkedAccount) linkedAccount.photoUrl = ''
+    if (user.role === 'Muzakki' && linkedAccount) {
+      linkedAccount.active = false
+      linkedAccount.deletedAt = requestedAt
+    }
+    A.persist()
+    state.modal = null
+    A.logout()
+    A.toast('Akun dinonaktifkan. Anda telah keluar dari SiZisNur.', 'success')
+  }
+  function cancelAccountDeletion() {
+    const user = A.user()
+    if (!user || !isStaffNeedingApproval(user)) throw new Error('Tidak ada permintaan penghapusan Panitia yang dapat dibatalkan.')
+    const request = pendingAccountDeletion(user)
+    if (!request) throw new Error('Permintaan penghapusan tidak ditemukan atau sudah diputuskan.')
+    request.status = 'dibatalkan'
+    request.cancelledAt = A.now()
+    user.deletionRequestedAt = null
+    auditSecurity('ACCOUNT_DELETION_CANCELLED', `Pengguna ${user.id} membatalkan permintaan penghapusan akun ${request.id}.`, user)
+    A.persist()
+    A.render()
+    A.toast('Permintaan penghapusan dibatalkan. Akun tetap aktif.', 'success')
+  }
   async function applyVerifiedProfile(user, data, challenges) {
     const name = String(data.name || '').trim()
     const username = String(data.username || '').trim().toLowerCase()
@@ -351,19 +458,22 @@
     const account = db.accounts.find((item) => item.userId === user.id)
     const emailVerified = Boolean(user.emailVerifiedAt)
     const phoneVerified = Boolean(user.phoneVerifiedAt)
+    const currentPhotoUrl = (() => { try { return normalizeProfilePhotoUrl(user.photoUrl) } catch (_) { return '' } })()
     const socialProviders = ['Google', 'Facebook', 'Microsoft']
     const linkedProviders = user.socialAccounts || []
     const socialMarkup = socialProviders.map((provider) => {
       const linked = linkedProviders.find((item) => item.provider === provider)
       return `<div class="mini-item"><div class="provider-info"><b class="provider-brand"><iconify-icon icon="${provider === 'Google' ? 'logos:google-icon' : provider === 'Facebook' ? 'logos:facebook' : 'logos:microsoft-icon'}" aria-hidden="true"></iconify-icon>${provider}</b><span class="status-badge ${linked ? 'is-linked' : 'is-unlinked'}">${linked   ? `✓ Tertaut · ${esc(new Date(linked.linkedAt || Date.now()).toLocaleDateString('id-ID'))}`   : 'Belum ditautkan'}</span></div><button type="button" class="btn sm" data-auth-link-provider="${provider}" ${linked ? 'disabled' : ''}>${linked ? 'Tertaut' : 'Hubungkan'}</button></div>`;
     }).join('')
-    return `<section class="card"><div class="card-top"><div><h2>Profil dan kontak akun</h2><p class="caption">Setiap perubahan username, nama lengkap, kontak, atau alamat wajib dikonfirmasi melalui satu kanal terpilih pada kontak akun yang sudah terdaftar.</p></div><span class="tag info">${esc(user.role || 'Admin SiZisNur')}</span></div>
+    return `<section class="card profile-photo-card"><div class="card-top"><div><h2>Foto profil</h2><p class="caption">Gunakan URL gambar publik. Prototype tidak mengunggah atau menyimpan file gambar ke server.</p></div><span class="tag info">URL gambar</span></div><div class="profile-photo-layout"><div class="profile-photo-preview">${A.profileAvatarMarkup(user, 'profile-photo-avatar')}<div><b>Pratinjau foto profil</b><small>${currentPhotoUrl ? 'Foto saat ini digunakan sebagai avatar.' : 'Avatar default menggunakan inisial nama akun.'}</small></div></div><form data-auth-form="profile-photo" class="profile-photo-form"><div class="field"><label for="profile-photo-url">URL foto profil</label><input id="profile-photo-url" name="photoUrl" type="url" maxlength="2048" inputmode="url" autocomplete="url" placeholder="https://contoh.com/foto-profil.jpg" value="${esc(currentPhotoUrl)}"></div><p class="caption">Tautan harus dapat diakses melalui browser dan menggunakan http:// atau https://. Rekomendasi: gunakan URL langsung ke gambar JPG, PNG, WEBP, atau AVIF.</p><div class="form-actions"><button type="submit" class="btn primary">Simpan foto profil</button>${currentPhotoUrl ? '<button type="button" class="btn danger" data-auth-action="remove-profile-photo">Hapus foto</button>' : ''}</div></form></div></section>
+      <section class="card"><div class="card-top"><div><h2>Profil dan kontak akun</h2><p class="caption">Setiap perubahan username, nama lengkap, kontak, atau alamat wajib dikonfirmasi melalui satu kanal terpilih pada kontak akun yang sudah terdaftar.</p></div><span class="tag info">${esc(user.role || 'Admin SiZisNur')}</span></div>
       <form data-auth-form="account-profile" ${user.role === 'Muzakki' ? 'data-require-contact="email-or-phone"' : ''}><div class="grid-form">${A.fld('Username *','username',user.username || '','text','required minlength="3" maxlength="30" pattern="[A-Za-z0-9._-]{3,30}" autocomplete="username"')}${A.fld('Nama lengkap *','name',user.name || account?.displayName || '','text','required autocomplete="name"')}${A.fld('Email akun'+(user.role === 'Muzakki' ? ' (opsional)' : ' *'),'email',user.email || account?.email || '','email',user.role === 'Muzakki' ? 'autocomplete="email"' : 'required autocomplete="email"')}${A.fld('Nomor WhatsApp'+(user.scope === 'platform' || user.role === 'Muzakki' ? ' (opsional)' : ' *'),'phone',user.phone || account?.phone || '','tel',user.scope === 'platform' || user.role === 'Muzakki' ? 'autocomplete="tel" placeholder="08xxxxxxxxxx"' : 'required autocomplete="tel" placeholder="08xxxxxxxxxx"')}${A.textarea('Alamat lengkap *','address',user.address || account?.address || '')}</div><div class="alert light">Username hanya boleh berisi huruf, angka, titik, garis bawah, atau tanda hubung (3–30 karakter) dan harus unik secara global. Minimal satu kontak aktif (email atau nomor WhatsApp) wajib tersedia bagi Muzakki. Email dan nomor WhatsApp wajib diisi bagi Panitia. Nomor untuk verifikasi harus terdaftar di WhatsApp; SMS tidak didukung.</div><div class="form-actions"><button class="btn primary" type="submit">Simpan profil · verifikasi</button></div></form>
       <h3>Status verifikasi kontak</h3><div class="mini-list"><div class="mini-item"><span>Email · ${esc(maskContact(user.email, 'email'))}</span><b>${emailVerified ? '<span class="tag ok">Terverifikasi</span>' : '<span class="tag warn">Belum diverifikasi</span>'}</b></div><div class="mini-item"><span>WhatsApp · ${esc(maskContact(user.phone, 'whatsapp'))}</span><b>${user.phone ? (phoneVerified ? '<span class="tag ok">Terverifikasi</span>' : '<span class="tag warn">Belum diverifikasi</span>') : '<span class="tag muted">Belum diisi</span>'}</b></div></div>
       ${((user.email && !emailVerified) || (user.phone && !phoneVerified)) ? '<div class="form-actions"><button type="button" class="btn" data-auth-action="verify-account-contacts">Verifikasi kontak sekarang</button></div>' : ''}</section>
       <section class="card"><h2>Akun tertaut & login cepat</h2><p class="caption">Tautkan akun Google, Facebook, atau Microsoft melalui simulasi persetujuan OAuth2 PocketBase.</p><div class="mini-list">${socialMarkup}</div><div class="alert warn">OAuth2 PocketBase masih simulasi lokal: tidak ada redirect provider, token, endpoint, atau autentikasi PocketBase yang dipanggil.</div></section>
       <section class="card"><h2>Keamanan password</h2><p class="caption">Perubahan password memerlukan password saat ini dan verifikasi melalui satu kanal kontak yang dipilih.</p><form data-auth-form="change-password"><div class="grid-form">${A.fld('Password saat ini *','currentPassword','','password','required autocomplete="current-password"')}${A.fld('Password baru *','password','','password','required minlength="12" autocomplete="new-password"')}${A.fld('Ulangi password baru *','passwordConfirm','','password','required minlength="12" autocomplete="new-password"')}</div><div class="form-actions"><button class="btn primary" type="submit">Ubah password</button><button class="btn ghost" type="button" data-auth-action="forgot-from-account">Lupa password?</button></div></form></section>
-      <div class="alert light">SiZisNur masih berupa prototype browser. OTP demo terlihat pada layar dan data tersimpan di perangkat ini; jangan gunakan data atau password pribadi yang sebenarnya.</div>`
+      <div class="alert light">SiZisNur masih berupa prototype browser. OTP demo terlihat pada layar dan data tersimpan di perangkat ini; jangan gunakan data atau password pribadi yang sebenarnya.</div>
+      ${accountDeletionMarkup(user)}`
   }
   function authShell(title, description, body) {
     return `<div class="auth auth-v2">
@@ -1095,6 +1205,32 @@
           const user = A.user()
           startOtpFlow({ purpose: 'password-reset', user, channels: contactChannels(user, false), role: user?.role === 'Muzakki' ? 'muzakki' : 'panitia', origin: 'account' })
           A.toast('Pilih satu kanal kontak untuk verifikasi pemulihan password.', 'success')
+        } else if (key === 'remove-profile-photo') {
+          A.modal('Hapus foto profil', `<div class="alert warn">Foto profil yang tersimpan akan dihapus dari akun ini. Avatar akan kembali menampilkan inisial nama seperti sebelumnya.</div><div class="form-actions"><button type="button" class="btn" data-auth-action="cancel-profile-photo-removal">Batal</button><button type="button" class="btn danger" data-auth-action="confirm-remove-profile-photo">Ya, hapus foto</button></div>`)
+        } else if (key === 'cancel-profile-photo-removal') {
+          state.modal = null; A.render()
+        } else if (key === 'confirm-remove-profile-photo') {
+          const user = A.user()
+          if (!user) throw new Error('Sesi akun tidak ditemukan.')
+          setProfilePhoto(user, '')
+        } else if (key === 'request-account-deletion') {
+          const user = A.user()
+          if (!user || user.scope === 'platform') throw new Error('Penghapusan akun tidak tersedia pada konteks ini.')
+          const impact = isStaffNeedingApproval(user)
+            ? 'Permintaan akan dikirim kepada Admin Lembaga ini. Akun tetap aktif sampai Admin menyetujui atau menolak permintaan. Setelah disetujui, akses login dinonaktifkan; catatan transaksi, shift, setoran, distribusi, dan audit tetap disimpan.'
+            : user.role === 'Admin'
+              ? 'Akun Admin ini akan langsung dinonaktifkan, URL foto profil dihapus, dan sesi akan diakhiri. Lembaga beserta data operasionalnya tidak dihapus. Penghapusan ditolak bila tidak ada Admin aktif lain.'
+              : 'Akun Muzakki akan dinonaktifkan untuk semua Lembaga yang terhubung dan URL foto profil dihapus. Membership, kartu, identitas person, transaksi, dan riwayat ZIS tetap disimpan oleh Lembaga sebagai catatan historis.'
+          A.modal('Konfirmasi penghapusan akun', `<form data-auth-form="delete-account-confirm"><div class="alert warn"><b>Periksa dampak sebelum melanjutkan</b><p>${esc(impact)}</p><p>Tindakan ini tidak menghapus data operasional lembaga maupun catatan audit. Prototype hanya menyimpan status di browser lokal dan tidak mengirim permintaan ke server.</p></div><div class="field"><label for="delete-account-password">Password saat ini</label><input id="delete-account-password" name="currentPassword" type="password" autocomplete="current-password" required></div><div class="field"><label for="delete-account-phrase">Ketik HAPUS AKUN untuk mengonfirmasi</label><input id="delete-account-phrase" name="confirmPhrase" type="text" autocomplete="off" pattern="HAPUS AKUN" required></div><div class="form-actions"><button type="button" class="btn" data-auth-action="cancel-account-deletion-confirm">Batal</button><button type="submit" class="btn danger">Konfirmasi penghapusan</button></div></form>`, true)
+        } else if (key === 'cancel-account-deletion-confirm') {
+          state.modal = null; A.render()
+        } else if (key === 'cancel-account-deletion') {
+          A.modal('Batalkan permintaan penghapusan?', `<div class="alert light">Permintaan akan ditandai dibatalkan dan akun Anda tetap aktif seperti biasa.</div><div class="form-actions"><button type="button" class="btn" data-auth-action="cancel-account-deletion-confirmation">Kembali</button><button type="button" class="btn danger" data-auth-action="confirm-cancel-account-deletion">Ya, batalkan permintaan</button></div>`)
+        } else if (key === 'cancel-account-deletion-confirmation') {
+          state.modal = null; A.render()
+        } else if (key === 'confirm-cancel-account-deletion') {
+          state.modal = null
+          cancelAccountDeletion()
         }
       } catch (error) { A.toast(error.message || String(error), 'error') }
       return
@@ -1176,6 +1312,8 @@
         A.persist(); A.render(); A.toast('Password berhasil diatur ulang. Silakan login menggunakan password baru.', 'success')
       }
       else if (form.dataset.authForm === 'account-profile') await updateAccountProfile(data)
+      else if (form.dataset.authForm === 'profile-photo') saveProfilePhoto(data)
+      else if (form.dataset.authForm === 'delete-account-confirm') await confirmAccountDeletion(data)
       else if (form.dataset.authForm === 'change-password') await changeAccountPassword(data)
       else if (form.dataset.form === 'user') await savePanitiaAccount(form, data)
       else if (form.dataset.rootForm === 'application-review') await reviewInstitutionApplication(form, data)
