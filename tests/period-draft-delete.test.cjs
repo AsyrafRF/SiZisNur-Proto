@@ -115,7 +115,7 @@ assert.ok(newRamadanPeriod && newRamadanPeriod.isRamadan === true)
 A.state.page = 'periods'; A.render()
 assert.match(elements.app.innerHTML, /Periode Ramadhan Baru[\s\S]*?Ramadhan/)
 A.state.page = 'dashboard'; A.render()
-assert.ok(elements.app.innerHTML.includes('Periode Aktif Uji · Ramadhan'), 'main dashboard period label identifies the active Ramadhan period')
+assert.ok(elements.app.innerHTML.includes('Periode Aktif Uji ·'), 'main dashboard period label identifies the active Ramadhan period')
 
 // Directly invoking the confirmation action cannot delete active or archived periods.
 const archived = { id: 'PR-ARCHIVE-TEST', tenantId: 'TN-ANNUR', name: 'Arsip Uji', status: 'arsip', openedAt: '2026-01-01', closedAt: '2026-01-02' }

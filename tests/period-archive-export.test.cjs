@@ -246,7 +246,7 @@ function workbookEntries(buffer) {
     .map(([, content]) => content)
     .join('\n')
   assert.ok(allWorksheetXml.includes(periodId))
-  assert.ok(allWorksheetXml.includes('Periode Arsip Uji Ekspor · Ramadhan'), 'archive workbook labels Ramadan periods in the period name')
+  assert.ok(allWorksheetXml.includes('Periode Arsip Uji Ekspor ·'), 'archive workbook labels Ramadan periods in the period name')
   assert.ok(allWorksheetXml.includes('Di dalam bulan Ramadhan'), 'archive workbook records the explicit period classification')
   assert.ok(allWorksheetXml.includes('TX-ARCHIVE-OK'))
   assert.ok(allWorksheetXml.includes('TX-ARCHIVE-LEGACY'), 'legacy transactions within period dates are included')

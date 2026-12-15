@@ -126,7 +126,7 @@ function seed(){
 let db=safeJSON(localStorage.getItem(DBKEY),null);if(!db||db.version!==5){db=seed();localStorage.setItem(DBKEY,JSON.stringify(db))}
 // Period classification is persisted explicitly. Older browser-local V5 records are migrated once from their historical name.
 let periodClassificationMigrated=false;for(const period of db.periods||[]){if(typeof period.isRamadan!=='boolean'){period.isRamadan=/ramadan|ramadhan/i.test(String(period.name||''));periodClassificationMigrated=true}}if(periodClassificationMigrated)localStorage.setItem(DBKEY,JSON.stringify(db));
-window.__SIZISNUR_PERIOD_LABEL=period=>`${String(period?.name||'Periode arsip')}${period?.isRamadan?' · Ramadhan':''}`;
+window.__SIZISNUR_PERIOD_LABEL=period=>`${String(period?.name||'Periode arsip')}${period?.isRamadan?' · ':''}`;
 window.__SIZISNUR_PERIOD_BADGE=period=>period?.isRamadan?'<span class="tag info">Ramadhan</span>':'';
 function mustahikRegistrationDate(value){
  if(typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value))return value;
