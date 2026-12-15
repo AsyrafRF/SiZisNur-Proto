@@ -87,6 +87,10 @@ npm run verify            # semua pemeriksaan di atas
 
 `tests/architecture-cleanup.test.cjs` memeriksa pemuatan script, ketersediaan aset shell, batas domain/presentation, urutan factory, serta sinkronisasi lintas-tab. `tests/tenant-territories.test.cjs` mengunci aturan wilayah/domisili, sedangkan `tests/transaction-calculator.test.cjs`, `tests/transaction-line-adaptivity.test.cjs`, dan `tests/transaction-rejection.test.cjs` mengunci kalkulasi dan validasi transaksi. Test fungsional lain tetap dijalankan menggunakan urutan script baru agar karakterisasi alur tetap identik.
 
+## Arah refactoring selanjutnya
+
+Roadmap ekstraksi setoran/rekonsiliasi, koreksi/buku sumber dana, alokasi, distribusi, reporting, dan penyusutan V5 dijelaskan pada [`ARAH_PENGEMBANGAN_REFACTORING.md`](ARAH_PENGEMBANGAN_REFACTORING.md). Dokumen tersebut mengunci invariant business logic, strategi migrasi bertahap, regression gate, dan Definition of Done.
+
 ## Batas tahap ini / tindak lanjut
 
 V5 masih besar; tidak tepat mengklaim semua fungsi operasional sudah dipindahkan menjadi bounded context mandiri. Domain wilayah/domisili dan kalkulator transaksi telah diekstrak, tetapi orkestrasi transaksi, persistensi, renderer, rekonsiliasi/setoran, alokasi/penyaluran, dan laporan masih memiliki host di V5 atau modul fitur yang sudah ada. Tahap berikutnya yang aman adalah mengekstrak per konteks dengan port dependency eksplisit dan characterization tests sebelum file lama dipangkas. Setiap tahap harus menjaga output HTML, urutan migrasi, efek persistensi, role/tenant scope, dan event yang terlihat UI.
