@@ -12,7 +12,7 @@ source = source.replace(
   'window.__SiZisNurTest={seed,scoreMustahik,classifyMustahik,validateMustahikIncome,allocationMoney,allocationRice,WORKBOOK_BASELINE,createWorkbookStage,workbookStageModal,mustahikModal,metrics,navigateRef:navigate,dbRef:()=>db,loginRef:login,html:()=>elements.app.innerHTML,modalHtml:()=>elements["modal-root"].innerHTML};\nrender();\n})();'
 );
 
-source += '\n' + fs.readFileSync(revisionPath, 'utf8');
+source += '\n' + fs.readFileSync(require('node:path').join(__dirname, '..', 'js', 'domains', 'tenant-territories.js'), 'utf8') + '\n;\n' + fs.readFileSync(require('node:path').join(__dirname, '..', 'js', 'domains', 'transaction-calculator.js'), 'utf8') + '\n;\n' + fs.readFileSync(require('node:path').join(__dirname, '..', 'js', 'presentation', 'territory-forms.js'), 'utf8') + '\n;\n' + fs.readFileSync(revisionPath, 'utf8');
 
 class MemoryStorage {
   constructor() { this.values = new Map(); }

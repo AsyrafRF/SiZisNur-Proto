@@ -1,10 +1,22 @@
 # Hasil QA SiZisNur Prototype
 
+## Refactor Modular Monolith dan Clean Architecture bertahap — 15 Desember 2026
+
+- Memetakan ulang entry point, urutan script, storage schema V5, factory bridge, migrasi wilayah/domisili, dan harness regresi sebelum refactor.
+- Memindahkan aturan Master Wilayah/Area/RW/RT, pemetaan skor wilayah penilaian, sinkronisasi domisili, dan migrasi terkait dari renderer V5 ke `js/domains/tenant-territories.js`. Initializer tetap dipanggil pada titik migrasi V5 semula.
+- Memindahkan markup field Mustahik, markup domisili, dan sinkronisasi kontrol RW/RT ke `js/presentation/territory-forms.js`. Domain tidak lagi mengakses DOM; adapter tidak memiliki/mengubah database.
+- Mengekstrak kalkulasi zakat, estimasi form, normalisasi rincian multi-jenis, validasi pembayaran minimum, dan alokasi kelebihan ke `js/domains/transaction-calculator.js`. Dependensi formatter/parser, periode, kategori, batas rincian, dan kebijakan diinjeksi; workflow persistensi tetap pada V5.
+- Menambahkan kontrak pemuatan modul ke `index.html`, memperbarui cache Service Worker, menyelaraskan harness test dengan urutan domain wilayah → domain transaksi → presentation → V5, serta menambahkan `package.json`, `scripts/check-js.cjs`, dan `docs/ARCHITECTURE.md`.
+- Tidak mengubah stylesheet/aset, markup visual di halaman, route, role, schema/format data V5, kalkulasi transaksi, atau kebijakan bisnis. Tidak ada benchmark performa browser yang diklaim.
+- Verifikasi akhir: `npm run verify` — **lulus**. Pemeriksaan sintaks mencakup 22 file runtime JavaScript; test batas arsitektur **1/1 lulus**; regresi penuh `npm test` **78/78 test lulus, 0 gagal**.
+- Cache Service Worker aktif: `sizisnur-shell-20261215-modular-monolith-v2`. Perbandingan arsip memastikan seluruh 20 file CSS/aset visual tetap identik dengan source upload.
+- Batas verifikasi: tidak dilakukan benchmark browser, memory profiling, uji beban, UAT stakeholder, atau audit keamanan production. `revision-v5.js` tetap menjadi host renderer/orkestrasi besar untuk mencegah ekstraksi massal mengubah kontrak legacy.
+
 ## Foto profil URL dan penghapusan akun — 15 Desember 2026
 
 - Meninjau kembali struktur SPA, storage schema V5, role/tenant, komponen Akun & Keamanan, manajemen akun Panitia, audit, transaksi, membership Muzakki, dan shift Amil sebelum menambahkan fitur. Tidak mengganti storage key, kalkulasi, atau workflow transaksi/keuangan.
 - `tests/account-profile-deletion.test.cjs` menguji penyimpanan URL foto `http`/`https`, fallback inisial, penolakan skema selain HTTP(S), konfirmasi penghapusan foto, persetujuan/pembatalan/penolakan antrean Panitia, isolasi tenant, konfirmasi kedua Admin, preservasi transaksi/setoran/person/membership, penonaktifan akun Muzakki, proteksi Admin aktif terakhir, dan pengecualian root.
-- Regresi lengkap: `node --test tests/*.test.cjs` — **78/78 test lulus dari 47 file test, 0 gagal**. `node --check` pada JavaScript terkait dan Service Worker — **lulus**. Cache Service Worker: `sizisnur-shell-20261215-account-profile-deletion-v1`.
+- Regresi lengkap: `node --test tests/*.test.cjs` — **78/78 test lulus dari 47 file test, 0 gagal**. `node --check` pada JavaScript terkait dan Service Worker — **lulus**. Cache Service Worker sebelum refactor: `sizisnur-shell-20261215-account-profile-deletion-v1` (diganti saat refactor Modular Monolith).
 - Belum dilakukan uji browser/perangkat nyata atau backend/API karena fitur masih memakai `localStorage`; antrean persetujuan hanya tersedia pada database prototype/browser yang sama dan tidak mengirim notifikasi sungguhan. Kebijakan retensi dan penghapusan backend tetap harus ditetapkan sebelum go-live.
 
 ## Verifikasi akun satu kanal, pesan sementara, dan OAuth simulasi — 14 Desember 2026

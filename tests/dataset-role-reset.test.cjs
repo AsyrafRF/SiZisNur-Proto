@@ -8,7 +8,7 @@ const crypto = require('node:crypto')
 const root = path.resolve(__dirname, '..')
 const appSource = fs.readFileSync(path.join(root, 'js/app.js'), 'utf8')
   .replace('render();\n})();', 'window.__SiZisNurTest={html:()=>elements.app.innerHTML};\nrender();\n})();')
-const extensionFiles = ['js/revision-v5.js', 'js/platform-admin.js', 'js/public-portal.js', 'js/prototype-settings.js']
+const extensionFiles = ['js/domains/tenant-territories.js', 'js/domains/transaction-calculator.js', 'js/presentation/territory-forms.js', 'js/revision-v5.js', 'js/platform-admin.js', 'js/public-portal.js', 'js/prototype-settings.js']
 const extensionSource = extensionFiles.map((file) => fs.readFileSync(path.join(root, file), 'utf8')).join('\n;\n')
 
 class MemoryStorage {

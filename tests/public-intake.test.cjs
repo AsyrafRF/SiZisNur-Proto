@@ -12,7 +12,7 @@ const atob = (value) => Buffer.from(value, 'base64').toString('binary')
 const root = path.resolve(__dirname, '..')
 let source = fs.readFileSync(path.join(root, 'js/app.js'), 'utf8')
 source = source.replace('render();\n})();', 'window.__SiZisNurTest={html:()=>elements.app.innerHTML};\nrender();\n})();')
-for (const file of ['js/qrcode.js', 'js/revision-v5.js', 'js/authentication.js', 'js/identity-validation.js', 'js/public-intake.js']) {
+for (const file of ['js/qrcode.js', 'js/domains/tenant-territories.js', 'js/domains/transaction-calculator.js', 'js/presentation/territory-forms.js', 'js/revision-v5.js', 'js/authentication.js', 'js/identity-validation.js', 'js/public-intake.js']) {
   source += `\n;\n${fs.readFileSync(path.join(root, file), 'utf8')}`
 }
 

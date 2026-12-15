@@ -12,7 +12,7 @@ appSource = appSource.replace(
   'render();\n})();',
   'window.__SiZisNurTest={mustahikModal,modalHtml:()=>elements["modal-root"].innerHTML,html:()=>elements.app.innerHTML,loginRef:login,navigateRef:navigate};\nrender();\n})();'
 );
-appSource += '\n' + fs.readFileSync(revisionPath, 'utf8');
+appSource += '\n' + fs.readFileSync(path.join(__dirname, '..', 'js', 'domains', 'tenant-territories.js'), 'utf8') + '\n;\n' + fs.readFileSync(path.join(__dirname, '..', 'js', 'domains', 'transaction-calculator.js'), 'utf8') + '\n;\n' + fs.readFileSync(path.join(__dirname, '..', 'js', 'presentation', 'territory-forms.js'), 'utf8') + '\n;\n' + fs.readFileSync(revisionPath, 'utf8');
 
 class MemoryStorage {
   constructor() { this.values = new Map(); }

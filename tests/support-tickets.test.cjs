@@ -11,7 +11,7 @@ source = source.replace(
   'render();\n})();',
   'window.__SiZisNurTest={html:()=>elements.app.innerHTML,modalHtml:()=>elements["modal-root"].innerHTML};\nrender();\n})();'
 )
-for (const file of ['js/revision-v5.js', 'js/platform-admin.js']) {
+for (const file of ['js/domains/tenant-territories.js', 'js/domains/transaction-calculator.js', 'js/presentation/territory-forms.js', 'js/revision-v5.js', 'js/platform-admin.js']) {
   source += `\n;\n${fs.readFileSync(path.join(projectRoot, file), 'utf8')}`
 }
 

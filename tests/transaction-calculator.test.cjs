@@ -11,7 +11,7 @@ source = source.replace(
   'render();\n})();',
   'window.__SiZisNurTest={html:()=>elements.app.innerHTML};\nrender();\nwindow.__SiZisNurBridge.db = window.__SiZisNurBridge.seedMultiTenant();\nwindow.__SiZisNurBridge.persist();\n})();'
 );
-source += '\n' + fs.readFileSync(path.join(root, 'js', 'revision-v5.js'), 'utf8');
+source += '\n' + fs.readFileSync(path.join(root, 'js', 'domains', 'tenant-territories.js'), 'utf8') + '\n;\n' + fs.readFileSync(path.join(__dirname, '..', 'js', 'domains', 'transaction-calculator.js'), 'utf8') + '\n;\n' + fs.readFileSync(path.join(__dirname, '..', 'js', 'presentation', 'territory-forms.js'), 'utf8') + '\n;\n' + fs.readFileSync(path.join(root, 'js', 'revision-v5.js'), 'utf8');
 
 class MemoryStorage {
   constructor() { this.values = new Map(); }
@@ -245,6 +245,7 @@ for (const prefix of ['self', 'operator']) {
 }
 
 const appSource = fs.readFileSync(path.join(root, 'js', 'revision-v5.js'), 'utf8');
+const calculatorSource = fs.readFileSync(path.join(root, 'js', 'domains', 'transaction-calculator.js'), 'utf8');
 assert.match(appSource, /function maybeConfirmExcess/);
 assert.match(appSource, /function openSelfTransaction\(\)[\s\S]*?transactionCalculatorFields\('self'/);
 assert.match(appSource, /function openOperatorTransactionModal\(\)[\s\S]*?transactionCalculatorFields\('operator'/);
@@ -261,7 +262,7 @@ const publicSource = fs.readFileSync(path.join(root, 'js', 'public-intake.js'), 
 assert.match(publicSource, /__SIZISNUR_TRANSACTION_FORM_FIELDS\('public'/);
 assert.match(publicSource, /__SIZISNUR_MAY_CONFIRM_TRANSACTION_EXCESS/);
 assert.match(appSource, /Kelebihan pembayaran/);
-assert.match(appSource, /Pembayaran tidak boleh kurang/);
+assert.match(calculatorSource, /Pembayaran tidak boleh kurang/, 'the extracted transaction domain must retain the original underpayment validation');
 assert.match(appSource, /Ya, alihkan kelebihan menjadi Infak\/Sedekah/);
 assert.match(appSource, /data-excess-action="accept"/);
 assert.match(appSource, /Total kewajiban dalam uang/);

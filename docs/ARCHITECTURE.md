@@ -1,0 +1,92 @@
+# Arsitektur SiZisNur Prototype
+
+## Tujuan dan batas refactor
+
+SiZisNur saat ini adalah aplikasi web statis Vanilla JavaScript dengan SPA History API, database browser schema V5, `localStorage`, dan Service Worker. Tidak ada backend maupun build system. Arsitektur yang dipakai adalah **Modular Monolith**: modul memiliki kepemilikan tanggung jawab yang jelas, tetapi dipaketkan dan dijalankan sebagai satu aplikasi/browser runtime.
+
+Refactor menjaga UI/UX, kontrak DOM/CSS, route, role, schema V5, format data, key storage, proses migrasi, dan business rules. Tidak ada framework atau dependency runtime baru.
+
+## Composition root dan urutan runtime
+
+`index.html` mengatur urutan script secara eksplisit:
+
+1. helper QR yang menjadi dependency UI.
+2. `js/app.js` — core app dan infrastructure browser.
+3. `js/domains/tenant-territories.js` — domain Master Wilayah dan Domisili.
+4. `js/domains/transaction-calculator.js` — domain kalkulasi dan validasi rincian transaksi.
+5. `js/presentation/territory-forms.js` — adapter markup/form domain wilayah.
+6. `js/revision-v5.js` — komposisi, migrasi V5, dan renderer operasional.
+7. modul fitur (platform admin, kontak, portal publik, pengaturan, auth, intake, halaman, error, UI enhancements, simulasi).
+8. `js/router.js` — navigasi client-side; sengaja dimuat terakhir.
+
+Urutan di atas adalah kontrak runtime, bukan urutan alfabetis. Modul yang membutuhkan factory harus dimuat setelah pemilik factory dan sebelum composition root menggunakannya.
+
+## Lapisan dan tanggung jawab
+
+### Core / infrastructure
+
+`js/app.js` memiliki tanggung jawab bootstrap aplikasi, database lokal, state sesi, persistensi, event dispatch, dan facade `window.__SiZisNurBridge`. Bridge menjadi seam kompatibilitas untuk modul yang masih memakai API legacy. Sumber data aktif dapat diganti oleh sinkronisasi tab; modul yang menyimpan referensi koleksi mendaftarkan callback `A.onDatabaseReplace` agar tidak membaca database lama.
+
+### Domain
+
+`js/domains/tenant-territories.js` memiliki aturan tenant-scoped untuk Area/RW/RT, identitas referensi wilayah penilaian, skor 0/50/100, pemetaan domisili, dan migrasi record V5 lama. Factory menerima bridge sebagai dependency; initializer sengaja dipanggil dari `revision-v5.js` tepat pada titik migrasi semula, sehingga urutan mutasi data dan persistensi tidak bergeser.
+
+Domain tidak membuat markup, mengakses `document`, memanggil selector form, atau memiliki renderer.
+
+### Transaction domain
+
+`js/domains/transaction-calculator.js` memiliki kalkulasi zakat, estimasi form, normalisasi input multi-rincian, validasi kewajiban minimum, dan pembagian kelebihan pembayaran. Formatter nominal, parser angka/beras, periode aktif, daftar kategori, batas jumlah rincian, serta getter kebijakan diinjeksi oleh composition root. Domain tidak mengakses DOM atau koleksi database; penyimpanan transaksi dan orkestrasi submit tetap dikelola V5.
+
+### Presentation adapter
+
+`js/presentation/territory-forms.js` mengubah layanan domain menjadi field markup dan memperbarui pilihan RW/RT pada form. Adapter menerima bridge serta hasil factory domain. Ia tidak membaca/mengubah database secara langsung dan tidak menentukan skor atau kebijakan domisili.
+
+### Feature / application modules
+
+Fitur yang sudah terpisah antara lain `authentication.js`, `identity-validation.js`, `public-intake.js`, `public-portal.js`, `platform-admin.js`, `prototype-settings.js`, `site-contact.js`, `site-pages.js`, `error-pages.js`, `ui-enhancements.js`, dan `verification-simulation.js`. Modul-modul ini beroperasi dalam aplikasi yang sama dan mempertahankan integrasi bridge yang telah digunakan.
+
+### V5 composition compatibility
+
+`js/revision-v5.js` masih merupakan file terbesar dan menampung renderer serta orkestrasi beberapa fitur operasional. Pada tahap ini, domain wilayah/domisili, kalkulator transaksi, dan adapter presentasi telah dipisahkan secara eksplisit; V5 tetap menjadi host kompatibilitas karena beberapa fungsi lama berbagi lexical state dan urutan migrasi. Pemindahan seluruh sisa fitur V5 membutuhkan ekstraksi per bounded context dengan dependency injection dan characterization tests, bukan pemindahan massal yang berisiko mengubah perilaku.
+
+## Aturan dependency
+
+- Composition root menentukan urutan factory dan lifecycle.
+- Domain bergantung pada kontrak core yang diinjeksi, bukan pada markup/renderer.
+- Presentation bergantung pada layanan domain, bukan database internal.
+- Feature module menggunakan facade layanan yang tersedia; hindari menambah akses lintas-modul melalui global baru tanpa kebutuhan kompatibilitas.
+- Tidak menggandakan schema, aturan tarif, perhitungan transaksi, ataupun migrasi.
+- Listener yang mempertahankan referensi database harus mengikuti `onDatabaseReplace`.
+- Script klasik dipisahkan dengan semicolon boundary pada test harness agar IIFE tidak tersambung secara tidak sengaja.
+
+## Data flow antar-domain
+
+Alur wilayah: `form event → V5 presentation entry point → territory-forms adapter → tenant-territories domain service → core bridge / database V5 → localStorage persist → render ulang`.
+
+Alur kalkulator: `form event → V5 application orchestration → transaction-calculator domain (estimasi/normalisasi/validasi) → V5 transaction workflow → core bridge / localStorage → render ulang`. Domain kalkulator menerima dependensi eksplisit dan tidak menangani persistence.
+
+Migrasi wilayah awal mengambil jalur `app bootstrap → V5 composition → domain.initialize()` pada posisi yang sama seperti implementasi sebelumnya. Adapter presentasi baru dibuat setelah domain terinisialisasi; dengan demikian tidak melakukan migrasi atau mutasi seed.
+
+## Performa dan cache
+
+- Tidak ada framework, bundler, atau runtime library tambahan.
+- Pemisahan domain menjadi file tersendiri menambah request script; Service Worker memasukkan modul wilayah, kalkulator transaksi, dan adapter presentasi pada shell offline, dengan versi cache dinaikkan agar shell lama dihapus ketika aktivasi.
+- Tidak ada benchmark browser, memory profile, atau load test pada refactor ini. Karena itu tidak dinyatakan ada peningkatan angka performa; manfaat terukur tahap ini adalah pemeriksaan sintaks seluruh runtime, batas dependency, dan regresi yang berjalan otomatis.
+- Optimasi lanjutan harus berbasis profiling, bukan mengubah kalkulasi atau menghapus render yang mungkin dibutuhkan.
+
+## Pengujian dan perintah
+
+Node.js versi modern dengan test runner built-in diperlukan; tidak ada dependency npm eksternal.
+
+```bash
+npm run check:js          # syntax check semua js runtime + service worker
+npm run check:architecture # dependency/order/cache/boundary test
+npm test                  # seluruh tes regresi
+npm run verify            # semua pemeriksaan di atas
+```
+
+`tests/architecture-cleanup.test.cjs` memeriksa pemuatan script, ketersediaan aset shell, batas domain/presentation, urutan factory, serta sinkronisasi lintas-tab. `tests/tenant-territories.test.cjs` mengunci aturan wilayah/domisili, sedangkan `tests/transaction-calculator.test.cjs`, `tests/transaction-line-adaptivity.test.cjs`, dan `tests/transaction-rejection.test.cjs` mengunci kalkulasi dan validasi transaksi. Test fungsional lain tetap dijalankan menggunakan urutan script baru agar karakterisasi alur tetap identik.
+
+## Batas tahap ini / tindak lanjut
+
+V5 masih besar; tidak tepat mengklaim semua fungsi operasional sudah dipindahkan menjadi bounded context mandiri. Domain wilayah/domisili dan kalkulator transaksi telah diekstrak, tetapi orkestrasi transaksi, persistensi, renderer, rekonsiliasi/setoran, alokasi/penyaluran, dan laporan masih memiliki host di V5 atau modul fitur yang sudah ada. Tahap berikutnya yang aman adalah mengekstrak per konteks dengan port dependency eksplisit dan characterization tests sebelum file lama dipangkas. Setiap tahap harus menjaga output HTML, urutan migrasi, efek persistensi, role/tenant scope, dan event yang terlihat UI.

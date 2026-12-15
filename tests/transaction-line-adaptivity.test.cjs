@@ -8,8 +8,9 @@ const crypto = require('node:crypto');
 const root = path.join(__dirname, '..');
 const source = [
   fs.readFileSync(path.join(root, 'js', 'app.js'), 'utf8'),
+  fs.readFileSync(path.join(root, 'js', 'domains', 'tenant-territories.js'), 'utf8') + '\n;\n' + fs.readFileSync(path.join(__dirname, '..', 'js', 'domains', 'transaction-calculator.js'), 'utf8') + '\n;\n' + fs.readFileSync(path.join(__dirname, '..', 'js', 'presentation', 'territory-forms.js'), 'utf8'),
   fs.readFileSync(path.join(root, 'js', 'revision-v5.js'), 'utf8'),
-].join('\n');
+].join('\n;\n');
 
 class MemoryStorage {
   constructor() { this.values = new Map(); }

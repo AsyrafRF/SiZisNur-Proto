@@ -85,6 +85,21 @@ Navigasi akun Muzakki dipisahkan menjadi tiga halaman: **Dashboard Zakat Saya** 
 
 Petunjuk pengaturan dan autentikasi simulasi tersedia pada *[docs/PENGATURAN_PROTOTYPE.md](/docs/PENGATURAN_PROTOTYPE.md)* dan *[docs/LOGIN_REGISTER_DAN_AKSES_DEMO.md](/docs/LOGIN_REGISTER_DAN_AKSES_DEMO.md)*. Petunjuk detail penyatuan form dan format transaksi ada pada *[docs/INPUT_TRANSAKSI_TERPADU.md](/docs/INPUT_TRANSAKSI_TERPADU.md)*. Project dijalankan sebagai aplikasi web dari folder project melalui HTTPS atau server lokal; distribusi HTML satu file tidak lagi disediakan.
 
+## Arsitektur aplikasi dan batas modul
+
+Aplikasi tetap berupa **Modular Monolith** berbasis Vanilla JavaScript dan static hosting. `index.html` adalah composition root yang memuat core, modul domain, adapter presentasi, modul fitur, lalu router. Pemisahan dibuat berdasarkan tanggung jawab, tetapi runtime, penyimpanan lokal, dan siklus hidup aplikasi tetap satu kesatuan agar kompatibel dengan prototype saat ini.
+
+- **Core / infrastructure — `js/app.js`:** inisialisasi database schema V5, state sesi, persistensi `localStorage`, event global, dan facade kompatibilitas `window.__SiZisNurBridge`.
+- **Domain wilayah — `js/domains/tenant-territories.js`:** aturan dan migrasi Master Daerah/RW/RT, referensi tenant, pemetaan wilayah penilaian, dan sinkronisasi domisili. Modul menerima core bridge melalui factory dan memperbarui referensi database saat terjadi penggantian database lintas-tab.
+- **Domain transaksi — `js/domains/transaction-calculator.js`:** kalkulasi kewajiban, estimasi form, normalisasi input multi-rincian, validasi minimum pembayaran, dan pembagian kelebihan. Formatter/parser, periode, daftar kategori, batas rincian, serta getter kebijakan diinjeksi; domain tidak mengakses DOM atau database. Orkestrasi simpan transaksi tetap pada V5.
+- **Presentation adapter — `js/presentation/territory-forms.js`:** markup pilihan wilayah/domisili dan sinkronisasi kontrol form. Modul ini menggunakan layanan domain yang diinjeksi; tidak memiliki database atau aturan bisnis sendiri.
+- **Feature/application modules:** autentikasi, validasi identitas, intake publik, portal publik, administrasi platform, pengaturan prototype, kontak/tiket, serta halaman publik dipisahkan ke file fitur masing-masing.
+- **Composition/compatibility — `js/revision-v5.js`:** masih menjadi host renderer dan orkestrasi utama V5 untuk banyak alur operasional. Domain wilayah dan kalkulator transaksi telah diekstrak tanpa menggeser urutan migrasi atau mengubah aturan bisnis; ekstraksi domain/fitur V5 yang tersisa dilakukan bertahap agar dependensi legacy dan kontrak UI tidak berubah.
+
+Urutan dependency runtime: `index.html → app.js → tenant-territories domain → transaction-calculator domain → territory-forms adapter → revision-v5 composition`. Domain tidak boleh mengimpor atau memanggil renderer/DOM; adapter presentasi tidak boleh mengubah koleksi database atau menentukan kebijakan. Komunikasi lintas modul yang sudah digunakan aplikasi tetap lewat bridge/factory untuk menjaga kompatibilitas.
+
+Refactor ini tidak mengubah stylesheet, aset visual, struktur tampilan/komponen HTML, route, schema V5, key/format persistensi, role, kalkulasi, maupun aturan transaksi. Service Worker mencache modul domain dan adapter baru serta menggunakan nama cache baru agar browser tidak mempertahankan shell lama. Belum ada klaim benchmark bahwa runtime menjadi lebih cepat; langkah ini mengurangi coupling dan memudahkan pemuatan/maintenance per modul tanpa menambah dependency framework.
+
 ## Rute URL dan navigasi client-side
 
 Prototype tetap memakai SPA Vanilla JavaScript yang sudah ada. `js/router.js` hanya menjadi lapisan pemetaan URL ke `state.page`; renderer, autentikasi, pemeriksaan akses per role, serta alur bisnis modul tidak diganti. Perpindahan halaman memakai History API (`pushState` / `replaceState`) sehingga tidak memuat ulang dokumen, sedangkan tombol Back/Forward browser mengembalikan halaman berdasarkan URL.
@@ -105,7 +120,7 @@ Fitur pembagian, penjadwalan, dan pembayaran insentif Amil tidak disediakan pada
 
 **Batas penting:** aplikasi masih berupa prototype browser berbasis `localStorage`, tanpa backend. Penutupan saat logout dan pembatasan role berjalan di sisi klien pada browser yang sama; penutupan tab bersifat best-effort dan tidak menjamin lintas perangkat. Produksi harus menerapkan penutupan shift di endpoint logout/server, transaksi dan laporan berbasis database server, serta RBAC dan isolasi tenant server-side. Detail teknis tersedia pada *[docs/IMPLEMENTASI_TRACKING_SHIFT_AMIL.md](/docs/IMPLEMENTASI_TRACKING_SHIFT_AMIL.md)*.
 
-Verifikasi kode: `node tests/amil-shifts.test.cjs` menguji alur shift dan `node tests/rule-config-history.test.cjs` menguji versi tarif per lembaga. Jalankan seluruh regresi secara konsisten dengan `node --test tests/*.test.cjs`; helper DOM untuk mock browser tersedia pada `tests/helpers/dom.cjs`. Pemeriksaan sintaks mencakup semua JavaScript aktif.
+Verifikasi kode: `node tests/amil-shifts.test.cjs` menguji alur shift dan `node tests/rule-config-history.test.cjs` menguji versi tarif per lembaga. Jalankan `npm test` untuk regresi, `npm run check:js` untuk sintaks runtime, atau `npm run verify` untuk rangkaian lengkap (sintaks, batas arsitektur, dan seluruh regresi). Perintah npm memakai Node.js built-in tanpa dependency eksternal; helper DOM mock browser tersedia pada `tests/helpers/dom.cjs`.
 
 ## Tarif & konfigurasi perhitungan per Lembaga
 
@@ -259,12 +274,10 @@ Kebijakan prototype saat ini menetapkan batas verifikasi transaksi Pending maksi
 ## 15. Build dan pengujian
 
 ```bash
-node --check js/app.js
-node --check js/revision-v5.js
-node --check js/platform-admin.js
-node --check js/public-intake.js
-node --check js/error-pages.js
-node --check service-worker.js
+npm run check:js
+npm run check:architecture
+npm test
+npm run verify
 node tests/error-pages.test.cjs
 node --test tests/*.test.cjs
 node tests/workbook-rules.test.cjs
@@ -299,8 +312,13 @@ Identitas mitra, daftar kanal kontak, alur form publik ke inbox root, batas prot
 
 ```text
 index.html
+package.json
+scripts/check-js.cjs
 css/style.css
 js/app.js
+js/domains/tenant-territories.js
+js/domains/transaction-calculator.js
+js/presentation/territory-forms.js
 js/revision-v5.js
 js/platform-admin.js
 js/site-contact.js

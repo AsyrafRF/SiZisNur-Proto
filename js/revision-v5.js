@@ -34,6 +34,31 @@
   const ZAKAT_TRANSACTION_CATEGORIES = new Set(['Zakat Fitrah', 'Zakat Maal', 'Zakat Profesi'])
   const MUSTAHIK_COUNTER_CATEGORIES = new Set(['Fidyah', 'Kafarat', 'Infak/Sedekah'])
   const MAX_TRANSACTION_INPUT_LINES = 7
+  const TRANSACTION_CATEGORIES = [
+    ['Zakat Fitrah', 'Zakat fitrah'], ['Zakat Maal', 'Zakat maal'], ['Zakat Profesi', 'Zakat profesi'],
+    ['Fidyah', 'Fidyah'], ['Kafarat', 'Kafarat'], ['Infak/Sedekah', 'Infak / sedekah'],
+  ]
+  // Fitrah is represented as two separate combinations: cash and rice.
+  const TRANSACTION_INPUT_COMBINATIONS = [
+    { category: 'Zakat Fitrah', type: 'uang' }, { category: 'Zakat Fitrah', type: 'beras' },
+    ...TRANSACTION_CATEGORIES.filter(([category]) => category !== 'Zakat Fitrah').map(([category]) => ({ category, type: 'uang' })),
+  ]
+  const transactionCalculatorFactory = window.__SIZISNUR_TRANSACTION_CALCULATOR_FACTORY
+  if (typeof transactionCalculatorFactory !== 'function') throw new Error('SiZisNur transaction calculator domain module is missing')
+  const transactionCalculator = transactionCalculatorFactory({
+    getRules: () => A.rule(),
+    money, kilos, toNumber, toKg, currentPeriod,
+    transactionCategories: TRANSACTION_CATEGORIES,
+    maxInputLines: MAX_TRANSACTION_INPUT_LINES,
+  })
+  const {
+    transactionLineKey,
+    estimateZakat,
+    transactionFormEstimate,
+    parseTransactionLineData,
+    lineEstimate,
+    transactionPaymentFromData,
+  } = transactionCalculator
   const NON_ZAKAT_PAYER_CATEGORIES = new Set(['Fidyah', 'Kafarat', 'Infak/Sedekah'])
   const alert = (text, kind = 'light') => `<div class="alert ${kind}">${text}</div>`
   const cardTitle = (title, note = '') => `<div class="card-top"><h3>${title}</h3><span class="caption">${note}</span></div>`
@@ -301,306 +326,38 @@
   })
   if (removedLegacyIntegrationFields) A.persist()
 
-  // Master wilayah administratif per tenant. IDs are stable references; labels are never typed in person forms.
-  db.areas ||= []
-  db.rws ||= []
-  db.rts ||= []
-  function ensureArea(tenant, name) {
-    let area = db.areas.find((x) => x.tenantId === tenant.id)
-    if (!area) { area = { id: `AREA-${tenant.id}`, tenantId: tenant.id, name: name || tenant.daerah || tenant.name, active: true }; db.areas.push(area) }
-    else area.active = true
-    tenant.areaId = area.id
-    tenant.daerah = area.name
-    return area
-  }
-  window.__SIZISNUR_INIT_TENANT_TERRITORIES = (tenant) => {
-    if (!tenant || !db.tenants.some((item) => item.id === tenant.id)) throw new Error('Lembaga belum tersimpan; master wilayah belum dapat dibuat.')
-    return ensureArea(tenant, tenant.daerah || tenant.name)
-  }
-  function ensureRw(tenantId, areaId, name) {
-    let rw = db.rws.find((x) => x.tenantId === tenantId && x.areaId === areaId && normalize(x.name) === normalize(name))
-    if (!rw) { rw = { id: `RW-${tenantId}-${String(name).replace(/[^a-z0-9]+/gi, '-')}`, tenantId, areaId, name: String(name), active: true }; db.rws.push(rw) }
-    return rw
-  }
-  function ensureRt(tenantId, rwId, name) {
-    let rt = db.rts.find((x) => x.tenantId === tenantId && x.rwId === rwId && normalize(x.name) === normalize(name))
-    if (!rt) { rt = { id: `RT-${rwId}-${String(name).replace(/[^a-z0-9]+/gi, '-')}`, tenantId, rwId, name: String(name), active: true }; db.rts.push(rt) }
-    return rt
-  }
-  function rebuildSeedTenantTerritories() {
-    db.tenants.forEach((tenant) => { ensureArea(tenant, tenant.id === 'TN-ANNUR' ? 'Perumahan VPA - Marbella 2' : tenant.id === 'TN-ALHIKMAH' ? 'Kompleks Buana Citra' : (tenant.daerah || tenant.name)); delete tenant.rt })
-    if (db.tenants.some((tenant) => tenant.id === 'TN-ANNUR') && !db.rws.some((x) => x.tenantId === 'TN-ANNUR')) {
-      const area = db.areas.find((x) => x.tenantId === 'TN-ANNUR')
-      if (area) {
-        const rw = ensureRw('TN-ANNUR', area.id, 'RW 10')
-        for (let i = 1; i <= 6; i++) ensureRt('TN-ANNUR', rw.id, `RT ${String(i).padStart(2, '0')}`)
-      }
-    }
-    if (db.tenants.some((tenant) => tenant.id === 'TN-ALHIKMAH') && !db.rws.some((x) => x.tenantId === 'TN-ALHIKMAH')) {
-      const area = db.areas.find((x) => x.tenantId === 'TN-ALHIKMAH')
-      if (area) {
-        for (const [rwName, count] of [['RW 1', 10], ['RW 2', 5]]) {
-          const rw = ensureRw('TN-ALHIKMAH', area.id, rwName)
-          for (let i = 1; i <= count; i++) ensureRt('TN-ALHIKMAH', rw.id, `RT ${String(i).padStart(2, '0')}`)
-        }
-      }
-    }
-    return { areas: db.areas.length, rws: db.rws.length, rts: db.rts.length }
-  }
-  window.__SIZISNUR_REBUILD_TENANT_TERRITORIES = rebuildSeedTenantTerritories
-  rebuildSeedTenantTerritories()
-  function areaFor(tenantId = currentTenantId()) {
-    let area = db.areas.find((x) => x.tenantId === tenantId && x.active !== false) || null
-    if (!area) { const tenant = db.tenants.find((x) => x.id === tenantId); if (tenant) { area = ensureArea(tenant, tenant.daerah || tenant.name); A.persist() } }
-    return area
-  }
-  function rwsFor(tenantId = currentTenantId(), areaId = areaFor(tenantId)?.id) { return db.rws.filter((x) => x.tenantId === tenantId && x.areaId === areaId && x.active !== false) }
-  function rtsFor(tenantId = currentTenantId(), rwId) { return db.rts.filter((x) => x.tenantId === tenantId && x.rwId === rwId && x.active !== false) }
-
-  // H (wilayah penilaian) uses IDs from the currently selected tenant's territory master.
-  // Separate prefixes prevent a name from another tenant being accepted by accident.
-  const MUSTAHIK_NON_AREA_PREFIX = 'NON_AREA|'
-  const MUSTAHIK_AREA_RT_PREFIX = 'AREA_RT|'
-  function tenantAreaRt(tenantId, rtId) {
-    const rt = db.rts.find((item) => item.id === rtId && item.tenantId === tenantId && item.active !== false)
-    if (!rt) return null
-    const rw = db.rws.find((item) => item.id === rt.rwId && item.tenantId === tenantId && item.active !== false)
-    const area = rw && db.areas.find((item) => item.id === rw.areaId && item.tenantId === tenantId && item.active !== false)
-    const tenant = db.tenants.find((item) => item.id === tenantId)
-    if (!rw || !area || !tenant || (tenant.areaId && tenant.areaId !== area.id)) return null
-    return { area, rw, rt }
-  }
-  function mustahikRegionScore(value, tenantId = currentTenantId()) {
-    const region = String(value ?? '').trim()
-    if (!region) return 0
-    if (region.startsWith(MUSTAHIK_NON_AREA_PREFIX)) {
-      const areaId = region.slice(MUSTAHIK_NON_AREA_PREFIX.length)
-      const area = db.areas.find((item) => item.id === areaId && item.tenantId === tenantId && item.active !== false)
-      return area && areaFor(tenantId)?.id === area.id ? 50 : 0
-    }
-    if (region.startsWith(MUSTAHIK_AREA_RT_PREFIX)) {
-      const reference = tenantAreaRt(tenantId, region.slice(MUSTAHIK_AREA_RT_PREFIX.length))
-      return reference && reference.area.id === areaFor(tenantId)?.id ? 100 : 0
-    }
-    // Imported legacy values are retained during migration when they cannot be mapped
-    // uniquely. New and edited records should use the tenant-scoped options below.
-    return /^non\s+rw\s*10$/i.test(region) ? 50 : 100
-  }
-  function mustahikRegionLabel(value, tenantId = currentTenantId()) {
-    const region = String(value ?? '').trim()
-    if (!region) return 'Kosong'
-    if (region.startsWith(MUSTAHIK_NON_AREA_PREFIX)) {
-      const area = db.areas.find((item) => item.id === region.slice(MUSTAHIK_NON_AREA_PREFIX.length) && item.tenantId === tenantId && item.active !== false)
-      return area ? `Non-${area.name}` : 'Wilayah non-daerah tidak aktif / tidak valid'
-    }
-    if (region.startsWith(MUSTAHIK_AREA_RT_PREFIX)) {
-      const reference = tenantAreaRt(tenantId, region.slice(MUSTAHIK_AREA_RT_PREFIX.length))
-      return reference ? `${reference.area.name} · ${reference.rw.name} · ${reference.rt.name}` : 'RT tidak aktif / tidak valid untuk lembaga ini'
-    }
-    return `${region} (nilai lama; pilih ulang bila wilayah sudah tersedia)`
-  }
-  function mustahikRegionField(mustahik, tenantId = currentTenantId()) {
-    const area = areaFor(tenantId)
-    const options = [['', 'Kosong (skor 0)']]
-    if (area) {
-      options.push([`${MUSTAHIK_NON_AREA_PREFIX}${area.id}`, `Non-${area.name} (skor 50)`])
-      rwsFor(tenantId, area.id).forEach((rw) => {
-        rtsFor(tenantId, rw.id).forEach((rt) => options.push([`${MUSTAHIK_AREA_RT_PREFIX}${rt.id}`, `${area.name} · ${rw.name} · ${rt.name} (skor 100)`]))
-      })
-    }
-    const selected = String(mustahik?.region || '')
-    if (selected && !options.some((option) => option[0] === selected)) options.push([selected, `${mustahikRegionLabel(selected, tenantId)} (kompatibilitas data lama)`])
-    return A.sel('Wilayah penilaian (kolom H)', 'region', options, selected)
-  }
-  function migrateMustahikRegions() {
-    let changed = false
-    db.mustahiks.forEach((mustahik) => {
-      const raw = String(mustahik.region ?? '').trim()
-      if (!raw || raw.startsWith(MUSTAHIK_NON_AREA_PREFIX) || raw.startsWith(MUSTAHIK_AREA_RT_PREFIX)) return
-      const tenantId = mustahik.tenantId
-      const area = areaFor(tenantId)
-      if (!area) return
-      if (/^non\s+rw\s*10$/i.test(raw) || /^non\s*[-/]/i.test(raw)) {
-        mustahik.region = `${MUSTAHIK_NON_AREA_PREFIX}${area.id}`
-        changed = true
-        return
-      }
-      const rtMatch = raw.match(/\bRT\s*0*(\d+)\b/i)
-      if (!rtMatch) return
-      const rtNumber = Number(rtMatch[1])
-      const rwMatch = raw.match(/\bRW\s*0*(\d+)\b/i)
-      let candidateRws = rwsFor(tenantId, area.id)
-      if (rwMatch) candidateRws = candidateRws.filter((rw) => {
-        const match = String(rw.name).match(/\d+/)
-        return match && Number(match[0]) === Number(rwMatch[1])
-      })
-      const matches = candidateRws.flatMap((rw) => rtsFor(tenantId, rw.id).filter((rt) => {
-        const match = String(rt.name).match(/\bRT\s*0*(\d+)\b/i) || String(rt.name).match(/\d+/)
-        return match && Number(match[1] || match[0]) === rtNumber
-      }))
-      if (matches.length === 1) {
-        mustahik.region = `${MUSTAHIK_AREA_RT_PREFIX}${matches[0].id}`
-        changed = true
-      }
-    })
-    if (changed) A.persist()
-    return changed
-  }
-  window.__SIZISNUR_SCORE_MUSTAHIK_REGION = mustahikRegionScore
-  window.__SIZISNUR_MUSTAHIK_REGION_LABEL = mustahikRegionLabel
-  window.__SIZISNUR_MUSTAHIK_REGION_FIELD = mustahikRegionField
-  window.__SIZISNUR_MIGRATE_MUSTAHIK_REGIONS = migrateMustahikRegions
-  migrateMustahikRegions()
-  function mustahikDomicileInfo(value, tenantId = currentTenantId()) {
-    const region = String(value ?? '').trim()
-    if (!region) return { valid: true, status: 'belum_diisi', statusLabel: 'Belum ditentukan', rwLabel: '—', rtLabel: '—', area: areaFor(tenantId), rw: null, rt: null }
-    if (region.startsWith(MUSTAHIK_NON_AREA_PREFIX)) {
-      const area = db.areas.find((item) => item.id === region.slice(MUSTAHIK_NON_AREA_PREFIX.length) && item.tenantId === tenantId && item.active !== false)
-      if (!area || areaFor(tenantId)?.id !== area.id) return { valid: false, status: 'perlu_dipetakan', statusLabel: 'Perlu pilih ulang', rwLabel: '—', rtLabel: '—', message: 'Pilihan wilayah non-daerah tidak aktif atau bukan milik lembaga ini. Pilih ulang kolom H dari Master Wilayah.' }
-      return { valid: true, status: 'non_daerah', statusLabel: `Non-${area.name}`, rwLabel: '—', rtLabel: '—', area, rw: null, rt: null }
-    }
-    if (region.startsWith(MUSTAHIK_AREA_RT_PREFIX)) {
-      const reference = tenantAreaRt(tenantId, region.slice(MUSTAHIK_AREA_RT_PREFIX.length))
-      if (!reference || reference.area.id !== areaFor(tenantId)?.id) return { valid: false, status: 'perlu_dipetakan', statusLabel: 'Perlu pilih ulang', rwLabel: '—', rtLabel: '—', message: 'Pilihan RT tidak aktif atau bukan milik lembaga ini. Pilih ulang kolom H dari Master Wilayah.' }
-      return { valid: true, status: 'warga_daerah', statusLabel: `Warga ${reference.area.name}`, rwLabel: reference.rw.name, rtLabel: reference.rt.name, ...reference }
-    }
-    return { valid: false, status: 'perlu_dipetakan', statusLabel: 'Perlu pilih ulang', rwLabel: '—', rtLabel: '—', message: 'Wilayah lama belum dapat dicocokkan dengan Master Wilayah. Pilih ulang kolom H.' }
-  }
-  function syncMustahikDomicile(person, value, tenantId = currentTenantId()) {
-    const info = mustahikDomicileInfo(value, tenantId)
-    if (!info.valid) throw new Error(info.message)
-    if (info.status === 'belum_diisi') Object.assign(person, { domicileStatus: null, areaId: null, rwId: null, rtId: null })
-    else if (info.status === 'non_daerah') Object.assign(person, { domicileStatus: 'non_daerah', areaId: null, rwId: null, rtId: null })
-    else Object.assign(person, { domicileStatus: 'warga_daerah', areaId: info.area.id, rwId: info.rw.id, rtId: info.rt.id })
-    return info
-  }
-  function mustahikDomicileParts(mustahik, person, tenantId = currentTenantId()) {
-    const info = mustahikDomicileInfo(mustahik?.region, tenantId)
-    if (!info.valid) return { status: 'perlu_dipetakan', statusLabel: info.statusLabel, area: areaFor(tenantId), rw: null, rt: null }
-    return { status: info.status, statusLabel: info.statusLabel, area: info.area, rw: info.rw, rt: info.rt }
-  }
-  let mustahikDomicileSyncChanged = false
-  db.mustahiks.forEach((mustahik) => {
-    const person = db.persons.find((item) => item.id === mustahik.personId && item.tenantId === mustahik.tenantId)
-    if (!person) return
-    const info = mustahikDomicileInfo(mustahik.region, mustahik.tenantId)
-    if (!info.valid) return
-    const expected = info.status === 'belum_diisi'
-      ? { domicileStatus: null, areaId: null, rwId: null, rtId: null }
-      : info.status === 'non_daerah'
-        ? { domicileStatus: 'non_daerah', areaId: null, rwId: null, rtId: null }
-        : { domicileStatus: 'warga_daerah', areaId: info.area.id, rwId: info.rw.id, rtId: info.rt.id }
-    if (Object.keys(expected).some((key) => (person[key] ?? null) !== expected[key])) {
-      Object.assign(person, expected)
-      mustahikDomicileSyncChanged = true
-    }
-  })
-  if (mustahikDomicileSyncChanged) A.persist()
-  window.__SIZISNUR_MUSTAHIK_DOMICILE_INFO = mustahikDomicileInfo
-  window.__SIZISNUR_SYNC_MUSTAHIK_DOMICILE = syncMustahikDomicile
-  window.__SIZISNUR_MUSTAHIK_DOMICILE_PARTS = mustahikDomicileParts
-  function domicileParts(person, tenantId = currentTenantId()) {
-    const area = areaFor(tenantId)
-    const rw = db.rws.find((x) => x.id === person?.rwId && x.tenantId === tenantId)
-    const rt = db.rts.find((x) => x.id === person?.rtId && x.tenantId === tenantId)
-    const resident = person?.domicileStatus === 'warga_daerah' && area && person.areaId === area.id && rw && rt && rw.areaId === area.id && rt.rwId === rw.id
-    return { status: resident ? 'warga_daerah' : 'non_daerah', area, rw: resident ? rw : null, rt: resident ? rt : null }
-  }
-  function domicileLabel(person, tenantId = currentTenantId()) {
-    const d = domicileParts(person, tenantId)
-    if (d.status !== 'warga_daerah') return `Non-${d.area?.name || 'daerah'}`
-    return `${d.area.name} · ${d.rw.name} · ${d.rt.name}`
-  }
-  function domicileFieldMarkup(person = null, tenantId = currentTenantId()) {
-    const area = areaFor(tenantId)
-    const rws = rwsFor(tenantId, area?.id)
-    const existing = domicileParts(person, tenantId)
-    // New on-site/public registrations default to the Lembaga's local area when Master Wilayah is configured.
-    // Existing records keep their saved status; users from outside the area can explicitly choose Non-daerah.
-    const resident = person
-      ? existing.status === 'warga_daerah'
-      : Boolean(area && rws.length && rtsFor(tenantId, rws[0].id).length)
-    const selectedRw = resident && existing.rw ? existing.rw.id : (rws[0]?.id || '')
-    const rts = selectedRw ? rtsFor(tenantId, selectedRw) : []
-    const selectedRt = resident && existing.rt ? existing.rt.id : (rts[0]?.id || '')
-    const statusLabel = area?.name || 'Daerah lembaga'
-    return `<div class="field"><label>Status domisili</label><select name="domicileStatus"><option value="warga_daerah" ${resident ? 'selected' : ''} ${!rws.length ? 'disabled' : ''}>Warga ${esc(statusLabel)}</option><option value="non_daerah" ${!resident ? 'selected' : ''}>Non-${esc(statusLabel)}</option></select></div><div data-domicile-detail ${resident ? '' : 'hidden'}><div class="field"><label>RW</label><select name="rwId" ${resident ? 'required' : ''}><option value="">Pilih RW</option>${rws.map((x) => `<option value="${esc(x.id)}" ${x.id === selectedRw ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div><div class="field"><label>RT</label><select name="rtId" ${resident ? 'required' : ''}><option value="">Pilih RT</option>${rts.map((x) => `<option value="${esc(x.id)}" ${x.id === selectedRt ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div></div><p class="caption" data-domicile-area-label>Daerah induk lembaga: ${esc(statusLabel)}. RW/RT dipilih dari master wilayah lembaga, bukan diketik bebas.</p>`
-  }
-  function refreshDomicileControls(form, preferred = {}) {
-    if (!form) return
-    const tenantId = form.elements.tenantId?.value || form.dataset.tenantId || currentTenantId()
-    const area = areaFor(tenantId)
-    const status = form.elements.domicileStatus
-    const detail = form.querySelector('[data-domicile-detail]')
-    const rwSelect = form.elements.rwId
-    const rtSelect = form.elements.rtId
-    if (!status || !detail || !rwSelect || !rtSelect) return
-    const resident = status.value === 'warga_daerah'
-    const rws = rwsFor(tenantId, area?.id)
-    detail.hidden = !resident
-    rwSelect.required = resident
-    rtSelect.required = resident
-    rwSelect.disabled = !resident || !rws.length
-    rtSelect.disabled = !resident
-    const oldRw = preferred.rwId || rwSelect.value
-    const chosenRw = rws.some((x) => x.id === oldRw) ? oldRw : (rws[0]?.id || '')
-    rwSelect.innerHTML = `<option value="">Pilih RW</option>${rws.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}`
-    rwSelect.value = chosenRw
-    const rts = chosenRw ? rtsFor(tenantId, chosenRw) : []
-    const oldRt = preferred.rtId || rtSelect.value
-    const chosenRt = rts.some((x) => x.id === oldRt) ? oldRt : (rts[0]?.id || '')
-    rtSelect.innerHTML = `<option value="">Pilih RT</option>${rts.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}`
-    rtSelect.value = chosenRt
-    const label = form.querySelector('[data-domicile-area-label]')
-    if (label) label.textContent = resident
-      ? `Daerah induk lembaga: ${area?.name || 'Belum diatur'}. Pilih RW lalu RT yang tercatat pada Master Wilayah lembaga.`
-      : `Domisili Non-${area?.name || 'daerah lembaga'}: pilihan RW dan RT tidak diperlukan.`
-  }
-  function readDomicile(data, tenantId = currentTenantId()) {
-    const status = data.domicileStatus
-    if (!['warga_daerah', 'non_daerah'].includes(status)) throw new Error('Pilih status domisili Warga daerah atau Non-daerah')
-    const area = areaFor(tenantId)
-    if (status === 'non_daerah') return { domicileStatus: status, areaId: null, rwId: null, rtId: null }
-    if (!area) throw new Error('Daerah lembaga belum dikonfigurasi')
-    const rw = db.rws.find((x) => x.id === data.rwId && x.tenantId === tenantId && x.areaId === area.id && x.active !== false)
-    const rt = db.rts.find((x) => x.id === data.rtId && x.tenantId === tenantId && x.rwId === rw?.id && x.active !== false)
-    if (!rw || !rt) throw new Error('Pilih RW dan RT yang valid dari master wilayah lembaga')
-    return { domicileStatus: status, areaId: area.id, rwId: rw.id, rtId: rt.id }
-  }
-  function applyDomicile(person, data, tenantId = currentTenantId()) {
-    const fields = readDomicile(data, tenantId)
-    Object.assign(person, fields)
-    return fields
-  }
-  function mirrorMembershipDomicile(member, person) {
-    if (member && person) Object.assign(member, { domicileStatus: person.domicileStatus, areaId: person.areaId || null, rwId: person.rwId || null, rtId: person.rtId || null })
-  }
-  // One-time migration of legacy VPA / free-text RT identities into tenant-scoped master IDs.
-  db.persons.forEach((person) => {
-    const tenantId = person.tenantId
-    const area = areaFor(tenantId)
-    if (!area) return
-    if (person.domicileStatus) { delete person.rt; delete person.regionType; delete person.regionName; return }
-    const oldRt = String(person.rt || person.address || '').match(/RT\s*0*(\d+)/i)
-    const legacyNon = /non\s*vpa|non[- ]?daerah/i.test(String(person.regionType || ''))
-    if (!legacyNon && oldRt) {
-      const rws = rwsFor(tenantId, area.id)
-      const rw = rws.find((x) => tenantId === 'TN-ANNUR' && x.name === 'RW 10') || rws[0]
-      const rt = rw && rtsFor(tenantId, rw.id).find((x) => Number((x.name.match(/\d+/) || [])[0]) === Number(oldRt[1]))
-      if (rw && rt) Object.assign(person, { domicileStatus: 'warga_daerah', areaId: area.id, rwId: rw.id, rtId: rt.id })
-      else Object.assign(person, { domicileStatus: 'non_daerah', areaId: null, rwId: null, rtId: null })
-    } else Object.assign(person, { domicileStatus: 'non_daerah', areaId: null, rwId: null, rtId: null })
-    delete person.rt; delete person.regionType; delete person.regionName
-  })
-  // Keep the workbook-backed Mustahik records unchanged; RT/source fields remain part of the baseline dataset.
-  db.muzakkiMemberships.forEach((member) => {
-    const person = db.persons.find((x) => x.id === member.personId && x.tenantId === member.tenantId)
-    if (person) mirrorMembershipDomicile(member, person)
-    delete member.regionType; delete member.regionName; delete member.rt
-  })
-  window.__SIZISNUR_DOMICILE_FIELDS = domicileFieldMarkup
-  window.__SIZISNUR_SAVE_DOMICILE = applyDomicile
-  window.__SIZISNUR_REFRESH_DOMICILE = refreshDomicileControls
+  // Tenant-scoped territory and domicile rules are owned by the domain module.
+  // Initialization stays here to preserve the original migration ordering.
+  const territoryDomainFactory = window.__SIZISNUR_TERRITORY_FACTORY
+  if (typeof territoryDomainFactory !== 'function') throw new Error('SiZisNur tenant territory domain module is missing')
+  const territoryDomain = territoryDomainFactory(A).initialize()
+  const territoryFormsFactory = window.__SIZISNUR_TERRITORY_FORMS_FACTORY
+  if (typeof territoryFormsFactory !== 'function') throw new Error('SiZisNur tenant territory presentation module is missing')
+  const territoryForms = territoryFormsFactory(A, territoryDomain)
+  const {
+    ensureArea,
+    ensureRw,
+    ensureRt,
+    rebuildSeedTenantTerritories,
+    areaFor,
+    rwsFor,
+    rtsFor,
+    MUSTAHIK_NON_AREA_PREFIX,
+    MUSTAHIK_AREA_RT_PREFIX,
+    tenantAreaRt,
+    mustahikRegionScore,
+    mustahikRegionLabel,
+    migrateMustahikRegions,
+    mustahikDomicileInfo,
+    syncMustahikDomicile,
+    mustahikDomicileParts,
+    domicileParts,
+    domicileLabel,
+    readDomicile,
+    applyDomicile,
+    mirrorMembershipDomicile,
+  } = territoryDomain
+  const { mustahikRegionField, domicileFieldMarkup, refreshDomicileControls } = territoryForms
   db.rules.forEach((r) => {
     r.nisabGoldGram ??= 85
     // Demo starter value only, derived from the 2026 income nisab; Admin must replace it with the gold price used for maal by this tenant.
@@ -2378,19 +2135,6 @@
       </section>`
   }
 
-  const TRANSACTION_CATEGORIES = [
-    ['Zakat Fitrah', 'Zakat fitrah'], ['Zakat Maal', 'Zakat maal'], ['Zakat Profesi', 'Zakat profesi'],
-    ['Fidyah', 'Fidyah'], ['Kafarat', 'Kafarat'], ['Infak/Sedekah', 'Infak / sedekah'],
-  ]
-  // Tujuh pilihan input adalah enam kategori, dengan Zakat Fitrah dipisah
-  // menjadi dua kombinasi media: Uang dan Beras.
-  const TRANSACTION_INPUT_COMBINATIONS = [
-    { category: 'Zakat Fitrah', type: 'uang' }, { category: 'Zakat Fitrah', type: 'beras' },
-    ...TRANSACTION_CATEGORIES.filter(([category]) => category !== 'Zakat Fitrah').map(([category]) => ({ category, type: 'uang' })),
-  ]
-  function transactionLineKey(category, type = 'uang') {
-    return category === 'Zakat Fitrah' ? `Zakat Fitrah|${type === 'beras' ? 'beras' : 'uang'}` : String(category || '')
-  }
   function transactionCombinationForRow(row) {
     const category = String(row?.querySelector?.('[data-line-field="category"]')?.value || '')
     const type = category === 'Zakat Fitrah' && row?.querySelector?.('[data-line-field="type"]')?.value === 'beras' ? 'beras' : 'uang'
@@ -2409,101 +2153,6 @@
     const allowed = new Set(allowedTransactionCategoriesForForm(form).map(([category]) => category))
     const used = new Set(rows.map((row) => transactionCombinationForRow(row).key))
     return TRANSACTION_INPUT_COMBINATIONS.find((choice) => allowed.has(choice.category) && !used.has(transactionLineKey(choice.category, choice.type))) || null
-  }
-
-  function estimateZakat(category, type, units, assetsValue = 0, haulComplete = 'no', kafaratType = 'yamin', rule = A.rule(), options = {}) {
-    const cfg = rule || {}
-    const count = Math.max(1, Number(units || 1))
-    const goldPrice = Math.max(0, Number(cfg.goldPricePerGram ?? 1078608.56))
-    const nisabGold = Math.max(0, Number(cfg.nisabGoldGram ?? 85))
-    const nisabAnnual = goldPrice * nisabGold
-    const nisabMonthly = nisabAnnual / 12
-    const professionNisabMonthly = Math.max(0, Number(cfg.professionNisabMonthly ?? nisabMonthly))
-    const professionNisabAnnual = professionNisabMonthly * 12
-    const zakatRate = Math.max(0, Number(cfg.zakatRate ?? 2.5)) / 100
-    const assets = Math.max(0, Number(assetsValue || 0))
-    let due = 0
-    let detail = ''
-    let eligible = false
-    let meals = 0
-    let selectedType = type === 'beras' ? 'beras' : 'uang'
-
-    switch (category) {
-      case 'Zakat Fitrah':
-        due = count * (selectedType === 'beras' ? Number(cfg.riceRate ?? 2.5) : Number(cfg.moneyRate ?? 45000))
-        eligible = true
-        detail = `${count} jiwa × tarif fitrah lembaga`
-        break
-      case 'Zakat Maal':
-        selectedType = 'uang'
-        eligible = haulComplete === 'yes' && assets >= nisabAnnual
-        due = eligible ? assets * zakatRate : 0
-        detail = `Nisab ${money(nisabAnnual)} (85 gram emas × harga acuan); wajib bila harta bersih mencapai nisab dan haul satu tahun terpenuhi`
-        break
-      case 'Zakat Profesi': {
-        selectedType = 'uang'
-        const annualIncome = options.professionPeriod === 'annual'
-        const professionNisab = annualIncome ? professionNisabAnnual : professionNisabMonthly
-        eligible = assets >= professionNisab
-        due = eligible ? assets * zakatRate : 0
-        detail = `${annualIncome ? 'Akumulasi penghasilan setahun' : 'Penghasilan bulanan'} dibandingkan nisab ${annualIncome ? 'tahunan' : 'bulanan'} ${money(professionNisab)}${annualIncome ? '' : ' (nisab tahunan ÷ 12)'}; kadar ${Number(cfg.zakatRate ?? 2.5)}%`
-        break
-      }
-      case 'Fidyah':
-        selectedType = 'uang'
-        due = count * Number(cfg.fidyahRate ?? 65000)
-        eligible = true
-        detail = `${count} hari puasa × tarif fidyah lembaga per hari`
-        break
-      case 'Kafarat': {
-        selectedType = 'uang'
-        const isYamin = kafaratType === 'yamin'
-        const needsPriorStageConfirmation = ['puasa', 'zihar'].includes(kafaratType)
-        const feedingConfirmed = isYamin || options.kafaratFeedingConfirmed === 'yes'
-        const mealCount = isYamin ? 10 : (needsPriorStageConfirmation && feedingConfirmed ? 60 : 0)
-        meals = count * mealCount
-        const mealRate = Number(cfg.kafaratMealRate ?? cfg.kafaratRate ?? 0)
-        due = meals * mealRate
-        eligible = mealCount > 0 && mealRate > 0
-        detail = isYamin
-          ? `${count} kasus × 10 porsi makan × ${money(mealRate)} per orang (opsi kafarat sumpah)`
-          : needsPriorStageConfirmation && feedingConfirmed
-            ? `${count} kasus × 60 porsi makan × ${money(mealRate)} per orang; opsi ini dipilih setelah tidak mampu menunaikan tahapan sebelumnya`
-            : 'Opsi memberi makan 60 orang baru dihitung bila tidak mampu menunaikan tahapan sebelumnya. Pastikan kondisi kasus sesuai dan konsultasikan kepada pembimbing agama.'
-        break
-      }
-      default:
-        selectedType = 'uang'
-        due = 0
-        eligible = false
-        detail = 'Infak/sedekah bersifat sukarela, tidak memiliki nilai kewajiban minimum.'
-    }
-
-    // Semua kategori dengan kewajiban terhitung memakai aturan yang sama:
-    // pembayaran minimal harus memenuhi kewajiban dan kelebihannya dialihkan ke Infak/Sedekah.
-    const splitExcessEligible = ['Zakat Fitrah', 'Zakat Maal', 'Zakat Profesi', 'Fidyah', 'Kafarat'].includes(category) && due > 0
-    return {
-      category, type: selectedType, count, due: Math.max(0, due), detail, eligible,
-      nisabAnnual, nisabMonthly, professionNisabAnnual, professionNisabMonthly, meals, splitExcessEligible,
-      unitLabel: selectedType === 'beras' ? 'kg' : 'Rp',
-      note: category === 'Kafarat' && Number(cfg.kafaratMealRate ?? cfg.kafaratRate ?? 0) <= 0
-        ? 'Tarif biaya makan kafarat belum diatur Admin lembaga; nominal belum dapat dihitung.'
-        : category === 'Kafarat' && ['puasa', 'zihar'].includes(kafaratType) && options.kafaratFeedingConfirmed !== 'yes'
-          ? 'Jumlah 60 orang tidak otomatis dihitung. Pilih konfirmasi tahapan hanya setelah dipastikan tidak mampu menunaikan tahapan kafarat sebelumnya.'
-          : '',
-    }
-  }
-
-  function transactionFormEstimate(data, rules = A.rule()) {
-    const category = data.category || 'Zakat Fitrah'
-    const type = category === 'Zakat Fitrah' && data.type === 'beras' ? 'beras' : 'uang'
-    const units = Math.max(1, Number(data.jiwa || 1))
-    const assets = toNumber(data.assetsValue || 0)
-    const estimate = estimateZakat(category, type, units, assets, data.haulComplete || 'no', data.kafaratType || 'yamin', rules, { professionPeriod: data.professionPeriod || 'monthly', kafaratFeedingConfirmed: data.kafaratFeedingConfirmed || 'no' })
-    const paid = type === 'beras' ? toKg(data.value || 0) : toNumber(data.value || 0)
-    const excess = estimate.due > 0 ? Math.max(0, paid - estimate.due) : 0
-    const shortfall = estimate.due > 0 ? Math.max(0, estimate.due - paid) : 0
-    return { ...estimate, type, paid, excess, shortfall }
   }
 
   function transactionLineMarkup(prefix, index, units = 1, defaultValue = '', defaultCategory = 'Zakat Fitrah', defaultType = 'uang', isRamadan = currentPeriod()?.isRamadan === true) {
@@ -2542,114 +2191,6 @@
       <div class="form-actions"><button type="button" class="btn" data-shared-transaction-action="add-line">＋ Tambah rincian jenis pembayaran</button></div>
       <div class="alert light transaction-calculation-preview" data-transaction-summary aria-live="polite">Total kewajiban dan pembayaran akan dihitung otomatis.</div>
     </div>`
-  }
-
-  function parseTransactionLineData(data = {}) {
-    const indexed = new Map()
-    Object.entries(data || {}).forEach(([key, value]) => {
-      const match = key.match(/^lines\[(\d+)\]\[([A-Za-z]+)\]$/)
-      if (!match) return
-      const index = Number(match[1])
-      if (!indexed.has(index)) indexed.set(index, {})
-      indexed.get(index)[match[2]] = value
-    })
-    if (indexed.size) return [...indexed.entries()].sort((a, b) => a[0] - b[0]).map(([index, line]) => ({ ...line, _index: index }))
-    // Compatibility for old saved drafts/tests that still use the original single-line field names.
-    if (data && (data.category || data.value !== undefined)) return [{ ...data, _index: 0 }]
-    return []
-  }
-
-  function lineEstimate(line, rules = A.rule()) {
-    return transactionFormEstimate({
-      category: line.category || 'Zakat Fitrah', type: line.type || 'uang', jiwa: line.jiwa || 1,
-      assetsValue: line.assetsValue || 0, value: line.value || 0, haulComplete: line.haulComplete || 'no',
-      kafaratType: line.kafaratType || 'yamin', professionPeriod: line.professionPeriod || 'monthly',
-      kafaratFeedingConfirmed: line.kafaratFeedingConfirmed || 'no',
-    }, rules)
-  }
-
-  function transactionPaymentFromData(data, rules = A.rule(), period = currentPeriod()) {
-    const rows = parseTransactionLineData(data)
-    if (!rows.length) throw new Error('Tambahkan minimal satu jenis pembayaran.')
-    if (rows.length > MAX_TRANSACTION_INPUT_LINES) throw new Error(`Satu transaksi maksimal memuat ${MAX_TRANSACTION_INPUT_LINES} rincian jenis pembayaran.`)
-    const seenCombinations = new Set()
-    rows.forEach((row, index) => {
-      const category = String(row.category || '').trim()
-      if (!TRANSACTION_CATEGORIES.some(([value]) => value === category)) throw new Error(`Pilih jenis zakat yang valid pada baris ${index + 1}.`)
-      if (category === 'Zakat Fitrah' && period?.isRamadan !== true) throw new Error('Zakat Fitrah hanya tersedia pada periode khusus bulan Ramadhan. Pilih jenis pembayaran lain untuk periode ini.')
-      const type = category === 'Zakat Fitrah' && row.type === 'beras' ? 'beras' : 'uang'
-      const key = transactionLineKey(category, type)
-      if (seenCombinations.has(key)) {
-        const detail = category === 'Zakat Fitrah' ? `Zakat Fitrah media ${type === 'beras' ? 'Beras' : 'Uang'}` : category
-        throw new Error(`${detail} sudah memiliki rincian. Setiap jenis pembayaran hanya boleh diinput satu kali.`)
-      }
-      seenCombinations.add(key)
-    })
-    const lines = []
-    const lineIndexes = new Map()
-    const addOrAccumulateLine = (line) => {
-      const key = transactionLineKey(line.category, line.type)
-      const existingIndex = lineIndexes.get(key)
-      if (existingIndex !== undefined) lines[existingIndex].value += line.value
-      else { lineIndexes.set(key, lines.length); lines.push(line) }
-    }
-    const breakdown = []
-    let paidMoney = 0, paidRice = 0, dueMoney = 0, dueRice = 0
-    let excessMoney = 0, excessRice = 0, excessAllocatedMoney = 0, excessAllocatedRice = 0
-    let fitrahUnits = 0, otherUnits = 0
-    rows.forEach((row, index) => {
-      const category = String(row.category || '').trim()
-      const result = lineEstimate(row, rules)
-      if (!Number.isFinite(result.paid) || result.paid <= 0) throw new Error(`Nominal pembayaran pada baris ${index + 1} harus lebih besar dari nol.`)
-      if (result.due > 0 && result.paid + 0.001 < result.due) {
-        const unit = result.type === 'beras' ? 'kg' : 'Rp'
-        const dueText = result.type === 'beras' ? kilos(result.due) : money(result.due)
-        const paidText = result.type === 'beras' ? kilos(result.paid) : money(result.paid)
-        throw new Error(`Pembayaran ${category} pada rincian ${index + 1} belum memenuhi kewajiban. Minimal ${dueText}; nilai yang diinput ${paidText}. Pembayaran tidak boleh kurang.`)
-      }
-      const quantityBased = ['Zakat Fitrah', 'Fidyah', 'Kafarat'].includes(category)
-      const quantity = quantityBased ? Number(row.jiwa || 1) : 1
-      if (!Number.isInteger(quantity) || quantity < 1) throw new Error(`Jumlah jiwa / unit pada baris ${index + 1} harus bilangan bulat positif.`)
-      const assetsBased = ['Zakat Maal', 'Zakat Profesi'].includes(category)
-      const assetsValue = assetsBased ? toNumber(row.assetsValue || 0) : 0
-      if (assetsBased && assetsValue <= 0) throw new Error(`Nilai harta bersih / penghasilan pada baris ${index + 1} harus lebih besar dari nol.`)
-      if (result.type === 'beras') { paidRice += result.paid; dueRice += result.due; excessRice += result.excess }
-      else { paidMoney += result.paid; dueMoney += result.due; excessMoney += result.excess }
-      if (category === 'Zakat Fitrah') fitrahUnits += quantity
-      else otherUnits += quantity
-      // Kelebihan dari semua kategori dengan kewajiban positif hanya dapat
-      // dialihkan ke Infak/Sedekah, tidak ditambahkan ke nilai zakat asal.
-      const splitExcess = result.splitExcessEligible && result.excess > 0.001
-      const zakatValue = splitExcess ? result.due : result.paid
-      const unitLabel = category === 'Zakat Fitrah' ? 'jiwa' : category === 'Fidyah' ? 'hari' : category === 'Kafarat' ? 'kasus' : category === 'Zakat Profesi' ? (row.professionPeriod === 'annual' ? 'tahun penghasilan' : 'bulan penghasilan') : category === 'Zakat Maal' ? 'perhitungan harta' : ''
-      addOrAccumulateLine({ category, type: result.type, value: zakatValue, quantity: unitLabel ? quantity : null, unitLabel, assetsValue })
-      if (splitExcess) {
-        addOrAccumulateLine({ category: 'Infak/Sedekah', type: result.type, value: result.excess, quantity: null, unitLabel: '' })
-        if (result.type === 'beras') excessAllocatedRice += result.excess
-        else excessAllocatedMoney += result.excess
-      }
-      breakdown.push({
-        category, type: result.type, quantity, assetsValue, due: result.due,
-        paid: result.paid, excess: result.excess, excessAllocated: splitExcess ? result.excess : 0,
-        detail: result.detail, eligible: result.eligible, note: result.note || '',
-        haulComplete: category === 'Zakat Maal' ? (row.haulComplete || 'no') : 'no',
-        professionPeriod: category === 'Zakat Profesi' ? (row.professionPeriod || 'monthly') : 'monthly',
-        kafaratType: category === 'Kafarat' ? (row.kafaratType || 'yamin') : 'yamin',
-        kafaratFeedingConfirmed: category === 'Kafarat' ? (row.kafaratFeedingConfirmed || 'no') : 'no',
-      })
-    })
-    const jiwa = fitrahUnits || otherUnits || 1
-    const estimate = {
-      due: dueMoney, dueMoney, dueRice, paid: paidMoney, paidMoney, paidRice,
-      excess: excessMoney, excessMoney, excessRice, excessAllocated: excessAllocatedMoney,
-      excessAllocatedMoney, excessAllocatedRice, category: breakdown.map((item) => item.category).join(', '),
-      type: paidRice > 0 && paidMoney === 0 ? 'beras' : 'uang', breakdown,
-    }
-    return {
-      lines, breakdown, jiwa, value: paidMoney, valueRice: paidRice, paidMoney, paidRice,
-      excessAllocated: excessAllocatedMoney, excessAllocatedMoney, excessAllocatedRice,
-      estimate,
-    }
   }
 
   function rulesForSharedTransaction(form) {

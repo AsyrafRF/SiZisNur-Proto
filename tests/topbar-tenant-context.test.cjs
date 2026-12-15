@@ -10,7 +10,7 @@ source = source.replace(
   'render();\n})();',
   'window.__SiZisNurTest={html:()=>elements.app.innerHTML};\nrender();\nwindow.__SiZisNurBridge.db = window.__SiZisNurBridge.seedMultiTenant();\nwindow.__SiZisNurBridge.persist();\n})();'
 )
-source += '\n' + fs.readFileSync(path.join(root, 'js/revision-v5.js'), 'utf8')
+source += '\n' + fs.readFileSync(path.join(root, 'js/domains/tenant-territories.js'), 'utf8') + '\n;\n' + fs.readFileSync(path.join(__dirname, '..', 'js', 'domains', 'transaction-calculator.js'), 'utf8') + '\n;\n' + fs.readFileSync(path.join(__dirname, '..', 'js', 'presentation', 'territory-forms.js'), 'utf8') + '\n;\n' + fs.readFileSync(path.join(root, 'js/revision-v5.js'), 'utf8')
 
 class MemoryStorage {
   constructor() { this.values = new Map() }
@@ -98,5 +98,5 @@ assert.match(
   styles,
   /\.account-dropdown\[hidden\]\s*(?:,[^{]*)?\{\s*display\s*:\s*none\s*!important\s*;?\s*\}/
 )
-assert.match(sw, /sizisnur-shell-20261215-account-profile-deletion-v1/)
+assert.match(sw, /sizisnur-shell-20261215-modular-monolith-v2/)
 console.log('Topbar tenant context, local Hijri clock, compact account menu and membership logo checks passed.')
