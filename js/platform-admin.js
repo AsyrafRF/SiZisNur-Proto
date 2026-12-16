@@ -209,7 +209,7 @@
 
   function rootAccount() {
     return `${A.boxhead('Akun Admin SiZisNur', 'Akun platform berdiri sendiri dan tidak terikat pada lembaga tertentu.')}
-      ${window.__SIZISNUR_AUTH?.accountSettingsMarkup?.() || '<div class="alert warn">Modul keamanan akun belum siap. Muat ulang prototype.</div>'}
+      ${window.__SIZISNUR_AUTH?.accountSettingsMarkup?.() || '<div class="alert warn">Modul keamanan akun belum siap. Muat ulang halaman aplikasi.</div>'}
       <section class="card"><h3>Pemisahan kewenangan</h3><div class="mini-list"><div class="mini-item"><span>ID akun</span><b class="mono">${esc(rootUser()?.id || '—')}</b></div><div class="mini-item"><span>Role</span>${badge(ROOT_ROLE)}</div><div class="mini-item"><span>Lingkup</span>${badge('Global / platform')}</div><div class="mini-item"><span>Lembaga terkait</span><b>Tidak ada</b></div></div><div class="alert warn">Akun root demo terpisah dari akun lembaga. Seluruh verifikasi dan pemulihan di sini tetap simulasi browser.</div></section>`
   }
 

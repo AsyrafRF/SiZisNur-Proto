@@ -352,7 +352,7 @@
     const defaultDue = Number(rules.moneyRate || 45000) * dependentCount
     const sharedFields = window.__SIZISNUR_TRANSACTION_FORM_FIELDS
       ? window.__SIZISNUR_TRANSACTION_FORM_FIELDS('public', dependentCount, String(defaultDue), Boolean(familyDependents), ctx.period?.isRamadan === true)
-      : '<div class="alert danger">Modul kalkulator transaksi bersama belum dimuat. Muat ulang prototype.</div>'
+      : '<div class="alert danger">Modul kalkulator transaksi bersama belum dimuat. Muat ulang halaman aplikasi.</div>'
     return `<section class="card pi-form-card"><div class="pi-step-label">LANGKAH 3 DARI 3 · RENCANA ZAKAT</div><h2>Rencana pembayaran zakat</h2><p>Satu kontak pilihan sudah diverifikasi melalui simulasi. Rincian pembayaran menggunakan modul transaksi yang sama dengan input petugas dan Layanan Mandiri.</p><div class="pi-identity-summary"><b>${esc(session.identity.name)}</b><span>${esc(session.identity.phone)} · ${esc(session.identity.domicileStatus === 'non_daerah' ? 'Dari luar daerah' : 'Warga daerah lembaga')}</span><small>${esc(session.identity.address)}</small></div><form data-public-intake-form="transaction" data-tenant-id="${esc(ctx.link.tenantId)}" data-shared-tenant-id="${esc(ctx.link.tenantId)}">
       ${sharedFields}
       <div class="field"><label for="pi-note">Catatan untuk Amil (opsional)</label><textarea id="pi-note" name="note" rows="2"></textarea></div>
@@ -424,7 +424,7 @@
     }
     if (isNewPerson && identity.familyDependents && !person.familyDependents) person.familyDependents = identity.familyDependents
     const cards = window.__SIZISNUR_MUZAKKI_CARDS
-    if (!cards?.ensure) throw new Error('Modul penerbitan kartu belum tersedia. Muat ulang prototype.')
+    if (!cards?.ensure) throw new Error('Modul penerbitan kartu belum tersedia. Muat ulang halaman aplikasi.')
     const issued = cards.ensure(person, 'public-intake')
     if (issued.created) {
       cards.delivery(person, issued.card)
@@ -474,7 +474,7 @@
     const period = db().periods.find((item) => item.id === tx.periodId && item.tenantId === tx.tenantId)
     const inactive = terminal(tx) || transactionExpiryReached(tx) || (period && ['ditutup', 'closed', 'selesai'].includes(String(period.status || '').toLowerCase()))
     const sharedMarkup = window.__SIZISNUR_RECEIPT_MARKUP?.(tx)
-    const fallback = `<div class="alert warn">Struk standar belum tersedia. Muat ulang prototype untuk memuat modul transaksi bersama.</div>`
+    const fallback = `<div class="alert warn">Struk standar belum tersedia. Muat ulang halaman aplikasi untuk memuat modul transaksi bersama.</div>`
     const actions = `${!inactive ? `<div class="form-actions"><button type="button" class="btn primary" data-public-intake-action="print-receipt" data-id="${esc(tx.id)}">Cetak / Simpan PDF</button><button type="button" class="btn" data-public-intake-action="download-receipt-png" data-id="${esc(tx.id)}">Unduh gambar PNG</button></div>` : ''}<div class="form-actions"><button type="button" class="btn" data-modal-close>Tutup</button></div>`
     A.modal(`Bukti transaksi ${tx.serial}`, `${sharedMarkup || fallback}${actions}`, true)
   }
@@ -516,7 +516,7 @@
   }
   function applyPublicCardToken(token, ctx, session) {
     const cards = window.__SIZISNUR_MUZAKKI_CARDS
-    if (!cards?.lookup) throw new Error('Modul kartu Muzakki belum dimuat. Muat ulang prototype.')
+    if (!cards?.lookup) throw new Error('Modul kartu Muzakki belum dimuat. Muat ulang halaman aplikasi.')
     const match = cards.lookup(token, ctx.link.tenantId)
     const person = match.person
     session.scannedCardPersonId = person.id
@@ -576,7 +576,7 @@
       if (phone && normalizePhone(phone) !== normalizePhone(cardPerson.phone)) throw new Error('Nomor WhatsApp tidak sesuai dengan kartu Muzakki. Hubungi petugas untuk memperbarui kontak.')
       if (email && normalizeEmail(email) !== normalizeEmail(cardPerson.email)) throw new Error('Email tidak sesuai dengan kartu Muzakki. Hubungi petugas untuk memperbarui kontak.')
     }
-    if (!window.__SIZISNUR_SAVE_DOMICILE) throw new Error('Modul Master Wilayah belum tersedia. Muat ulang prototype.')
+    if (!window.__SIZISNUR_SAVE_DOMICILE) throw new Error('Modul Master Wilayah belum tersedia. Muat ulang halaman aplikasi.')
     const domicile = window.__SIZISNUR_SAVE_DOMICILE({}, data, ctx.link.tenantId)
     const submittedFamily = window.__SIZISNUR_PARSE_DEPENDENTS?.(data) || null
     const previousFamily = session.identity?.familyDependents || session.cardPrefill?.familyDependents || null
@@ -675,7 +675,7 @@
     const dependentCount = window.__SIZISNUR_DEPENDENT_COUNT?.(familyDependents) || 1
     if (familyDependents) window.__SIZISNUR_SYNC_FITRAH_DATA?.(data, dependentCount)
     const payment = window.__SIZISNUR_TRANSACTION_PAYMENT?.(data, rules, period)
-    if (!payment?.lines?.length) throw new Error('Kalkulator transaksi belum tersedia. Muat ulang prototype.')
+    if (!payment?.lines?.length) throw new Error('Kalkulator transaksi belum tersedia. Muat ulang halaman aplikasi.')
     const units = payment.jiwa
     const dataStore = ensureCollections()
     if (!person) {
@@ -818,7 +818,7 @@
   }
   function renderReceiptPrint(tx) {
     if (window.__SIZISNUR_RECEIPT_PRINT_HTML) return window.__SIZISNUR_RECEIPT_PRINT_HTML(tx)
-    return `<div class="alert warn">Modul cetak struk bersama belum dimuat. Muat ulang prototype.</div>`
+    return `<div class="alert warn">Modul cetak struk bersama belum dimuat. Muat ulang halaman aplikasi.</div>`
   }
 
 
@@ -873,7 +873,7 @@
         if (!rules) throw new Error('Tarif lembaga belum tersedia. Hubungi Admin lembaga.')
         // Validate uniqueness and minimum obligations before asking to redirect any excess.
         const payment = window.__SIZISNUR_TRANSACTION_PAYMENT?.(payload, rules, ctx.period)
-        if (!payment?.lines?.length) throw new Error('Kalkulator transaksi belum tersedia. Muat ulang prototype.')
+        if (!payment?.lines?.length) throw new Error('Kalkulator transaksi belum tersedia. Muat ulang halaman aplikasi.')
         if (window.__SIZISNUR_MAY_CONFIRM_TRANSACTION_EXCESS?.(form, payload)) return
         const tx = createPublicTransaction(form, ctx, session, payload)
         form.dataset.excessDecision = ''

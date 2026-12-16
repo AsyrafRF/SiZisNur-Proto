@@ -1438,6 +1438,7 @@
   // POS-style receipt for 80 mm thermal printers. It reuses the exact same
   // transaction data, totals, status rules and QR token as the digital/PDF receipt,
   // but uses a compact single-column monospace layout instead of the screen card.
+  function formatReceiptYears(e){let a=e?new Date(e):new Date,t=Number.isNaN(a.getTime())?new Date:a,r=t.getFullYear(),n="";try{let i=new Intl.DateTimeFormat("en-u-ca-islamic-umalqura",{year:"numeric"}).formatToParts(t);n=i.find(e=>"year"===e.type)?.value||""}catch(l){n=String(Math.floor((r-622)*1.0307))}return n?`TAHUN ${n} H / ${r} M`:`TAHUN ${r} M`}
   function receiptThermalMarkupV5(tx) {
     const justExpired = expireTransactionIfNeeded(tx)
     if (justExpired) { backfillAudit(); A.persist() }
@@ -1487,8 +1488,9 @@
       : paid
         ? 'SIMPAN STRUK INI SEBAGAI CATATAN / BUKTI PEMBAYARAN.'
         : `TUNJUKKAN QR INI KE MEJA AMIL. VERIFIKASI MAKSIMAL 2 JAM SEJAK DIBUAT: ${expiryText}.`
+    const yearLabel = formatReceiptYears(tx.createdAt)
     return `<main class="thermal-receipt">
-      <header class="thermal-header">${tenantBrandMarkup(institution, 'thermal')}<span>${heading}</span><small>TAHUN 1448 H / 2026 M</small></header>
+      <header class="thermal-header">${tenantBrandMarkup(institution, 'thermal')}<span>${heading}</span><small>${esc(yearLabel)}</small></header>
       <div class="thermal-rule">==========================================</div>
       <section class="thermal-meta">${meta}</section>
       <div class="thermal-rule">------------------------------------------</div>
@@ -4449,7 +4451,7 @@
     backfillAudit()
     switch (state.page) {
       case 'dashboard': return dashboardV5()
-      case 'account': return window.__SIZISNUR_AUTH?.accountSettingsMarkup?.() || '<div class="alert warn">Modul keamanan akun belum siap. Muat ulang prototype.</div>'
+      case 'account': return window.__SIZISNUR_AUTH?.accountSettingsMarkup?.() || '<div class="alert warn">Modul keamanan akun belum siap. Muat ulang halaman aplikasi.</div>'
       case 'my-zis': return myZisPage()
       case 'muzakki-services': return muzakkiServicesPage()
       case 'pay-plan': return muzakkiPayPlanPage()
