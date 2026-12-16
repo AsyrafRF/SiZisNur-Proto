@@ -39,7 +39,7 @@ Frasa “dikembangkan bersama” menyatakan konteks kolaborasi pengembangan; fra
 
 - Email: `sroftstudio@sroft.my.id`, `sroftstudio@gmail.com`
 - Telepon/WhatsApp: `082172437617`
-- Website: https://s.id/sroftstudio
+- Website: https://sroftstudio.com
 
 ### Kanal resmi SiZisNur
 

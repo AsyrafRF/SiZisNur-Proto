@@ -14,7 +14,7 @@
     <div class="lp-footer-links"><strong>Jelajahi</strong><button type="button" data-site-page="landing">Beranda</button><button type="button" data-action="public">Portal publik</button></div>
     <div class="lp-footer-links"><strong>Informasi</strong><button type="button" data-site-page="site-contact">Tentang &amp; Hubungi Kami</button><button type="button" data-site-page="privacy-policy">Kebijakan Privasi</button><a href="/changelog">Riwayat pembaruan</a></div>
     <div class="lp-footer-links"><strong>Prototype</strong><button type="button" data-action="go-login">Masuk / Coba Demo</button></div>
-  </div><div class="lp-container lp-footer-bottom"><span>© 2026 SiZisNur · Prototype dalam pengembangan</span><span>Dikembangkan oleh <a href=https://s.id/sroftstudio rel="noopener noreferrer" target=_blank>SroftStudio</a> bersama <a href=https://www.masjidannur.or.id/ rel="noopener noreferrer" target=_blank>Yayasan Masjid An-Nur</a>. Belum menerima ZIS atau transaksi nyata.</span></div></footer>`
+  </div><div class="lp-container lp-footer-bottom"><span>© 2026 SiZisNur · Prototype dalam pengembangan</span><span>Dikembangkan oleh <a href=https://sroftstudio.com rel="noopener noreferrer" target=_blank>SroftStudio</a> bersama <a href=https://www.masjidannur.or.id/ rel="noopener noreferrer" target=_blank>Yayasan Masjid An-Nur</a>. Belum menerima ZIS atau transaksi nyata.</span></div></footer>`
 
   const header = () => `<header class="lp-nav lp-subpage-nav"><div class="lp-container lp-nav-inner">
     <a class="lp-brand" href="#beranda" data-site-page="landing" aria-label="SiZisNur — kembali ke beranda"><img src="assets/sizisnur-logo-mark.png" alt="Logo SiZisNur"><span>SiZis<span class="lp-brand-accent">Nur</span><small>Platform Zakat, Infak &amp; Sedekah</small></span></a>
@@ -32,7 +32,7 @@
         <section class="lp-section lp-about" id="tentang"><div class="lp-container">
           <div class="lp-section-intro"><span class="lp-section-kicker">Tentang SiZisNur</span><h2>Berangkat dari kebutuhan masjid, dikembangkan bersama mitra.</h2><p>SiZisNur adalah nama platform digital yang sedang dikembangkan untuk membantu administrasi zakat tingkat masjid, perumahan, dan komunitas. Gagasan awalnya dibahas bersama SroftStudio dan Yayasan Masjid An-Nur Villa Pesona Asri &amp; Marbella 2 Batam.</p></div>
           <div class="lp-partner-grid">
-            <article class="lp-partner-card"><span class="lp-partner-type">Technology Partner</span><h3>SroftStudio</h3><p>Mitra teknologi yang mengerjakan perancangan, pengembangan prototype, dan dukungan teknis platform SiZisNur.</p><a href="https://s.id/sroftstudio" target="_blank" rel="noopener noreferrer">Kunjungi SroftStudio ↗</a></article>
+            <article class="lp-partner-card"><span class="lp-partner-type">Technology Partner</span><h3>SroftStudio</h3><p>Mitra teknologi yang mengerjakan perancangan, pengembangan prototype, dan dukungan teknis platform SiZisNur.</p><a href="https://sroftstudio.com" target="_blank" rel="noopener noreferrer">Kunjungi SroftStudio ↗</a></article>
             <article class="lp-partner-card"><span class="lp-partner-type">Stakeholder &amp; Mitra Domain</span><h3>Yayasan Masjid An-Nur</h3><p>Stakeholder yang membawa konteks kebutuhan masjid dan komunitas serta memberi masukan domain untuk arah layanan dan evaluasi prototype.</p><a href="https://www.masjidannur.or.id" target="_blank" rel="noopener noreferrer">Kunjungi situs Masjid An-Nur ↗</a></article>
             <article class="lp-partner-card"><span class="lp-partner-type">Status saat ini</span><h3>Prototype dalam pengembangan</h3><p>Kolaborasi dan struktur pengelolaan masih dalam proses pembahasan. Penyebutan mitra di halaman ini bukan pernyataan pendirian badan hukum baru atau pengesahan status Founder/Co-Founder.</p><span class="lp-partner-status">Tahap pengembangan &amp; penjajakan</span></article>
           </div>
@@ -56,7 +56,7 @@
               <span class="lp-contact-kicker">Pengembangan &amp; dukungan teknis</span><h3>SroftStudio</h3>
               <dl><dt>Email</dt><dd><a href="mailto:sroftstudio@sroft.my.id">sroftstudio@sroft.my.id</a><br><a href="mailto:sroftstudio@gmail.com">sroftstudio@gmail.com</a></dd>
               <dt>Telepon / WhatsApp</dt><dd><a href="tel:082172437617">0821 7243 7617</a></dd>
-              <dt>Website</dt><dd><a href="https://s.id/sroftstudio" target="_blank" rel="noopener noreferrer">s.id/sroftstudio ↗</a></dd></dl>
+              <dt>Website</dt><dd><a href="https://sroftstudio.com" target="_blank" rel="noopener noreferrer">sroftstudio.com ↗</a></dd></dl>
               <div class="lp-social-links" aria-label="Media sosial SroftStudio"><a href="https://www.instagram.com/sroftstudio/" target="_blank" rel="noopener noreferrer" aria-label="Instagram SroftStudio">Instagram</a><a href="https://x.com/sroftstudio" target="_blank" rel="noopener noreferrer" aria-label="X SroftStudio">X</a></div>
               <p class="lp-contact-muted">Untuk pertanyaan pengembangan, kendala teknis, atau pembahasan kerja sama teknologi.</p>
             </article>
