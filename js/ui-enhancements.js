@@ -58,6 +58,7 @@
     '𓍝': ['energy-icons:scales-20-bold', '𓍝'],
     '🗁': ['iconmind:audit-table-outline-thin', '🗁'],
     '☪': ['carbon:worship-muslim', '☪'],
+    '📞': ['akar-icons:whatsapp-fill', '📞'],
   })
 
   const iconEntries = Object.entries(ICONS).sort((a, b) => b[0].length - a[0].length)

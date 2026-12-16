@@ -78,7 +78,7 @@
   }
 
   function showMagicLinkConfirmation({ token, onConfirm }) {
-    const content = `<div class="vs-message-meta"><span class="vs-message-icon is-whatsapp">◉</span><div><b>SiZisNur · Konfirmasi Magic Link</b><small>Halaman konfirmasi WhatsApp</small></div></div>
+    const content = `<div class="vs-message-meta"><span class="vs-message-icon is-whatsapp">📞</span><div><b>SiZisNur · Konfirmasi Magic Link</b><small>Halaman konfirmasi WhatsApp</small></div></div>
       <p>Tautan berhasil dibuka. Peramban atau bot pratinjau hanya dapat memuat halaman ini.</p>
       <div class="alert light"><b>Belum diverifikasi.</b> Token tidak digunakan hanya karena halaman dibuka melalui GET.</div>
       <p>Tekan tombol berikut untuk mengirim permintaan konfirmasi menggunakan <b>POST</b>.</p>
@@ -108,7 +108,7 @@
   function showWhatsAppMagicLinkMessage({ destination, magicLink, token, onConfirm }) {
     const contact = escapeHtml(destination || '')
     const safeLink = escapeHtml(magicLink || '')
-    const content = `<div class="vs-message-meta"><span class="vs-message-icon is-whatsapp">◉</span><div><b>GOWA · WhatsApp SiZisNur</b><small>Magic Link · pesan simulasi</small></div></div>
+    const content = `<div class="vs-message-meta"><span class="vs-message-icon is-whatsapp">📞</span><div><b>GOWA · WhatsApp SiZisNur</b><small>Magic Link · pesan simulasi</small></div></div>
       <p>Permintaan verifikasi SiZisNur untuk nomor WhatsApp <b>${contact}</b>.</p>
       <p>Gunakan tautan sekali pakai berikut untuk membuka halaman konfirmasi.</p>
       <div class="vs-code-panel"><span>TAUTAN VERIFIKASI</span><code class="vs-magic-link">${safeLink}</code><button type="button" class="btn primary" data-vs-open-link>Buka tautan verifikasi</button></div>

@@ -2,7 +2,7 @@
 
 ## GOWA WhatsApp API Gateway dan Magic Link dua tahap — 16 Desember 2026
 
-- Mengganti seluruh referensi integrasi WhatsApp lama menjadi **GOWA** sebagai gateway server-side untuk autentikasi verifikasi dan notifikasi. PWA tidak menyimpan kredensial GOWA dan hanya berkomunikasi dengan endpoint backend SiZisNur.
+- Mengganti seluruh referensi integrasi WhatsApp lama (FlowKirim) menjadi **GOWA** sebagai gateway server-side untuk autentikasi verifikasi dan notifikasi. PWA tidak menyimpan kredensial GOWA dan hanya berkomunikasi dengan endpoint backend SiZisNur.
 - Menambahkan `js/whatsapp-magic-link.js` sebagai adapter frontend untuk `POST /api/auth/whatsapp/magic-link`, `POST /api/auth/whatsapp/magic-link/confirm`, dan `POST /api/notifications/whatsapp`. Antrean manual di menu Notifikasi memanggil endpoint GOWA melalui backend hanya setelah Admin memberi flag persetujuan penerima; endpoint server tetap perlu diimplementasikan sebelum integrasi produksi.
 - Menyamakan parsing `retry_after` pada respons HTTP 200 dan 429; tombol **Kirim Link WA** dinonaktifkan dan countdown mundur ditampilkan sesuai jumlah detik dari respons.
 - Mengubah verifikasi WhatsApp menjadi Magic Link dua tahap: membuka tautan hanya memuat halaman konfirmasi, sedangkan tombol **Konfirmasi** menjalankan POST JavaScript. Token link baru diletakkan pada URL fragment agar tidak dikirim sebagai bagian GET; GET/preview tidak mengonsumsi token.
@@ -32,13 +32,13 @@
 
 - Meninjau keseluruhan jalur autentikasi dan kontak yang diverifikasi: registrasi akun Muzakki, pengajuan lembaga, login saat kontak belum diverifikasi, pemulihan/penggantian password, Akun & Keamanan, Formulir Publik, akun Admin awal, serta pengecualian Input Konter. Alur transaksi, role/tenant, membership, dan aturan bisnis di luar kebutuhan verifikasi tetap dipertahankan.
 - Mengubah proses email + WhatsApp agar meminta pilihan kanal terlebih dahulu dan hanya membuat satu challenge. Kontak yang tidak dipilih tidak diminta diverifikasi pada proses yang sama; login normal berikutnya cukup dengan minimal satu kontak yang sudah diverifikasi.
-- Menambahkan `js/verification-simulation.js`: pop-up pesan email dengan OTP enam digit, tombol salin satu klik, auto-dismiss 20 detik, serta pop-up WhatsApp GOWA Magic Link dua tahap dengan tombol Konfirmasi tanpa kode manual.
-- Mempertahankan masa berlaku 5 menit, maksimum 5 percobaan, maksimum 3 kirim ulang, dan cooldown 30 detik. Halaman verifikasi difokuskan pada satu input kode untuk email atau tindakan Magic Link WhatsApp untuk WhatsApp, dengan aksi kirim ulang dan pembatalan.
+- Menambahkan `js/verification-simulation.js`: pop-up pesan email dengan OTP enam digit, tombol salin satu klik, auto-dismiss 20 detik, serta pop-up WhatsApp FlowKirim Verify Tap-to-Verify tanpa kode manual.
+- Mempertahankan masa berlaku 5 menit, maksimum 5 percobaan, maksimum 3 kirim ulang, dan cooldown 30 detik. Halaman verifikasi difokuskan pada satu input kode untuk email atau tindakan Tap-to-Verify untuk WhatsApp, dengan aksi kirim ulang dan pembatalan.
 - Menambahkan simulasi persetujuan OAuth2 PocketBase untuk Google, Facebook, dan Microsoft tanpa redirect, provider, SDK, token, endpoint, atau server PocketBase aktual. Semua jalur OTP/SMS diubah menjadi kanal email/WhatsApp; SMS masih boleh dipilih hanya untuk antrean notifikasi umum simulasi, bukan OTP.
 - Memperjelas label dan keterangan nomor WhatsApp pada bagian akun yang membutuhkan verifikasi. Input Konter tetap menerima nomor HP/WhatsApp tanpa OTP karena petugas mengonfirmasi identitas secara langsung dan tatap muka.
 - Memperbarui README, panduan autentikasi, panduan Akun & Keamanan, evaluasi Portal Publik, skenario UAT, hasil QA, tutorial dalam aplikasi, serta menambahkan `docs/VERIFIKASI_AKUN_SIMULASI.md`. Cache Service Worker dinaikkan ke `sizisnur-shell-20261214-verification-simulation-v1`.
-- Menambahkan tes popup salin kode/auto-dismiss/close dan Magic Link WhatsApp. Verifikasi akhir: `node --test tests/*.test.cjs` — **71/71 test lulus dari 45 file test**; pemeriksaan sintaks seluruh JavaScript dan Service Worker lulus.
-- Semua integrasi email, WhatsApp/GOWA, OAuth, dan PocketBase tetap simulasi lokal. Tidak ada pesan atau autentikasi provider sungguhan yang dijalankan.
+- Menambahkan tes popup salin kode/auto-dismiss/close dan Tap-to-Verify. Verifikasi akhir: `node --test tests/*.test.cjs` — **71/71 test lulus dari 45 file test**; pemeriksaan sintaks seluruh JavaScript dan Service Worker lulus.
+- Semua integrasi email, WhatsApp/FlowKirim, OAuth, dan PocketBase tetap simulasi lokal. Tidak ada pesan atau autentikasi provider sungguhan yang dijalankan.
 
 ## Konfirmasi logout lintas role — 13 Desember 2026
 

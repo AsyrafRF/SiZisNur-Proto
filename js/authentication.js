@@ -306,7 +306,7 @@
     state.authPendingOtpFlow = { ...options, channels: normalizedChannels }
     const choices = normalizedChannels.map((item) => {
       const channel = item.channel
-      const icon = channel === 'email' ? '✉' : '◉'
+      const icon = channel === 'email' ? '✉' : '📞'
       const destination = maskContact(item.destination, channel)
       return `<button type="button" class="otp-channel-option" data-auth-action="otp-channel-${channel}"><span class="channel-icon">${icon}</span><span><b>${channel === 'email' ? 'Kirim ke Email' : 'Verifikasi lewat WhatsApp'}</b><small>${esc(destination)} · ${esc(channelDescription(channel))}</small></span></button>`
     }).join('')
@@ -549,13 +549,13 @@
     const contact = maskContact(challenge.destination, isEmail ? 'email' : 'whatsapp')
     const input = isEmail
       ? `<div class="field"><label for="auth-otp-code">Kode verifikasi · ${esc(contact)}</label><input id="auth-otp-code" name="otp" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required autofocus></div>`
-      : `<div class="auth-otp-channel-card"><span class="channel-icon">◉</span><h3>GOWA · WhatsApp Magic Link</h3><p>Link verifikasi sekali pakai akan disiapkan untuk <b>${esc(contact)}</b>. Membuka tautan hanya menampilkan halaman konfirmasi; status tidak berubah sebelum tombol Konfirmasi ditekan.</p>${challenge.requestPending ? '<button class="btn primary" type="button" disabled>Mengirim Link WA…</button>' : `<button class="btn primary" type="button" data-auth-action="wa-send-link" data-wa-magic-resend ${retryAfterSeconds(challenge) > 0 ? 'disabled' : ''}>${retryAfterSeconds(challenge) > 0 ? `Kirim ulang dalam ${retryAfterSeconds(challenge)} detik` : 'Kirim Link WA'}</button>`}${challenge.retryAfterUntil > 0 ? '<p class="caption">Permintaan berikutnya dibuka setelah cooldown selesai.</p>' : ''}${waMagicLinkClient().simulationMode ? '<button class="btn ghost" type="button" data-auth-action="wa-open-message">Lihat pesan simulasi</button>' : ''}</div>`
+      : `<div class="auth-otp-channel-card"><span class="channel-icon">📞</span><h3>GOWA · WhatsApp Magic Link</h3><p>Link verifikasi sekali pakai akan disiapkan untuk <b>${esc(contact)}</b>. Membuka tautan hanya menampilkan halaman konfirmasi; status tidak berubah sebelum tombol Konfirmasi ditekan.</p>${challenge.requestPending ? '<button class="btn primary" type="button" disabled>Mengirim Link WA…</button>' : `<button class="btn primary" type="button" data-auth-action="wa-send-link" data-wa-magic-resend ${retryAfterSeconds(challenge) > 0 ? 'disabled' : ''}>${retryAfterSeconds(challenge) > 0 ? `Kirim ulang dalam ${retryAfterSeconds(challenge)} detik` : 'Kirim Link WA'}</button>`}${challenge.retryAfterUntil > 0 ? '<p class="caption">Permintaan berikutnya dibuka setelah cooldown selesai.</p>' : ''}${waMagicLinkClient().simulationMode ? '<button class="btn ghost" type="button" data-auth-action="wa-open-message">Lihat pesan simulasi</button>' : ''}</div>`
     const heading = isEmail ? 'Periksa pesan email simulasi' : 'Verifikasi lewat WhatsApp'
     const detail = isEmail
       ? 'Kode 6 digit muncul pada pop-up pesan SiZisNur dan dapat disalin sekali klik. Pop-up tertutup otomatis setelah 20 detik.'
       : 'Kirim Magic Link melalui WhatsApp, buka tautan, lalu tekan Konfirmasi. Hanya tindakan Konfirmasi yang mengirim permintaan POST verifikasi.'
     const body = `<section class="auth-otp-focus">
-      <div class="auth-otp-channel-card"><span class="channel-icon">${isEmail ? '✉' : '◉'}</span><h3>${heading}</h3><p>${detail}</p><p>Tujuan: <b>${esc(contact)}</b></p></div>
+      <div class="auth-otp-channel-card"><span class="channel-icon">${isEmail ? '✉' : '📞'}</span><h3>${heading}</h3><p>${detail}</p><p>Tujuan: <b>${esc(contact)}</b></p></div>
       <form class="auth-form" data-auth-form="verify-otp">${input}${isEmail ? `<div class="auth-otp-actions"><button class="btn primary" type="submit">Verifikasi</button>` : `<div class="auth-otp-actions">`}${isEmail ? '<button class="btn" type="button" data-auth-action="otp-resend">Kirim ulang kode</button>' : ''}<button class="btn ghost" type="button" data-auth-action="otp-cancel">Batalkan proses</button></div></form>
       <p class="caption" style="text-align:center">Link berlaku 5 menit · maksimal 5 percobaan · maksimal 3 kali kirim ulang.</p>
       <p class="caption" style="text-align:center">Email tetap menggunakan OTP simulasi. WhatsApp memakai Magic Link melalui adapter backend GOWA; tanpa konfigurasi backend, pesan hanya simulasi lokal. SMS tidak didukung.</p>
