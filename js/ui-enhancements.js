@@ -59,6 +59,7 @@
     '🗁': ['iconmind:audit-table-outline-thin', '🗁'],
     '☪': ['carbon:worship-muslim', '☪'],
     '📞': ['akar-icons:whatsapp-fill', '📞'],
+    '🦫': ['fa7-brands:golang', '🦫'],
   })
 
   const iconEntries = Object.entries(ICONS).sort((a, b) => b[0].length - a[0].length)
