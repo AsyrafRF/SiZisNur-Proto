@@ -238,7 +238,7 @@ assert.ok(counterMarkup.includes('Input data baru'));
 assert.ok(counterMarkup.includes('Identitas terdaftar (opsional)'));
 fireInput('counter-muzakki-search', '+62 812-0000-0101');
 assert.ok(elements['counter-muzakki-search-results'].innerHTML.includes('Muzakki Pertama'), 'formatted phone searches resolve to the same registered person');
-fireInput('counter-muzakki-search', 'muzakki02@demo.invalid');
+fireInput('counter-muzakki-search', 'muzakki02@sizisnur.test');
 assert.ok(elements['counter-muzakki-search-results'].innerHTML.includes('Muzakki Kedua'), 'email search resolves a registered person');
 
 // Phone inputs are sanitized while typing/pasting, and final validation remains strict.

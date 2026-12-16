@@ -47,14 +47,14 @@ Akun berikut tersedia untuk menguji form login simulasi. Kredensial ini hanya un
 
 | Jalur | Username / Email | Password |
 |---|---|---|
-| Muzakki | `muzakki01@demo.invalid` | `Muzakki#2026` |
-| Admin Masjid An-Nur | `admin.annur@demo.invalid` | `Admin#2026` |
-| Operator | `operator@demo.invalid` | `Demo#2026` |
-| Amil | `amil01@demo.invalid` | `Demo#2026` |
-| Bendahara | `bendahara@demo.invalid` | `Demo#2026` |
-| Relawan | `relawan@demo.invalid` | `Demo#2026` |
-| Pengurus | `pengurus@demo.invalid` | `Demo#2026` |
-| Admin Al-Hikmah | `admin.alhikmah@demo.invalid` | `Admin#2026` |
+| Muzakki | `muzakki01@sizisnur.test` | `Muzakki#2026` |
+| Admin Masjid An-Nur | `admin.annur@sizisnur.test` | `Admin#2026` |
+| Operator | `operator@sizisnur.test` | `Demo#2026` |
+| Amil | `amil01@sizisnur.test` | `Demo#2026` |
+| Bendahara | `bendahara@sizisnur.test` | `Demo#2026` |
+| Relawan | `relawan@sizisnur.test` | `Demo#2026` |
+| Pengurus | `pengurus@sizisnur.test` | `Demo#2026` |
+| Admin Al-Hikmah | `admin.alhikmah@sizisnur.test` | `Admin#2026` |
 | Admin SiZisNur | `root@sizisnur.demo` | `Root#2026` (Akses Demo Langsung) |
 
 Akun Operator, Amil, Bendahara, Relawan, Pengurus, dan Admin dapat diuji melalui jalur **Login sebagai Panitia**. Akun root sengaja tidak masuk jalur Panitia.

@@ -125,8 +125,8 @@ assert.ok(!reloaded.A.db.users.some((user) => user.id === 'US-REL'), 'the delete
 
 // A standalone Muzakki account remains usable after clearing all institutions and gets a clear explanation.
 const emptyDb = reloaded.A.db
-emptyDb.users.push({ id: 'US-MZK-EMPTY', tenantId: null, name: 'Muzakki Tanpa Lembaga', role: 'Muzakki', email: 'kosong@demo.invalid', active: true })
-emptyDb.accounts.push({ id: 'ACC-MZK-EMPTY', userId: 'US-MZK-EMPTY', displayName: 'Muzakki Tanpa Lembaga', email: 'kosong@demo.invalid', phone: '080000000000', address: 'Alamat demo' })
+emptyDb.users.push({ id: 'US-MZK-EMPTY', tenantId: null, name: 'Muzakki Tanpa Lembaga', role: 'Muzakki', email: 'kosong@sizisnur.test', active: true })
+emptyDb.accounts.push({ id: 'ACC-MZK-EMPTY', userId: 'US-MZK-EMPTY', displayName: 'Muzakki Tanpa Lembaga', email: 'kosong@sizisnur.test', phone: '080000000000', address: 'Alamat demo' })
 reloaded.A.persist()
 for (const page of ['my-zis', 'muzakki-services', 'pay-plan']) {
   reloaded.A.login('US-MZK-EMPTY', false)
@@ -138,9 +138,9 @@ for (const page of ['my-zis', 'muzakki-services', 'pay-plan']) {
 // Creating a new institution after clear creates its own master territory area immediately.
 reloaded.A.login(ROOT_ID, false)
 const tenant = reloaded.platform.makeTenant({
-  name: 'Masjid Baru Uji', email: 'masjid.baru@demo.invalid', phone: '080000000001',
+  name: 'Masjid Baru Uji', email: 'masjid.baru@sizisnur.test', phone: '080000000001',
   address: 'Jalan Uji No. 1', daerah: 'Kawasan Uji', adminName: 'Admin Baru',
-  adminEmail: 'admin.baru@demo.invalid', adminPhone: '081211111001', status: 'aktif', city: 'Kota Uji', province: 'Jawa Barat',
+  adminEmail: 'admin.baru@sizisnur.test', adminPhone: '081211111001', status: 'aktif', city: 'Kota Uji', province: 'Jawa Barat',
 })
 const newArea = reloaded.A.db.areas.find((area) => area.tenantId === tenant.id)
 assert.ok(newArea, 'a new tenant must receive a master area root after data clear')

@@ -94,8 +94,8 @@ async function completeOtpFlow(preferredChannel = 'email') {
   assert.equal(auth.validateStrongPassword('NoDigitsPassword!'), false)
   assert.equal(auth.validateStrongPassword('NoSymbolPassword2026'), false)
 
-  const seedMuzakki = bridge.db.users.find((user) => user.email === 'muzakki01@demo.invalid')
-  const seedAdmin = bridge.db.users.find((user) => user.email === 'admin.annur@demo.invalid')
+  const seedMuzakki = bridge.db.users.find((user) => user.email === 'muzakki01@sizisnur.test')
+  const seedAdmin = bridge.db.users.find((user) => user.email === 'admin.annur@sizisnur.test')
   assert.equal(await auth.verifyPassword('Muzakki#2026', seedMuzakki.passwordAuth), true)
   assert.ok(seedMuzakki.phone, 'seed accounts expose the required phone contact')
   assert.equal(await auth.verifyPassword('wrong-password', seedMuzakki.passwordAuth), false)
@@ -143,8 +143,8 @@ async function completeOtpFlow(preferredChannel = 'email') {
   assert.ok(html.includes('data-auth-social="Facebook"'))
   assert.ok(html.includes('data-auth-social="Microsoft"'))
   assert.ok(!html.includes('data-auth-social="Apple"'))
-  await assertRejected(auth.authenticate('admin.annur@demo.invalid', 'Admin#2026', 'muzakki'), /tidak sesuai/)
-  await assertRejected(auth.authenticate('muzakki01@demo.invalid', 'Muzakki#2026', 'panitia'), /tidak sesuai/)
+  await assertRejected(auth.authenticate('admin.annur@sizisnur.test', 'Admin#2026', 'muzakki'), /tidak sesuai/)
+  await assertRejected(auth.authenticate('muzakki01@sizisnur.test', 'Muzakki#2026', 'panitia'), /tidak sesuai/)
 
   bridge.state.authView = 'register-muzakki'
   bridge.render()

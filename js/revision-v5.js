@@ -298,7 +298,7 @@
     demoMuzakki.accountId = 'ACC-MZK-01'
     demoMuzakki.personId = 'PS-01'
     if (!db.accounts.some((x) => x.id === 'ACC-MZK-01')) db.accounts.push({
-      id: 'ACC-MZK-01', userId: 'US-MZK', displayName: 'Muzakki Pertama', phone: '081200000101', email: 'muzakki01@demo.invalid', consentAt: null,
+      id: 'ACC-MZK-01', userId: 'US-MZK', displayName: 'Muzakki Pertama', phone: '081200000101', email: 'muzakki01@sizisnur.test', consentAt: null,
     })
     if (!db.households.some((x) => x.accountId === 'ACC-MZK-01')) db.households.push(
       { id: 'HH-001', accountId: 'ACC-MZK-01', name: 'Ahmad Santoso', relation: 'Kepala keluarga' },
