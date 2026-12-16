@@ -21,7 +21,7 @@ Landing page kembali memakai susunan visual yang telah digunakan pada V3. Ilustr
 
 Copywriting diperbarui agar lebih berorientasi pada layanan yang tersedia dan tidak menonjolkan masalah awal pengembangan. Isi utama yang disampaikan adalah:
 
-- Layanan mandiri Muzakki untuk data keluarga, kalkulator zakat, histori, QR transaksi, dan bukti setor.
+- Layanan mandiri Muzakki untuk data keluarga, kalkulator zakat, histori, QR transaksi, dan bukti penerimaan.
 - Transaksi mandiri maupun Walk-in berstatus Pending dan diverifikasi Amil melalui QR, akad, serta konfirmasi pembayaran.
 - Rekonsiliasi kas dan rekening, jurnal, serta laporan oleh Bendahara.
 - Persetujuan program oleh Pengurus dan pencatatan distribusi per batch oleh Relawan.

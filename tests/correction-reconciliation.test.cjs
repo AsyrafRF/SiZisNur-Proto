@@ -117,7 +117,7 @@ function journalEntries(reference, code) {
   assert.ok(app.toastHtml().includes('masih memiliki pengajuan koreksi'), 'duplicate pending request gives a clear explanation')
 
   bridge.login('US-BEN')
-  await submitForm('correction-review', beforeRequest.id, { decision: 'disetujui', note: 'Bukti setoran dan rincian telah diperiksa' })
+  await submitForm('correction-review', beforeRequest.id, { decision: 'disetujui', note: 'Bukti penerimaan dan rincian telah diperiksa' })
   assert.equal(beforeRequest.status, 'disetujui')
   assert.equal(bridge.transactionTotals(txBefore).money, 120000)
   assert.equal(bridge.transactionTotals(txBefore).rice, 2.5)
@@ -175,7 +175,7 @@ function journalEntries(reference, code) {
   bridge.login('US-BEN')
   await clickV5('correction-category-map-open', txLegacy.id)
   assert.ok(app.modalHtml().includes('Petakan koreksi historis'), 'Treasurer has an explicit legacy category mapping action')
-  await submitForm('correction-category-map', txLegacy.id, fitrahCorrectionData(100000, 1.25, 'Pemetaan berdasarkan bukti setoran lama'))
+  await submitForm('correction-category-map', txLegacy.id, fitrahCorrectionData(100000, 1.25, 'Pemetaan berdasarkan bukti penerimaan lama'))
   assert.ok(txLegacy.categoryLedgerOverride?.mappedAt, 'legacy mapping stores Treasurer and timestamp metadata')
   assert.equal(sourcePolicy.categoryLedger(txLegacy).mapped, true, 'explicit mapping restores a valid category ledger')
   assert.ok(!sourcePolicy.sourceCategoryBalances('PR-1447').unmappedCorrections.some((item) => item.transactionId === txLegacy.id), 'mapped legacy correction is now included in the category book')
@@ -223,7 +223,7 @@ function journalEntries(reference, code) {
   bridge.login('US-AML')
   await submitForm('correction-request', txMix.id, {
     category_0: '0', category_1: '0', category_2: '80000', category_3: '170000', category_4: '0',
-    reason: 'Pemetaan sumber dana dari bukti setoran: Fidyah lebih rendah dan Kafarat lebih tinggi',
+    reason: 'Pemetaan sumber dana dari bukti penerimaan: Fidyah lebih rendah dan Kafarat lebih tinggi',
   })
   const mixRequest = db.corrections.find((item) => item.transactionId === txMix.id && item.status === 'menunggu')
   assert.ok(mixRequest, 'Amil can request a correction with separate Fidyah and Kafarat targets')
