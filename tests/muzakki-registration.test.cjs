@@ -237,9 +237,9 @@ assert.ok(counterMarkup.includes('muzakki-camera-start'));
 assert.ok(counterMarkup.includes('Input data baru'));
 assert.ok(counterMarkup.includes('Identitas terdaftar (opsional)'));
 fireInput('counter-muzakki-search', '+62 812-0000-0101');
-assert.ok(elements['counter-muzakki-search-results'].innerHTML.includes('Muzakki Demo 01'), 'formatted phone searches resolve to the same registered person');
+assert.ok(elements['counter-muzakki-search-results'].innerHTML.includes('Muzakki Pertama'), 'formatted phone searches resolve to the same registered person');
 fireInput('counter-muzakki-search', 'muzakki02@demo.invalid');
-assert.ok(elements['counter-muzakki-search-results'].innerHTML.includes('Muzakki Demo 02'), 'email search resolves a registered person');
+assert.ok(elements['counter-muzakki-search-results'].innerHTML.includes('Muzakki Kedua'), 'email search resolves a registered person');
 
 // Phone inputs are sanitized while typing/pasting, and final validation remains strict.
 const typedPhone = { id: 'phone-sanitizer-test', type: 'tel', value: '0812ABCD1234', dataset: {}, closest() { return null; }, matches() { return false; } };

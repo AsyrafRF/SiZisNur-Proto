@@ -276,11 +276,11 @@ assert.match(publicSource, /Lembaga/);
 
 // Counter entry opens the exact same multi-line calculator used by Muzakki and public intake.
 const bridge = window.__SiZisNurBridge;
-assert.equal(window.__SIZISNUR_FORMAT_TRANSACTION_SOURCE_LABEL('amil', 'Amil Konter 01'), 'Amil (AK)');
+assert.equal(window.__SIZISNUR_FORMAT_TRANSACTION_SOURCE_LABEL('amil', 'Amil Konter Administrasi'), 'Amil (AKA)');
 assert.equal(window.__SIZISNUR_FORMAT_TRANSACTION_SOURCE_LABEL('operator', 'Operator Penerimaan'), 'Konter (OP)');
 assert.equal(window.__SIZISNUR_FORMAT_TRANSACTION_SOURCE_LABEL('self-service', 'Ahmad Fadli Ramadhan'), 'Mandiri (AFR)');
 assert.equal(window.__SIZISNUR_FORMAT_TRANSACTION_SOURCE_LABEL('public-intake', 'Siti Nur Aisyah'), 'Publik (SNA)');
-assert.equal(window.__SIZISNUR_TRANSACTION_SOURCE_LABEL({ source: 'self-service', tenantId: 'TN-ANNUR', personId: 'PS-01' }), 'Mandiri (MD)', 'legacy self-service transactions derive initials from the Muzakki name');
+assert.equal(window.__SIZISNUR_TRANSACTION_SOURCE_LABEL({ source: 'self-service', tenantId: 'TN-ANNUR', personId: 'PS-01' }), 'Mandiri (MP)', 'legacy self-service transactions derive initials from the Muzakki name');
 const sourceTestAmil = bridge.db.users.find((user) => user.id === 'US-AML' && user.tenantId === 'TN-ANNUR');
 const sourceTestOperator = bridge.db.users.find((user) => user.id === 'US-OPR' && user.tenantId === 'TN-ANNUR');
 const testInitials = (name) => String(name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').match(/[A-Za-z]+/g)?.map((word) => word[0]).join('').toUpperCase() || '—';

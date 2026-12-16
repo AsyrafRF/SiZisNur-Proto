@@ -130,7 +130,7 @@ assert.ok(elements.app.innerHTML.includes('Nomor WhatsApp (opsional)'))
 assert.ok(elements.app.innerHTML.includes('Nomor yang dimasukkan di sini harus terdaftar pada WhatsApp'))
 assert.ok(elements.app.innerHTML.includes('Email (opsional)'))
 assert.ok(elements.app.innerHTML.includes('pi-card-token') && elements.app.innerHTML.includes('data-public-intake-action=\"scan-card\"'), 'public identity form offers QR card scan and manual token entry')
-assert.ok(!elements.app.innerHTML.includes('Muzakki Demo 01'), 'private tenant records must not be exposed before OTP')
+assert.ok(!elements.app.innerHTML.includes('Muzakki Pertama'), 'private tenant records must not be exposed before OTP')
 
 // Submit identity using the selected RW/RT from the institution's Master Wilayah.
 const annurArea = A.db.areas.find((item) => item.tenantId === 'TN-ANNUR' && item.active !== false)
