@@ -426,7 +426,33 @@
       flow?.purpose === 'profile-update' ? 'Verifikasi perubahan profil dan kontak' :
       flow?.purpose === 'account-verify' ? 'Verifikasi kontak akun' : 'Verifikasi kontak'
     const challenge = challenges[0]
-    if (!challenge) return '<div class="alert warn">Sesi verifikasi tidak ditemukan. Mulai kembali proses yang membutuhkan verifikasi.</div>'
+    
+    // Tampilan baru ketika sesi verifikasi tidak ditemukan
+    if (!challenge) {
+      const isLoginScreen = state.page === 'login' && !A.user()
+      const backButton = isLoginScreen
+        ? `<button type="button" class="btn primary" data-auth-view="choose">← Kembali ke halaman masuk</button>`
+        : `<button type="button" class="btn primary" data-auth-action="otp-cancel">← Kembali ke pengaturan akun</button>`
+
+      const emptyState = `
+        <div style="min-height: ${isLoginScreen ? '100vh' : '55vh'}; display: flex; align-items: center; justify-content: center; padding: 1.5rem;">
+          <section class="card" style="max-width: 440px; width: 100%; text-align: center; padding: 2.25rem 1.75rem; margin: auto;">
+            <div style="width: 56px; height: 56px; border-radius: 50%; background: rgba(245, 158, 11, 0.12); color: #d97706; display: flex; align-items: center; justify-content: center; font-size: 1.65rem; margin: 0 auto 1.25rem;">
+              ⚠
+            </div>
+            <h2 style="margin: 0 0 0.5rem; font-size: 1.25rem;">Sesi Verifikasi Tidak Ditemukan</h2>
+            <p class="caption" style="margin: 0 0 1.5rem; line-height: 1.5;">
+              Sesi verifikasi Anda mungkin sudah kedaluwarsa, dibatalkan, atau halaman dimuat ulang. Silakan mulai kembali proses yang membutuhkan verifikasi.
+            </p>
+            <div class="form-actions" style="justify-content: center; margin-top: 0;">
+              ${backButton}
+            </div>
+          </section>
+        </div>`
+
+      return isLoginScreen ? `${emptyState}<div id="modal-root"></div>` : emptyState
+    }
+
     const isEmail = challenge.channel === 'email'
     const contact = maskContact(challenge.destination, isEmail ? 'email' : 'whatsapp')
     const input = isEmail

@@ -66,7 +66,7 @@
     </section>`
     document.body.appendChild(host)
     activeHost = host
-    host.querySelector?.('[data-vs-close]')?.addEventListener('click', close)
+    host.querySelectorAll?.('[data-vs-close]')?.forEach((button) => { button.addEventListener('click', close) })
     host.querySelector?.('[data-vs-copy]')?.addEventListener('click', () => {
       copyCode(code).catch((error) => window.__SiZisNurBridge?.toast?.(error.message || String(error), 'error'))
     })
