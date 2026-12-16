@@ -17,6 +17,7 @@
     'privacy-policy': { path: '/kebijakan-privasi', title: 'Kebijakan Privasi' },
     public: { path: '/publik', title: 'Portal Publik' },
     'public-intake': { path: '/formulir-publik', title: 'Formulir Zakat Publik' },
+    'wa-magic-link-confirm': { path: '/konfirmasi-whatsapp', title: 'Konfirmasi Verifikasi WhatsApp' },
     login: { path: '/masuk', title: 'Masuk / Coba Demo' },
     'platform-admin': { path: '/platform', title: 'Konsol Admin SiZisNur' },
     maintenance: { path: '/app/pemeliharaan', title: 'Pemeliharaan Layanan' },
@@ -54,7 +55,7 @@
     'demo', 'first-password', 'institution-submitted',
   ])
   const ERROR_CODES = new Set(['400', '401', '403', '404', '429', '500', '503', 'offline'])
-  const PUBLIC_PAGES = new Set(['landing', 'site-contact', 'privacy-policy', 'public', 'public-intake', 'login'])
+  const PUBLIC_PAGES = new Set(['landing', 'site-contact', 'privacy-policy', 'public', 'public-intake', 'login', 'wa-magic-link-confirm'])
   const PAGE_BY_PATH = new Map(Object.entries(ROUTES).map(([page, route]) => [route.path, page]))
   const ROUTER_STATE_KEY = '__sizisnurRouter'
 
@@ -99,6 +100,13 @@
 
   function routeFromUrl(url) {
     const params = new URLSearchParams(url.search)
+    // The auth module extracts and removes the raw token before routing.
+    // Preserve the resulting read-only confirmation state instead of routing
+    // the clean root URL back to the landing page.
+    if (A.state.page === 'wa-magic-link-confirm' && A.state.pendingWaMagicLinkToken) {
+      return { page: 'wa-magic-link-confirm', token: A.state.pendingWaMagicLinkToken }
+    }
+    if (params.has('wa_magic_token')) return { page: 'wa-magic-link-confirm', token: params.get('wa_magic_token') || '' }
     const relativePath = appRelativePath(url.pathname)
     if (relativePath === null) return null
 
@@ -291,6 +299,8 @@
 
     if (route.page === 'public-intake') {
       A.state.publicIntakeToken = route.token || ''
+    } else if (route.page === 'wa-magic-link-confirm') {
+      if (route.token) A.state.pendingWaMagicLinkToken = route.token
     } else if (route.page !== 'public') {
       A.state.publicTenantId = null
     }

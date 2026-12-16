@@ -10,7 +10,7 @@ Identitas akun Muzakki disimpan terpisah dari person/membership pada setiap Lemb
 
 Pada prototype, nomor HP dan email yang diisi pada satu person harus unik di dalam Lembaga yang sama. Satu akun tetap dapat terhubung ke beberapa Lembaga dan mempunyai kartu berbeda pada tiap membership. Kebijakan ketat ini adalah keputusan implementasi untuk evaluasi pencarian, bukan penetapan akhir tentang keluarga yang berbagi kontak. Aturan wali, kontak darurat/alternatif, koreksi, retensi, dan pengecualian perlu ditetapkan stakeholder sebelum produksi.
 
-Pembuatan kartu menampilkan simulasi pesan melalui kanal WhatsApp dan/atau email lokal. Tidak ada pengiriman ke provider, tidak ada file yang benar-benar dilampirkan atau sampai ke perangkat penerima. Data notifikasi, pratinjau kartu, dan status `simulasi-terkirim` tersimpan di database `localStorage` browser. Token QR saat ini bukan token bertanda tangan server dan tidak boleh dipakai sebagai mekanisme autentikasi produksi.
+Pembuatan kartu menampilkan simulasi pesan melalui kanal WhatsApp dan/atau email lokal. Tidak ada file yang benar-benar dilampirkan atau sampai ke perangkat penerima. Menu Notifikasi manual dapat meminta backend SiZisNur meneruskan pesan WhatsApp melalui GOWA hanya jika deployment menyediakan backend dan persetujuan penerima sudah dicatat; build prototype yang disertakan tidak memiliki backend/provider aktif. Data notifikasi, pratinjau kartu, dan status `simulasi-terkirim` tersimpan di database `localStorage` browser. Token QR saat ini bukan token bertanda tangan server dan tidak boleh dipakai sebagai mekanisme autentikasi produksi.
 
 
 ## Tanggungan keluarga pada identitas Muzakki — keputusan stakeholder 3 Desember 2026

@@ -10,6 +10,7 @@ const root = path.join(__dirname, '..')
 let source = fs.readFileSync(path.join(root, 'js/app.js'), 'utf8')
 source = source.replace('render();\n})();', 'window.__SiZisNurTest = { html: () => elements.app.innerHTML };\nrender();\n})();')
 source += '\n;\n' + fs.readFileSync(path.join(root, 'js/domains/tenant-territories.js'), 'utf8') + '\n;\n' + fs.readFileSync(path.join(__dirname, '..', 'js', 'domains', 'transaction-calculator.js'), 'utf8') + '\n;\n' + fs.readFileSync(path.join(__dirname, '..', 'js', 'presentation', 'territory-forms.js'), 'utf8') + '\n;\n' + fs.readFileSync(path.join(root, 'js/revision-v5.js'), 'utf8')
+source += '\n;\n' + fs.readFileSync(path.join(root, 'js/whatsapp-magic-link.js'), 'utf8')
 source += '\n;\n' + fs.readFileSync(path.join(root, 'js/authentication.js'), 'utf8')
 source += '\n;\n' + fs.readFileSync(path.join(root, 'js/identity-validation.js'), 'utf8')
 
@@ -71,7 +72,15 @@ async function completeOtpFlow(preferredChannel = 'email') {
   const challenges = auth.getOtpChallenges()
   assert.equal(challenges.length, 1, 'exactly one channel challenge must exist for an active verification flow')
   const challenge = challenges[0]
-  const data = challenge.channel === 'whatsapp' ? { tapVerified: 'yes' } : { otp: challenge.code }
+  let data
+  if (challenge.channel === 'whatsapp') {
+    await auth.sendWhatsAppMagicLink(challenge, Number(challenge.linkRequests || 0) > 0)
+    const preview = window.__SIZISNUR_WA_MAGIC_LINK.getSimulationMessage(challenge.id)
+    assert.ok(preview?.token, 'the local GOWA simulation creates a one-time Magic Link token')
+    const confirmation = await window.__SIZISNUR_WA_MAGIC_LINK.confirmMagicLink({ token: preview.token, challengeId: challenge.id })
+    assert.equal(confirmation.status, 200, 'Magic Link confirmation is a separate POST-equivalent action')
+    data = { magicLinkConfirmed: true }
+  } else data = { otp: challenge.code }
   await submitAuthForm('verify-otp', data)
 }
 
@@ -511,5 +520,79 @@ async function completeOtpFlow(preferredChannel = 'email') {
   assert.ok(auth.accountSettingsMarkup().includes('Keamanan password'), 'root account uses the shared security settings component')
   assert.ok(auth.accountSettingsMarkup().includes('Lupa password?'), 'root account has password recovery in its settings')
 
-  console.log('PASS — login Muzakki/Panitia terpisah, hash password, OTP pada kontak terisi dan registrasi email-only/phone-only, lupa password, halaman Akun & Keamanan seluruh role dan root, profil dan ubah password akun, pengajuan lembaga, OTP lockout/kedaluwarsa/cooldown/batas kirim ulang, akun Panitia oleh Admin, Admin awal setelah persetujuan, penggantian password awal, dan Akses Demo terpisah tervalidasi')
+  // A WhatsApp HTTP 429 must feed retry_after into the real authentication cooldown.
+  const waClient = window.__SIZISNUR_WA_MAGIC_LINK
+  const originalRequestMagicLink = waClient.requestMagicLink
+  const originalStartCountdown = waClient.startCountdown
+  let observedCountdown = null
+  waClient.requestMagicLink = async () => ({ status: 429, data: { retry_after: 43, message: 'Rate limited' } })
+  waClient.startCountdown = (seconds) => { observedCountdown = seconds }
+  bridge.state.page = 'login'
+  bridge.state.authView = 'login-muzakki'
+  auth.startOtpFlow({ purpose: 'account-verify', user: seedMuzakki, channels: [{ channel: 'whatsapp', destination: seedMuzakki.phone }], origin: 'account' })
+  const waChallenge = auth.getOtpChallenges()[0]
+  const waLimited = await auth.sendWhatsAppMagicLink(waChallenge, false)
+  assert.equal(waLimited.status, 429)
+  assert.equal(observedCountdown, 43, 'authentication forwards the 429 retry_after value to the countdown')
+  assert.equal(waChallenge.linkRequests, 0, 'a rate-limited request is not counted as a sent Magic Link')
+  assert.ok(waChallenge.retryAfterUntil > Date.now())
+  waClient.requestMagicLink = originalRequestMagicLink
+  waClient.startCountdown = originalStartCountdown
+
+  // A 200 response without the explicit verified:true marker must not pass the confirmation screen.
+  const originalConfirmMagicLink = waClient.confirmMagicLink
+  const dispatchConfirmMagicLink = async () => {
+    const action = { dataset: { authAction: 'confirm-wa-magic-link' } }
+    const event = { target: { closest(selector) { return selector.includes('data-auth-action') ? action : null } }, preventDefault() {} }
+    await listeners.click[listeners.click.length - 1](event)
+  }
+  bridge.state.page = 'wa-magic-link-confirm'
+  bridge.state.pendingWaMagicLinkToken = 'token-without-verified-flag'
+  bridge.state.waMagicLinkConfirmed = false
+  waClient.confirmMagicLink = async () => ({ status: 200, data: { message: 'accepted but no verification marker' } })
+  await dispatchConfirmMagicLink()
+  assert.equal(bridge.state.waMagicLinkConfirmed, false, 'HTTP 200 without verified:true is not sufficient')
+  assert.equal(bridge.state.pendingWaMagicLinkToken, 'token-without-verified-flag')
+  waClient.confirmMagicLink = async () => ({ status: 200, data: { verified: true } })
+  await dispatchConfirmMagicLink()
+  assert.equal(bridge.state.waMagicLinkConfirmed, true)
+  assert.equal(bridge.state.pendingWaMagicLinkToken, '')
+  waClient.confirmMagicLink = originalConfirmMagicLink
+
+  // The manual notification queue forwards WhatsApp only after explicit consent and through the SiZisNur API boundary.
+  const notificationAdmin = bridge.db.users.find((item) => item.role === 'Admin' && item.active)
+  const notificationPerson = bridge.db.persons.find((item) => item.tenantId === notificationAdmin.tenantId && String(item.phone || '').trim())
+  assert.ok(notificationPerson, 'seed tenant has a WhatsApp contact for the notification integration test')
+  bridge.login(notificationAdmin.id, false)
+  const originalApiConfig = window.__SIZISNUR_API_CONFIG__
+  const originalFetch = window.fetch
+  const gowaCalls = []
+  window.__SIZISNUR_API_CONFIG__ = { baseUrl: 'https://api.sizisnur.test' }
+  window.fetch = async (url, options) => {
+    gowaCalls.push({ url, options })
+    return { status: 202, async json() { return { accepted: true, queued: true } } }
+  }
+  const notificationForm = {
+    dataset: { form: 'notification' },
+    data: { personId: notificationPerson.id, channel: 'whatsapp', subject: 'Info layanan', message: 'Informasi layanan SiZisNur.', consent: 'yes' },
+    querySelectorAll() { return [] },
+  }
+  const notificationEvent = { target: { closest(selector) { return selector === 'form[data-form]' ? notificationForm : null } }, preventDefault() {} }
+  await listeners.submit[1](notificationEvent)
+  const savedNotification = bridge.db.notifications.find((item) => item.subject === 'Info layanan' && item.personId === notificationPerson.id)
+  assert.ok(savedNotification)
+  assert.equal(savedNotification.status, 'diterima-backend', 'the queue records backend acceptance without claiming device delivery')
+  assert.equal(gowaCalls.at(-1).url, 'https://api.sizisnur.test/api/notifications/whatsapp')
+  assert.equal(gowaCalls.at(-1).options.method, 'POST')
+  const sentPayload = JSON.parse(gowaCalls.at(-1).options.body)
+  assert.equal(sentPayload.consent, true)
+  assert.equal(sentPayload.destination, notificationPerson.phone)
+  const notificationsBeforeNoConsent = bridge.db.notifications.length
+  notificationForm.data = { ...notificationForm.data, subject: 'Tanpa persetujuan', consent: 'no' }
+  await listeners.submit[1](notificationEvent)
+  assert.equal(bridge.db.notifications.length, notificationsBeforeNoConsent, 'a notification without consent is rejected before enqueue/send')
+  window.__SIZISNUR_API_CONFIG__ = originalApiConfig
+  window.fetch = originalFetch
+
+  console.log('PASS — login Muzakki/Panitia terpisah, hash password, OTP pada kontak terisi dan registrasi email-only/phone-only, lupa password, halaman Akun & Keamanan seluruh role dan root, profil dan ubah password akun, pengajuan lembaga, OTP lockout/kedaluwarsa/cooldown/batas kirim ulang, GOWA 429 countdown, verifikasi Magic Link explicit-verified, antrean notifikasi WhatsApp dengan consent dan endpoint backend, akun Panitia oleh Admin, Admin awal setelah persetujuan, penggantian password awal, dan Akses Demo terpisah tervalidasi')
 })().catch((error) => { console.error(error); process.exitCode = 1 })

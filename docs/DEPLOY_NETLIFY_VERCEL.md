@@ -17,6 +17,26 @@ Panduan ini khusus untuk aplikasi web front-end statis yang dijalankan dari fold
 3. Tetapkan output/publish directory ke root project. `vercel.json` menyediakan rewrite URL aplikasi yang tidak berupa file ke `/index.html`.
 4. Deploy melalui HTTPS dan uji direct-open serta refresh pada URL `/app/...`, `/masuk`, `/publik`, dan `/error/404`.
 
+
+## Konfigurasi backend WhatsApp GOWA
+
+PWA tidak terhubung langsung ke GOWA. Jika backend SiZisNur sudah tersedia, konfigurasi hanya base URL API aplikasi sebelum `js/whatsapp-magic-link.js` dimuat (misalnya melalui file konfigurasi runtime yang dikelola deployment):
+
+```html
+<script>
+  window.__SIZISNUR_API_CONFIG__ = {
+    baseUrl: 'https://api.example.org'
+  }
+</script>
+<script src="js/whatsapp-magic-link.js"></script>
+```
+
+Ganti URL contoh dengan origin backend HTTPS milik deployment. Pastikan backend menyediakan `POST /api/auth/whatsapp/magic-link`, `POST /api/auth/whatsapp/magic-link/confirm`, dan `POST /api/notifications/whatsapp`; kedua status request Magic Link (200 dan 429) harus menyertakan `retry_after` dalam detik, sedangkan respons konfirmasi hanya sukses bila memuat `verified: true`. Jika backend berbeda origin, konfigurasi CORS dan cookie/session `credentials: include` harus dibatasi pada origin PWA yang sah.
+
+Jangan mengatur base URL langsung ke GOWA. Basic Auth/API key, device ID/secret, pairing, token Magic Link, TTL, rate limit, one-time consumption, tenant authorization, dan idempotensi berada di backend SiZisNur. Backend itulah yang memanggil GOWA API. Tanpa backend dan instance GOWA terpasang, adapter akan memakai simulasi lokal; pengisian base URL GOWA ke browser tidak akan mengaktifkan pengiriman.
+
+Rincian kontrak endpoint dan alur GET-read-only → POST Konfirmasi dijelaskan pada [`WHATSAPP_GOWA_INTEGRATION.md`](WHATSAPP_GOWA_INTEGRATION.md).
+
 ## Menjalankan di komputer lokal
 
 ```bash

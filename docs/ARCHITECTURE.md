@@ -16,7 +16,7 @@ Refactor menjaga UI/UX, kontrak DOM/CSS, route, role, schema V5, format data, ke
 4. `js/domains/transaction-calculator.js` — domain kalkulasi dan validasi rincian transaksi.
 5. `js/presentation/territory-forms.js` — adapter markup/form domain wilayah.
 6. `js/revision-v5.js` — komposisi, migrasi V5, dan renderer operasional.
-7. modul fitur (platform admin, kontak, portal publik, pengaturan, auth, intake, halaman, error, UI enhancements, simulasi).
+7. modul fitur (platform admin, kontak, portal publik, pengaturan, adapter GOWA Magic Link, auth, intake, halaman, error, UI enhancements, simulasi).
 8. `js/router.js` — navigasi client-side; sengaja dimuat terakhir.
 
 Urutan di atas adalah kontrak runtime, bukan urutan alfabetis. Modul yang membutuhkan factory harus dimuat setelah pemilik factory dan sebelum composition root menggunakannya.
@@ -43,7 +43,7 @@ Domain tidak membuat markup, mengakses `document`, memanggil selector form, atau
 
 ### Feature / application modules
 
-Fitur yang sudah terpisah antara lain `authentication.js`, `identity-validation.js`, `public-intake.js`, `public-portal.js`, `platform-admin.js`, `prototype-settings.js`, `site-contact.js`, `site-pages.js`, `error-pages.js`, `ui-enhancements.js`, dan `verification-simulation.js`. Modul-modul ini beroperasi dalam aplikasi yang sama dan mempertahankan integrasi bridge yang telah digunakan.
+Fitur yang sudah terpisah antara lain `whatsapp-magic-link.js` (adapter API SiZisNur menuju backend/GOWA), `authentication.js`, `identity-validation.js`, `public-intake.js`, `public-portal.js`, `platform-admin.js`, `prototype-settings.js`, `site-contact.js`, `site-pages.js`, `error-pages.js`, `ui-enhancements.js`, dan `verification-simulation.js`. Modul-modul ini beroperasi dalam aplikasi yang sama dan mempertahankan integrasi bridge yang telah digunakan.
 
 ### V5 composition compatibility
 
@@ -94,3 +94,11 @@ Roadmap ekstraksi setoran/rekonsiliasi, koreksi/buku sumber dana, alokasi, distr
 ## Batas tahap ini / tindak lanjut
 
 V5 masih besar; tidak tepat mengklaim semua fungsi operasional sudah dipindahkan menjadi bounded context mandiri. Domain wilayah/domisili dan kalkulator transaksi telah diekstrak, tetapi orkestrasi transaksi, persistensi, renderer, rekonsiliasi/setoran, alokasi/penyaluran, dan laporan masih memiliki host di V5 atau modul fitur yang sudah ada. Tahap berikutnya yang aman adalah mengekstrak per konteks dengan port dependency eksplisit dan characterization tests sebelum file lama dipangkas. Setiap tahap harus menjaga output HTML, urutan migrasi, efek persistensi, role/tenant scope, dan event yang terlihat UI.
+
+## Integrasi WhatsApp: GOWA gateway dan Magic Link
+
+WhatsApp dipusatkan melalui backend SiZisNur dengan GOWA sebagai gateway transport. PWA tidak menyimpan kredensial GOWA dan tidak memanggil API GOWA langsung. `js/whatsapp-magic-link.js` merupakan adapter sisi browser yang berkomunikasi dengan endpoint aplikasi (`/api/auth/whatsapp/magic-link`, `/api/auth/whatsapp/magic-link/confirm`, dan `/api/notifications/whatsapp`). Tanpa `window.__SIZISNUR_API_CONFIG__.baseUrl` atau `window.SIZISNUR_API_BASE`, adapter berjalan sebagai simulasi lokal.
+
+Untuk autentikasi WhatsApp, permintaan Magic Link adalah tahap pertama; GET tautan hanya menampilkan layar konfirmasi. Hanya klik pengguna pada tombol **Konfirmasi** yang mengeksekusi POST konfirmasi. Respons request 200 dan 429 sama-sama harus menyertakan `retry_after` (detik); adapter menggunakan nilai tersebut untuk menonaktifkan tombol dan menjalankan countdown. Token link baru diletakkan pada fragmen URL sehingga tidak ikut request GET; Service Worker juga mengecualikan query `wa_magic_token` dari cache untuk kompatibilitas tautan lama.
+
+GOWA hanya bertanggung jawab mengirim pesan WhatsApp dari server. Token sekali pakai, penyimpanan hash, challenge, TTL, cooldown, rate limit, idempotensi, pencegahan replay, persetujuan notifikasi, dan kelanjutan business flow tetap tanggung jawab backend SiZisNur. Notifikasi WhatsApp non-autentikasi juga harus melalui backend yang sama. Antrean manual menu Notifikasi sudah memanggil adapter ketika channel WhatsApp dipilih dan consent eksplisit diberikan; tanpa backend, ia tetap simulasi. Status `diterima-backend` bukan bukti pesan terkirim. Otomasi notifikasi kartu/transaksi lama masih lokal sampai persetujuan dan event server tersedia. Detail payload/kontrak, batas produksi, dan keputusan pengiriman notifikasi ada pada [`WHATSAPP_GOWA_INTEGRATION.md`](WHATSAPP_GOWA_INTEGRATION.md) dan [`VERIFIKASI_AKUN_SIMULASI.md`](VERIFIKASI_AKUN_SIMULASI.md).

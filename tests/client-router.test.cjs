@@ -69,6 +69,7 @@ function createRouterHarness(initialUrl = 'https://example.test/', options = {})
       authView: 'choose',
       publicIntakeToken: '',
       publicTenantId: null,
+      pendingWaMagicLinkToken: options.pendingWaMagicLinkToken || '',
     },
     session: options.session || null,
     user: () => options.user || null,
@@ -158,6 +159,25 @@ test('recognizes public intake QR tokens independently of the original path', ()
   assert.equal(harness.bridge.state.publicIntakeToken, 'demo-token')
   assert.equal(new URL(harness.url).pathname, '/formulir-publik')
   assert.equal(new URL(harness.url).searchParams.get('portal'), 'demo-token')
+})
+
+
+test('routes WhatsApp Magic Link GET to a read-only confirmation page and removes token from canonical URL', () => {
+  const harness = createRouterHarness('https://example.test/?wa_magic_token=one-time-token')
+  assert.equal(harness.bridge.state.page, 'wa-magic-link-confirm')
+  assert.equal(harness.bridge.state.pendingWaMagicLinkToken, 'one-time-token')
+  assert.equal(new URL(harness.url).pathname, '/konfirmasi-whatsapp')
+  assert.equal(new URL(harness.url).searchParams.has('wa_magic_token'), false)
+})
+
+test('preserves a token already extracted by the auth adapter before router initialization', () => {
+  const harness = createRouterHarness('https://example.test/', {
+    initialPage: 'wa-magic-link-confirm',
+    pendingWaMagicLinkToken: 'pre-extracted-token',
+  })
+  assert.equal(harness.bridge.state.page, 'wa-magic-link-confirm')
+  assert.equal(harness.bridge.state.pendingWaMagicLinkToken, 'pre-extracted-token')
+  assert.equal(new URL(harness.url).pathname, '/konfirmasi-whatsapp')
 })
 
 test('supports a direct public tenant detail URL', () => {

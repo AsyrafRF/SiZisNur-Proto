@@ -9,7 +9,7 @@ const { TextEncoder } = require('node:util')
 const root = path.join(__dirname, '..')
 let source = fs.readFileSync(path.join(root, 'js/app.js'), 'utf8')
 source = source.replace('render();\n})();', 'window.__SiZisNurTest = { html: () => elements.app.innerHTML };\nrender();\n})();')
-for (const file of ['js/domains/tenant-territories.js', 'js/domains/transaction-calculator.js', 'js/presentation/territory-forms.js', 'js/revision-v5.js', 'js/authentication.js', 'js/identity-validation.js']) {
+for (const file of ['js/domains/tenant-territories.js', 'js/domains/transaction-calculator.js', 'js/presentation/territory-forms.js', 'js/revision-v5.js', 'js/whatsapp-magic-link.js', 'js/authentication.js', 'js/identity-validation.js']) {
   source += '\n;\n' + fs.readFileSync(path.join(root, file), 'utf8')
 }
 

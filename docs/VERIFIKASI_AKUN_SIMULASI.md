@@ -1,74 +1,114 @@
-# Alur Verifikasi Akun SiZisNur — Simulasi Prototype
+# Alur Verifikasi Akun SiZisNur — GOWA Magic Link
 
-Tanggal pembaruan: 14 Desember 2026
+Tanggal pembaruan: 16 Desember 2026
 
 ## 1. Ruang lingkup dan prinsip
 
-Dokumen ini menjelaskan alur verifikasi yang berjalan pada prototype browser SiZisNur. Seluruh proses masih simulasi lokal. Tidak ada pesan email sungguhan, WhatsApp sungguhan, FlowKirim endpoint, SMS gateway, OAuth provider, SDK, redirect, token OAuth, maupun koneksi PocketBase yang dipanggil. Challenge dan status disimpan pada `localStorage`; ini bukan bukti kepemilikan kontak dan bukan kontrol keamanan produksi.
+Dokumen ini menjelaskan alur verifikasi email dan WhatsApp pada prototype SiZisNur. Email tetap menggunakan OTP enam digit simulasi. WhatsApp menggunakan pola **GOWA WhatsApp API Gateway + Magic Link**. Saat ini aplikasi belum memiliki backend produksi; akibatnya pengiriman WhatsApp aktual belum berlangsung dan pengalaman WhatsApp dijalankan melalui modal pesan simulasi.
 
-Setiap proses verifikasi kontak hanya memakai **satu kanal**. Jika email dan nomor WhatsApp tersedia sekaligus, pengguna memilih salah satu melalui modal sebelum challenge dibuat. Kontak yang tidak dipilih tidak menerima challenge dan tidak otomatis menjadi terverifikasi. Nomor yang dipakai untuk verifikasi wajib terdaftar pada WhatsApp; SMS tidak didukung untuk OTP.
+GOWA adalah gateway WhatsApp yang akan dipanggil oleh backend SiZisNur. PWA tidak boleh memanggil GOWA secara langsung dan tidak boleh menyimpan kredensial Basic Auth, token API, atau rahasia device di JavaScript/browser. Kontrak `retry_after` dan endpoint Magic Link adalah kontrak backend aplikasi SiZisNur, bukan fitur bawaan endpoint pengiriman pesan GOWA.
 
-## 2. Kanal yang tersedia
+Setiap proses verifikasi kontak hanya memakai **satu kanal**. Jika email dan nomor WhatsApp tersedia sekaligus, pengguna memilih salah satu sebelum challenge dibuat. Kanal yang tidak dipilih tidak menerima permintaan verifikasi dan tidak otomatis menjadi terverifikasi. Nomor untuk proses WhatsApp harus terdaftar di WhatsApp; SMS bukan kanal OTP.
 
-### Email — OTP enam digit
+## 2. Alur email
 
-Ketika pengguna memilih email, aplikasi membuat satu challenge OTP enam digit. Sebuah pop-up bergaya pesan email sementara muncul di layar dengan alamat tujuan dan kode demo. Tombol **Salin kode** menyalin kode dengan satu klik. Pop-up tertutup otomatis setelah 20 detik, atau dapat ditutup manual. Pengguna kemudian memasukkan kode pada halaman verifikasi yang berfokus pada satu input kode dan aksi **Verifikasi**, **Kirim ulang kode**, serta **Batalkan proses**.
+Ketika pengguna memilih email, aplikasi membuat satu challenge OTP enam digit dan menampilkannya pada pop-up pesan sementara. Kode dapat disalin satu kali klik dan pop-up tertutup otomatis setelah 20 detik. Email masih simulasi browser dan belum terhubung ke provider produksi.
 
-Jika pop-up tertutup sebelum kode disalin, pengguna dapat memakai aksi kirim ulang setelah cooldown. Challenge baru menggantikan kode sebelumnya dan pop-up pesan baru ditampilkan.
+## 3. Alur WhatsApp — Magic Link dua tahap
 
-### WhatsApp — FlowKirim Verify Tap-to-Verify
+1. Pengguna menekan tombol **Kirim Link WA**. Frontend Vanilla JS mengirim permintaan ke backend SiZisNur melalui `POST /api/auth/whatsapp/magic-link`.
+2. Backend membuat token acak sekali pakai, menyimpan hash token bersama challenge/purpose/destination/tenant/expiry, lalu mengirim pesan menggunakan GOWA. Token mentah hanya dimasukkan ke URL Magic Link yang dikirim kepada penerima.
+3. Respons `HTTP 200` maupun `HTTP 429` wajib berisi `retry_after` dalam detik. Frontend membaca properti yang sama pada kedua status, menonaktifkan tombol, dan menghitung mundur sampai tombol **Kirim Link WA** dapat digunakan lagi. Permintaan ganda ditolak selama cooldown aktif.
+4. Untuk respons 200, pengguna menerima Magic Link melalui WhatsApp. Pada prototype tanpa backend, aplikasi menampilkan modal pesan WhatsApp simulasi dengan tautan demonstrasi. Tombol **Buka tautan verifikasi** membuka layar konfirmasi.
+5. Membuka URL Magic Link (token pada fragmen `#wa_magic_token=...`) hanya memuat halaman konfirmasi; token dibaca oleh JavaScript dan dihapus dari address bar. Fragmen tidak ikut dikirim dalam request GET. GET tidak memvalidasi, tidak mengonsumsi, dan tidak menandai token sebagai terpakai. Hal ini penting karena WhatsApp dapat mengambil preview halaman secara otomatis.
+6. Hanya setelah pengguna menekan tombol **Konfirmasi**, JavaScript mengirim `POST /api/auth/whatsapp/magic-link/confirm` dengan token. Backend memvalidasi token, masa berlaku, tujuan, challenge, dan status pemakaian secara atomik. Token menjadi terpakai hanya setelah POST berhasil.
+7. Jika konfirmasi berhasil, aplikasi melanjutkan state machine yang telah ada—registrasi akun, login, pemulihan, perubahan kontak, atau verifikasi identitas Portal Publik—tanpa mengubah validasi bisnis setelah verifikasi.
 
-Ketika pengguna memilih WhatsApp, aplikasi menampilkan pop-up pesan bergaya FlowKirim Verify. Pengguna menyelesaikan simulasi dengan tombol **Tap-to-Verify**. Tidak ada kode yang harus diketik atau disalin. Halaman proses menampilkan status/aksi Tap-to-Verify, **Kirim ulang permintaan WhatsApp**, dan **Batalkan proses**.
+### Kontrak API backend SiZisNur
 
-Ini hanya simulasi pengalaman FlowKirim Verify. Nomor harus terdaftar di WhatsApp, tetapi aplikasi tidak mengirim pesan atau meminta persetujuan kepada WhatsApp sungguhan.
+**Meminta Magic Link**
 
-### OAuth — Google, Facebook, dan Microsoft
+`POST /api/auth/whatsapp/magic-link`
 
-Login dan penautan Google, Facebook, serta Microsoft memakai modal simulasi persetujuan OAuth2 melalui PocketBase. Pengguna melihat identitas provider demo dan menyetujui atau membatalkan proses. Tidak ada redirect, callback, SDK, token, endpoint, atau server PocketBase yang dipanggil. OAuth sosial tidak memakai OTP kontak pada flow persetujuan simulasi ini.
+```json
+{
+  "challenge_id": "OTP-or-PWA-id",
+  "destination": "628xxxxxxxxxx",
+  "purpose": "account-verification",
+  "tenant_id": "tenant-id-or-null"
+}
+```
 
-## 3. Titik alur
+Kedua respons berikut harus memiliki `retry_after` berupa integer detik:
 
-| Area | Perilaku verifikasi |
-|---|---|
-| Registrasi Muzakki mandiri | Memerlukan minimal satu kontak valid. Jika email dan WhatsApp tersedia, pilih satu kanal sebelum challenge dibuat. Akun baru disimpan setelah proses pilihan berhasil. |
-| Pendaftaran lembaga | Verifikasi pemohon dilakukan melalui satu kontak pilihan. Nomor penanggung jawab yang dipakai sebagai kontak akun Admin awal harus terdaftar pada WhatsApp. |
-| Login akun Muzakki/Panitia | Jika akun belum memiliki kontak terverifikasi, satu kanal dipilih dan diselesaikan. Jika minimal satu kontak sudah terverifikasi, login berikutnya tidak memaksa verifikasi kontak kedua. |
-| Lupa password / ubah password | Satu kanal kontak dipilih pada proses tersebut; aturan password dan pemeriksaan password lama tetap berlaku sesuai flow. |
-| Akun & Keamanan | Perubahan profil/username dan verifikasi kontak tetap melalui satu kanal pilihan. Kontak baru yang tidak menjadi tujuan challenge tetap belum terverifikasi dan dapat diverifikasi terpisah. |
-| Formulir Publik | Jika email dan WhatsApp diisi, modal pilihan tampil sebelum challenge dibuat. Hanya kanal terpilih yang diverifikasi sebelum identitas dan proses publik dilanjutkan. |
-| Input Transaksi Konter | **Tidak menggunakan OTP.** Nomor HP biasa atau nomor WhatsApp dapat dicatat sebagai kontak operasional; petugas mengonfirmasi identitas/perubahan secara langsung, tatap muka, dengan warga. |
+```json
+{
+  "message": "Permintaan diterima",
+  "retry_after": 60
+}
+```
 
-## 4. Batas challenge
+```json
+{
+  "message": "Terlalu banyak permintaan",
+  "retry_after": 59
+}
+```
 
-Aturan challenge OTP autentikasi akun dipertahankan:
+Status yang diharapkan adalah 200 untuk permintaan diterima dan 429 untuk cooldown/rate limit. Frontend tetap menonaktifkan tombol pada keduanya.
 
-- Masa berlaku challenge: **5 menit**.
-- Maksimum percobaan kode: **5 kali**.
-- Maksimum kirim ulang: **3 kali**.
-- Cooldown kirim ulang: **30 detik**.
-- Pop-up pesan simulasi: tampil maksimum **20 detik** sebelum tertutup otomatis.
-- Satu proses: maksimum **satu challenge kontak aktif**, yaitu email atau WhatsApp.
+**Mengonfirmasi Magic Link**
 
-Batas flow publik mengikuti implementasi Portal Publik yang sudah ada: challenge berlaku 5 menit, maksimal 5 percobaan, maksimal 3 kirim ulang, serta jeda 30 detik.
+`POST /api/auth/whatsapp/magic-link/confirm`
 
-## 5. Dampak pada status akun
+```json
+{
+  "token": "raw-one-time-token-from-link"
+}
+```
 
-Hanya kanal yang berhasil diselesaikan yang menerima timestamp verifikasi (`emailVerifiedAt` atau `phoneVerifiedAt`). Kontak kedua tetap belum terverifikasi sampai pengguna menjalankan proses verifikasi terpisah. Untuk login normal, satu kontak akun yang sudah terverifikasi sudah cukup; verifikasi kontak kedua tidak menjadi syarat login.
+Backend wajib mengembalikan `verified: true` secara eksplisit (selain metadata challenge yang dibutuhkan aplikasi) agar frontend melanjutkan state machine. Contoh respons berhasil:
 
-Pemilihan email tidak otomatis menyetujui nomor WhatsApp, dan pemilihan WhatsApp tidak otomatis menyetujui email. Jika kanal terpilih gagal atau dibatalkan, proses yang membutuhkan verifikasi tidak boleh diselesaikan.
+```json
+{
+  "verified": true,
+  "challenge_id": "OTP-or-PWA-id",
+  "purpose": "account-verification"
+}
+```
 
-## 6. Implementasi kode
+Respons HTTP 200 tanpa `verified: true` tidak dianggap sebagai verifikasi berhasil. Endpoint ini harus idempotent secara aman atau menolak replay dengan status yang jelas; token tidak boleh dikonsumsi pada GET. Validasi token dan perubahan status challenge harus dilakukan dalam satu transaksi atomik.
 
-- `js/verification-simulation.js` — komponen popup pesan simulasi, salin OTP email, Tap-to-Verify WhatsApp, penutupan otomatis, dan tombol tutup.
-- `js/authentication.js` — pemilihan kanal, challenge autentikasi akun, tampilan input OTP, kirim ulang/batal, OAuth sosial simulasi, dan pembaruan status akun.
-- `js/public-intake.js` — pemilihan kanal dan challenge pada Formulir Publik.
-- `js/platform-admin.js` — pendaftaran lembaga dan kontak WhatsApp Admin awal.
-- `css/ui-enhancements.css` — tampilan popup, modal pilihan kanal, dan form verifikasi yang ringkas.
-- `index.html` — memuat simulator sebelum modul yang memakainya.
-- `service-worker.js` — memasukkan simulator ke cache shell offline versi `sizisnur-shell-20261214-verification-simulation-v1`.
+### Batas challenge
 
-## 7. Batas produksi
+TTL challenge verifikasi tetap 5 menit, maksimal 5 percobaan dan maksimal 3 kali kirim ulang. Cooldown pengiriman ditentukan backend melalui `retry_after`; contoh simulasi lokal menggunakan 60 detik. Nilai cooldown 30 detik yang digunakan pada OTP email tidak menjadi sumber cooldown WhatsApp. Batas TTL, percobaan, resend, dan status tetap menjadi bagian dari aturan bisnis SiZisNur.
 
-Semua state lokal dapat dibaca atau diubah oleh pemilik perangkat. Prototype belum menyediakan verifikasi provider, validasi challenge server-side, rate limit server, anti-enumeration, pencegahan replay, audit immutable, atau pengelolaan sesi terpusat. Sebelum produksi, challenge harus dibuat dan diverifikasi di backend serta terikat pada akun, tujuan, aksi, dan masa berlaku; email/WhatsApp harus dikirim melalui provider yang tervalidasi; dan semua pembatasan harus ditegakkan server-side. Integrasi PocketBase OAuth2 aktual baru boleh dilakukan setelah konfigurasi callback, validasi token, pengaitan identitas, dan kebijakan akun ditetapkan.
+## 4. Kontrak GOWA di sisi backend
 
-Gunakan data sintetis saja. Jangan memasukkan kontak, identitas, alamat, atau transaksi warga sungguhan ke prototype.
+Backend SiZisNur menjadi satu-satunya komponen yang berkomunikasi dengan GOWA. Integrasi server-side menggunakan autentikasi API GOWA dan device yang sudah dipasangkan. Contoh endpoint pengiriman pesan GOWA pada dokumentasi Quick Start adalah `POST /send/message`, dengan header `X-Device-Id` dan payload berisi nomor tujuan serta isi pesan. Kredensial GOWA mengikuti konfigurasi server dan tidak boleh diekspos ke PWA.
+
+- Situs resmi: https://gowaoss.dev/
+- Quick Start: https://gowaoss.dev/docs/quickstart
+- Authentication: https://gowaoss.dev/docs/authentication
+
+GOWA menangani transport WhatsApp. Pembuatan token, hash token, masa berlaku, retry/cooldown, tujuan bisnis, pencegahan replay, dan proses verifikasi merupakan tanggung jawab backend SiZisNur.
+
+## 5. Integrasi notifikasi WhatsApp
+
+Semua pengiriman WhatsApp produksi—Magic Link autentikasi, notifikasi transaksi, kartu Muzakki, pengingat, dan notifikasi operasional lain—harus menggunakan backend SiZisNur yang meneruskan pesan ke GOWA. Modul PWA tidak boleh mengakses endpoint GOWA secara langsung.
+
+Kontrak backend notifikasi umum yang disiapkan adapter adalah `POST /api/notifications/whatsapp`. Backend wajib memeriksa autentikasi/otorisasi, tenant dari sesi server, persetujuan komunikasi, tujuan yang sah, idempotency key/notification ID, dan template pesan. Antrean manual pada menu Notifikasi memanggil adapter ini ketika Admin memilih WhatsApp dan memberi persetujuan eksplisit. Tanpa backend terkonfigurasi, record berstatus simulasi lokal. Status `diterima-backend` hanya berarti permintaan masuk antrean backend, bukan bukti pesan terkirim/diterima perangkat. Pengiriman otomatis pada notifikasi kartu/transaksi lama masih simulasi dan tetap memerlukan desain consent serta delivery-state server.
+
+## 6. File dan tanggung jawab
+
+- `js/whatsapp-magic-link.js` — adapter PWA untuk request/confirm Magic Link, parsing `retry_after`, countdown tombol, deep-link token, dan kontrak notifikasi WhatsApp melalui backend. Mode tanpa konfigurasi backend hanya simulasi lokal.
+- `js/authentication.js` — state machine autentikasi akun dan penyelesaian challenge setelah konfirmasi POST.
+- `js/public-intake.js` — verifikasi identitas Portal Publik menggunakan challenge Magic Link yang sama, tanpa mengubah pencocokan identitas, tenant, kartu, atau transaksi.
+- `js/verification-simulation.js` — modal pesan WhatsApp demonstrasi, tombol buka tautan, dan tombol Konfirmasi.
+- `service-worker.js` — file adapter masuk shell cache versi baru; request dengan parameter `wa_magic_token` dilewatkan ke jaringan dan tidak dimasukkan ke cache shell.
+
+## 7. Batas keamanan prototype
+
+Tanpa backend SiZisNur dan konfigurasi GOWA, tidak ada pesan WhatsApp sungguhan yang dikirim. Challenge simulasi dan status bisnis lokal tidak membuktikan kepemilikan nomor. Jangan gunakan data pribadi warga atau kredensial nyata pada demo.
+
+Sebelum produksi, backend harus menyimpan hash token, menerapkan TTL dan one-time use, mengikat token ke challenge/purpose/tujuan/tenant, melakukan throttling per nomor/IP/perangkat, menerapkan anti-enumeration, melindungi endpoint dari CSRF/penyalahgunaan, memvalidasi signature/session, mencatat audit server, dan memastikan token tidak tampil di log/cache/analytics. PWA hanya boleh memulai POST konfirmasi dari interaksi pengguna yang eksplisit. GET, crawler, dan preview fetch harus read-only.

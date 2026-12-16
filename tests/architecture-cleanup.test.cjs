@@ -16,6 +16,7 @@ const settingsSource = read('js/prototype-settings.js')
 const platformAdminSource = read('js/platform-admin.js')
 const publicPortalSource = read('js/public-portal.js')
 const authenticationSource = read('js/authentication.js')
+const whatsappMagicLinkSource = read('js/whatsapp-magic-link.js')
 const qrImageSource = read('js/qr-image.js')
 const serviceWorkerSource = read('service-worker.js')
 
@@ -46,6 +47,11 @@ assert.doesNotMatch(revisionSource, /function (estimateZakat|transactionFormEsti
 assert.match(platformAdminSource, /A\.onDatabaseReplace\(refreshDatabaseReference\)/, 'platform console must refresh its database reference')
 assert.match(publicPortalSource, /A\.onDatabaseReplace\(/, 'public transparency portal must refresh its database reference')
 assert.match(authenticationSource, /A\.onDatabaseReplace\(/, 'authentication flow must refresh its database reference')
+assert.match(whatsappMagicLinkSource, /\/api\/auth\/whatsapp\/magic-link\/confirm/, 'WhatsApp Magic Link must use an explicit application confirmation endpoint')
+assert.match(whatsappMagicLinkSource, /\/api\/notifications\/whatsapp/, 'WhatsApp notifications must use the application backend adapter')
+assert.match(whatsappMagicLinkSource, /function retryAfterSeconds\(/, 'the adapter must expose retry_after parsing for request responses')
+assert.match(whatsappMagicLinkSource, /data-wa-magic-resend/, 'the adapter must wire the resend countdown to the WhatsApp link button')
+assert.doesNotMatch(whatsappMagicLinkSource, /X-Device-Id|Authorization:\s*Basic/i, 'GOWA credentials must stay outside the browser bundle')
 
 // These pages are rendered by V5. app.js retains only a tiny startup fallback,
 // while the corresponding live V5 implementations remain registered.
@@ -89,13 +95,15 @@ const orderedTerritoryIndexes = orderedTerritoryModules.map((script) => indexScr
 assert.ok(orderedTerritoryIndexes.every((index) => index >= 0), 'all territory modules must be declared by the shell')
 assert.deepEqual(orderedTerritoryIndexes, orderedTerritoryIndexes.map((_, index) => orderedTerritoryIndexes[0] + index), 'territory domain and presentation adapter must load between core and V5 in dependency order')
 assert.ok(indexScripts.length > 0, 'index.html should declare the application scripts')
+assert.ok(indexScripts.indexOf('js/whatsapp-magic-link.js') >= 0 && indexScripts.indexOf('js/whatsapp-magic-link.js') < indexScripts.indexOf('js/authentication.js'), 'WhatsApp adapter must load before authentication consumes it')
 for (const src of indexScripts) assert.ok(fs.existsSync(path.join(root, src)), `index script ${src} must exist`)
 const stylesheets = [...indexSource.matchAll(/<link[^>]+href=[\"']([^\"']+\"')[^>]*rel=[\"']stylesheet[\"']/g)].map((match) => match[1])
 for (const href of stylesheets) assert.ok(fs.existsSync(path.join(root, href)), `stylesheet ${href} must exist`)
 const shellBlock = serviceWorkerSource.match(/const SHELL = \[([\s\S]*?)\n\]/)?.[1] || ''
 const shellAssets = [...shellBlock.matchAll(/[\"'](\.\/[^\"']+)[\"']/g)].map((match) => match[1])
 assert.ok(shellAssets.length > 0, 'service worker shell should have cached resources')
-for (const asset of ['./js/domains/tenant-territories.js', './js/domains/transaction-calculator.js', './js/presentation/territory-forms.js']) assert.ok(shellAssets.includes(asset), `offline shell must cache modular runtime asset ${asset}`)
+for (const asset of ['./js/domains/tenant-territories.js', './js/domains/transaction-calculator.js', './js/presentation/territory-forms.js', './js/whatsapp-magic-link.js']) assert.ok(shellAssets.includes(asset), `offline shell must cache runtime asset ${asset}`)
+assert.match(serviceWorkerSource, /searchParams\.has\('wa_magic_token'\)/, 'Magic Link query URLs must bypass the service worker cache')
 for (const asset of shellAssets) assert.ok(fs.existsSync(path.join(root, asset.slice(2))), `service worker resource ${asset} must exist`)
 const manifest = JSON.parse(read('manifest.webmanifest'))
 for (const item of [...(manifest.icons || []), ...(manifest.screenshots || [])]) assert.ok(fs.existsSync(path.join(root, item.src)), `PWA manifest asset ${item.src} must exist`)
