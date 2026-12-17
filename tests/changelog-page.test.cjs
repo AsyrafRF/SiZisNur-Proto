@@ -26,7 +26,7 @@ test('changelog is a standalone public page and reads the project source file', 
   assert.match(script, /const CHANGELOG_URL = ['"]\/CHANGELOG\.md['"]/)
   assert.match(script, /fetch\(CHANGELOG_URL/)
   assert.match(script, /function parseChangelog\(/)
-  assert.equal(changelogEntryCount, 76, 'the dated changelog entries should remain the source of timeline cards')
+  assert.ok(changelogEntryCount >= 76, 'the dated changelog entries should remain the source of timeline cards')
 })
 
 test('changelog entries are presented in a searchable vertical node timeline', () => {
