@@ -182,6 +182,29 @@ function profileAvatarMarkup(record,extraClass=''){
  const photoUrl=/^https?:\/\/[^\s<>"']+$/i.test(candidate)?candidate:'';
  return `<span class="avatar ${e(extraClass)}" aria-label="Foto profil ${e(name)}">${e(initial)}${photoUrl?`<img class="avatar-photo" src="${e(photoUrl)}" alt="" referrerpolicy="no-referrer" loading="lazy" onerror="this.remove()">`:''}</span>`;
 }
+function identityPeekMarkup(record,label,roleOverride=''){
+ if(!record)return e(label??'—');
+ const name=String(record.name??record.displayName??'').trim();
+ if(!name)return e(label??'—');
+ const callName=String(record.callName||'').trim();
+ const role=String(roleOverride||record.role||(record.scope==='platform'?'Admin SiZisNur':'Pengguna')).trim();
+ const candidate=String(record.photoUrl||'').trim();
+ const photoUrl=/^https?:\/\/[^\s<>"']+$/i.test(candidate)?candidate:'';
+ const visible=label===undefined?displayName(record):String(label??'');
+ return `<button type="button" class="identity-peek-trigger" data-identity-peek-trigger data-identity-peek-name="${e(name)}" data-identity-peek-call-name="${e(callName)}" data-identity-peek-role="${e(role)}" data-identity-peek-photo="${e(photoUrl)}" aria-haspopup="true" aria-expanded="false" aria-label="Lihat profil ${e(name)}${role?`, ${e(role)}`:''}"><span>${e(visible)}</span></button>`;
+}
+function identityPeekUser(uid,label){
+ if(!uid)return e(label??'—');
+ const key=String(uid);
+ const record=db.users.find(item=>item.id===key&&item.tenantId===tenantId())||db.platformAdmins?.find(item=>item.id===key&&item.active!==false);
+ return record?identityPeekMarkup(record,label===undefined?displayName(record):label):e(label??'—');
+}
+function identityPeekByName(value){
+ const name=String(value??'').trim();
+ if(!name)return e(value??'—');
+ const matches=(db.users||[]).filter(item=>item.tenantId===tenantId()&&displayName(item)===name);
+ return matches.length===1?identityPeekMarkup(matches[0],name):e(name);
+}
 function who(uid){const u=db.users.find(x=>x.id===uid&&x.tenantId===tenantId());return u?displayName(u):'—'}
 function can(page){const p=PAGES[page],u=user();if(!u||!p)return false;if(page==='workbook'&&u.tenantId!=='TN-ANNUR')return false;return p[2]==='Semua'||p[2].includes(u.role)}
 function check(page){if(!can(page))throw Error('Role ini tidak memiliki izin pada modul tersebut (simulasi).')}
@@ -249,6 +272,88 @@ function table(headers, rows, empty = 'Belum ada data') {
  tableRegistry.set(id, { headers: safeHeaders, rows: safeRows, empty });
  return renderTableBlock(id);
 }
+let identityPeekPopover=null;
+let identityPeekTrigger=null;
+let identityPeekPinned=false;
+let identityPeekCloseTimer=null;
+function identityPeekInitials(name){return String(name||'Pengguna').trim().split(/\s+/).filter(Boolean).slice(0,2).map(part=>part[0]).join('').toLocaleUpperCase('id-ID')||'P'}
+function ensureIdentityPeekPopover(){
+ if(identityPeekPopover)return identityPeekPopover;
+ identityPeekPopover=document.createElement('div');
+ identityPeekPopover.className='identity-peek-popover';
+ identityPeekPopover.id='identity-peek-popover';
+ identityPeekPopover.setAttribute('role','tooltip');
+ identityPeekPopover.setAttribute('data-identity-peek-popover','');
+ identityPeekPopover.hidden=true;
+ document.body.appendChild(identityPeekPopover);
+ return identityPeekPopover;
+}
+function closeIdentityPeek(){
+ if(identityPeekCloseTimer){clearTimeout(identityPeekCloseTimer);identityPeekCloseTimer=null}
+ if(identityPeekTrigger){identityPeekTrigger.setAttribute?.('aria-expanded','false');identityPeekTrigger.removeAttribute?.('aria-describedby')}
+ if(identityPeekPopover){identityPeekPopover.hidden=true;identityPeekPopover.setAttribute('aria-hidden','true')}
+ identityPeekTrigger=null;
+ identityPeekPinned=false;
+}
+function openIdentityPeek(trigger,pinned=false){
+ if(!trigger)return;
+ if(identityPeekCloseTimer){clearTimeout(identityPeekCloseTimer);identityPeekCloseTimer=null}
+ const popover=ensureIdentityPeekPopover();
+ const name=String(trigger.dataset?.identityPeekName||'Pengguna');
+ const callName=String(trigger.dataset?.identityPeekCallName||'').trim();
+ const role=String(trigger.dataset?.identityPeekRole||'Pengguna');
+ const photo=String(trigger.dataset?.identityPeekPhoto||'');
+ const showCallName=callName&&callName.toLocaleLowerCase('id-ID')!==name.toLocaleLowerCase('id-ID');
+ const imageMarkup=photo?`<img class="avatar-photo" src="${e(photo)}" alt="" referrerpolicy="no-referrer" loading="lazy" onerror="this.remove()">`:'';
+ popover.innerHTML=`<div class="identity-peek-card"><span class="avatar identity-peek-avatar">${e(identityPeekInitials(name))}${imageMarkup}</span><span class="identity-peek-copy"><b>${e(name)}</b>${showCallName?`<small>Panggilan: ${e(callName)}</small>`:''}<span class="identity-peek-role">${e(role)}</span></span></div>`;
+ popover.hidden=false;
+ popover.setAttribute('aria-hidden','false');
+ if(identityPeekTrigger&&identityPeekTrigger!==trigger){identityPeekTrigger.setAttribute?.('aria-expanded','false');identityPeekTrigger.removeAttribute?.('aria-describedby')}
+ identityPeekTrigger=trigger;
+ identityPeekPinned=Boolean(pinned);
+ trigger.setAttribute?.('aria-expanded','true');
+ trigger.setAttribute?.('aria-describedby','identity-peek-popover');
+ const rect=trigger.getBoundingClientRect?.();
+ if(rect){
+  const bounds=popover.getBoundingClientRect?.()||{width:292,height:76};
+  const width=bounds.width||292;
+  const height=bounds.height||76;
+  const left=Math.max(12,Math.min(window.innerWidth-width-12,rect.left));
+  const below=window.innerHeight-rect.bottom;
+  const top=below>=height+12||rect.top<height+12?Math.min(window.innerHeight-height-12,rect.bottom+8):Math.max(12,rect.top-height-8);
+  popover.style.left=`${left}px`;
+  popover.style.top=`${top}px`;
+ }
+}
+function scheduleIdentityPeekClose(){
+ if(identityPeekPinned)return;
+ if(identityPeekCloseTimer)clearTimeout(identityPeekCloseTimer);
+ identityPeekCloseTimer=setTimeout(()=>{identityPeekCloseTimer=null;closeIdentityPeek()},150);
+}
+document.addEventListener('pointerover',event=>{
+ if(event.pointerType==='touch')return;
+ const trigger=event.target?.closest?.('[data-identity-peek-trigger]');
+ if(trigger)openIdentityPeek(trigger,false);
+ else if(event.target?.closest?.('[data-identity-peek-popover]')&&identityPeekCloseTimer){clearTimeout(identityPeekCloseTimer);identityPeekCloseTimer=null}
+});
+document.addEventListener('pointerout',event=>{
+ const fromTrigger=event.target?.closest?.('[data-identity-peek-trigger]');
+ const fromPopover=event.target?.closest?.('[data-identity-peek-popover]');
+ const related=event.relatedTarget;
+ if(fromTrigger&&(related?.closest?.('[data-identity-peek-popover]')||related?.closest?.('[data-identity-peek-trigger]')===fromTrigger))return;
+ if(fromPopover&&related?.closest?.('[data-identity-peek-trigger]'))return;
+ if(fromTrigger||fromPopover)scheduleIdentityPeekClose();
+});
+document.addEventListener('focusin',event=>{
+ const trigger=event.target?.closest?.('[data-identity-peek-trigger]');
+ if(trigger)openIdentityPeek(trigger,false);
+});
+document.addEventListener('focusout',event=>{
+ if(event.target?.closest?.('[data-identity-peek-trigger]'))scheduleIdentityPeekClose();
+});
+document.addEventListener('keydown',event=>{if(event.key==='Escape'&&identityPeekPopover&&!identityPeekPopover.hidden)closeIdentityPeek()});
+window.addEventListener('scroll',()=>{if(identityPeekPopover&&!identityPeekPopover.hidden)closeIdentityPeek()},{passive:true});
+window.addEventListener('resize',()=>{if(identityPeekPopover&&!identityPeekPopover.hidden)closeIdentityPeek()});
 function stat(label,value,detail,icon='◈'){return `<article class="card stat"><div class="top"><span>${label}</span><span class="stat-icon">${icon}</span></div><strong>${value}</strong><small>${detail||'Data simulasi'}</small></article>`}
 const MODAL_DRAFT_PREFIX='sizisnur.modalDraft.v1:';
 function modalDraftKey(form){
@@ -416,7 +521,7 @@ function accountDeletionRequestsPanel(){
   const targetName=target?displayName(target):String(request.userName||'Akun tidak ditemukan');
   const status=tag(request.status||'menunggu');
   const actions=request.status==='menunggu'?`${btn('Setujui','user-deletion-approve','sm',`data-id="${e(request.id)}"`)} ${btn('Tolak','user-deletion-reject','sm danger',`data-id="${e(request.id)}"`)}`:'—';
-  return [`<b>${e(targetName)}</b><div class="tiny mono">${e(request.userId||'')}</div>`,e(request.role||target?.role||'—'),prettyDate(request.requestedAt),status,actions];
+  return [`${target?identityPeekMarkup(target,targetName):`<b>${e(targetName)}</b>`}<div class="tiny mono">${e(request.userId||'')}</div>`,e(request.role||target?.role||'—'),prettyDate(request.requestedAt),status,actions];
  });
  return `<section class="card account-deletion-requests"><div class="card-top"><div><h3>Persetujuan penghapusan akun Panitia</h3><p class="caption">Permintaan dari role selain Admin hanya dapat diputuskan oleh Admin Lembaga yang sama.</p></div><span class="tag info">${requests.filter(item=>item.status==='menunggu').length} menunggu</span></div>${rows.length?table(['Pemohon','Peran','Diajukan','Status','Tindakan'],rows):'<div class="empty-state">Belum ada permintaan penghapusan akun Panitia pada Lembaga ini.</div>'}<div class="alert light">Menyetujui permintaan akan menonaktifkan akses akun. Riwayat transaksi, shift, setoran, distribusi, dan audit terkait tetap dipertahankan agar relasi operasional tidak rusak. Karena belum ada backend, antrean persetujuan tersimpan di browser prototype yang sama dan tidak mengirim notifikasi otomatis.</div></section>`;
 }
@@ -451,7 +556,7 @@ function usersPage(){
   const pending=hasPendingAccountDeletionRequest(u);
   const status=u.deletionStatus==='deleted'?'<span class="tag bad">akun dihapus</span>':pending?'<span class="tag warn">hapus menunggu</span>':tag(u.active?'aktif':'nonaktif');
   const actions=u.deletionStatus==='deleted'?'—':pending?'<span class="tag warn">proses penghapusan</span>':`${btn('Edit','user-edit','sm',`data-id="${u.id}"`)} ${u.id!==user().id?btn(u.active?'Nonaktifkan':'Aktifkan','user-toggle','sm',`data-id="${u.id}"`):''}`;
-  return [`<b>${e(displayName(u))}</b><div class="tiny mono">${e(u.id)}</div>`,e(u.email||'—'),e(u.phone||'Belum diisi'),tag(u.emailVerifiedAt?'terverifikasi':'belum diverifikasi'),tag(u.phoneVerifiedAt?'terverifikasi':'belum diverifikasi'),tag(u.role),status,actions];
+  return [`${identityPeekMarkup(u,displayName(u))}<div class="tiny mono">${e(u.id)}</div>`,e(u.email||'—'),e(u.phone||'Belum diisi'),tag(u.emailVerifiedAt?'terverifikasi':'belum diverifikasi'),tag(u.phoneVerifiedAt?'terverifikasi':'belum diverifikasi'),tag(u.role),status,actions];
  });
  return `${boxhead('Manajemen Akun & Role','Admin lembaga mengelola akun Panitia. Email dan nomor WhatsApp wajib diisi; identitas yang sama boleh memiliki role berbeda, tetapi tidak boleh terduplikasi pada role yang sama.',btn('Tambah pengguna','user-new','primary'))}<div class="alert light">Pencegahan duplikasi berlaku per Lembaga dan per role berdasarkan email atau nomor WhatsApp yang dinormalisasi. Nama bukan kunci unik. Jika dua orang berbeda memiliki nama sama, gunakan Nama panggilan / penanda agar mudah dibedakan. Kolom verifikasi menampilkan status kontak. Akun baru dan kontak yang berubah diverifikasi melalui satu kanal pilihan (email atau WhatsApp); nomor harus terdaftar di WhatsApp. SMS tidak didukung. Simulasi tidak mengirim pesan sungguhan.</div><div class="card">${table(['Pengguna','Email','Nomor WhatsApp','Verifikasi Email','Verifikasi WhatsApp','Peran','Status','Aksi'],rows)}</div>${accountDeletionRequestsPanel()}`;
 }
@@ -700,6 +805,14 @@ if(openSide?.classList?.contains('open')&&!ev.target.closest('#side')&&!ev.targe
  openSide.classList.remove('open');
  document.body.classList.remove('nav-open');
 }
+const identityTrigger = ev.target.closest('[data-identity-peek-trigger]');
+if(identityTrigger){
+ ev.preventDefault();
+ if(identityPeekTrigger===identityTrigger&&identityPeekPinned)closeIdentityPeek();
+ else openIdentityPeek(identityTrigger,true);
+ return;
+}
+if(identityPeekPopover&&!identityPeekPopover.hidden&&!ev.target.closest('[data-identity-peek-popover]'))closeIdentityPeek();
 const pageButton = ev.target.closest('[data-table-page]');
 if (pageButton) {
  const component = pageButton.closest('[data-table-component]');
@@ -828,7 +941,7 @@ const _render=render;render=function(){document.body.classList.toggle('dark',loc
 if(state.page!=='settings'&&state.ruleEditMode){state.ruleEditMode=false;state.ruleDraft=null;state.ruleReplaySourceId=null;state.pendingRuleUpdate=null}
 if(state.page==='landing'){document.getElementById('app').innerHTML=landingView();renderModal();return}
 if(state.page==='platform')state.page='public';if(state.page==='public'){document.getElementById('app').innerHTML=publicView(!!user());renderModal();return}_render()};
-window.__SiZisNurBridge={get db(){return db},set db(v){replaceDatabase(v)},onDatabaseReplace,get seed(){return seed},get seedMultiTenant(){return seedMultiTenant},get DBKEY(){return DBKEY},get SESSIONKEY(){return SESSIONKEY},get THEMEKEY(){return THEMEKEY},get state(){return state},get session(){return session},set session(v){session=v},get ROLES(){return ROLES},get PAGES(){return PAGES},get user(){return user},get tenant(){return tenant},get tenantId(){return tenantId},get scoped(){return scoped},set scoped(fn){if(typeof fn!=='function')throw new TypeError('Scoped helper must be a function');scoped=fn},get activePeriod(){return activePeriod},get rule(){return rule},get person(){return person},get displayName(){return displayName},get profileAvatarMarkup(){return profileAvatarMarkup},get who(){return who},get now(){return now},get today(){return today},get id(){return id},get e(){return e},get rup(){return rup},get kg(){return kg},get tag(){return tag},get fld(){return fld},get sel(){return sel},get textarea(){return textarea},get btn(){return btn},get boxhead(){return boxhead},get stat(){return stat},get table(){return table},get paginateRows(){return paginateRows},get tablePageSize(){return TABLE_PAGE_SIZE},get modal(){return modal},get render(){return render},get persist(){return persist},get aud(){return aud},set aud(fn){aud=fn},get toast(){return toast},get navigate(){return navigate},get login(){return login},get logout(){return logout},get requestLogout(){return requestLogout},get metrics(){return metrics},get transactionTotals(){return transactionTotals},get receiptHtml(){return receiptHtml},get publicView(){return publicView},get verifiedResult(){return verifiedResult},get printWindow(){return printWindow},get qr(){return qr},get downloadFile(){return downloadFile},get csv(){return csv},get can(){return can},get renderPage(){return renderPage},get settingsPage(){return settingsPage},get ruleSnapshot(){return ruleSnapshot},get ruleHistoryForTenant(){return ruleHistoryForTenant},get requestRuleSave(){return requestRuleSave},get applyPendingRuleUpdate(){return applyPendingRuleUpdate},get tenantPage(){return tenantPage},get transactionsPage(){return transactionsPage},get depositsPage(){return depositsPage},get distributionPage(){return distributionPage},get helpPage(){return helpPage},get landingView(){return landingView},get dashboard(){return dashboard},get auditPage(){return auditPage},get reportsPage(){return reportsPage},get allocationPage(){return allocationPage},get mustahikPage(){return mustahikPage},get mustahikModal(){return mustahikModal},get saveModalDraft(){return saveModalDraft},get saveModalDrafts(){return saveModalDrafts},get restoreModalDraft(){return restoreModalDraft},get restoreModalDrafts(){return restoreModalDrafts},get clearModalDraft(){return clearModalDraft},set(name,fn){if(name==='renderPage')renderPage=fn;else if(name==='can')can=fn;else if(name==='assertRole')assertRole=fn;else if(name==='tenantId')tenantId=fn;else if(name==='scoped'){if(typeof fn!=='function')throw new TypeError('Scoped helper must be a function');scoped=fn}else if(name==='login')login=fn;else if(name==='logout')logout=fn;else if(name==='transactionTotals')transactionTotals=fn;else if(name==='metrics')metrics=fn;else if(name==='transactionsPage')transactionsPage=fn;else if(name==='depositsPage')depositsPage=fn;else if(name==='distributionPage')distributionPage=fn;else if(name==='helpPage')helpPage=fn;else if(name==='landingView')landingView=fn;else if(name==='dashboard')dashboard=fn;else if(name==='auditPage')auditPage=fn;else if(name==='reportsPage')reportsPage=fn;else if(name==='tenantPage')tenantPage=fn;else if(name==='allocationPage')allocationPage=fn;else if(name==='mustahikPage')mustahikPage=fn;else if(name==='render')render=fn;else if(name==='settingsPage')settingsPage=fn;else if(name==='publicView')publicView=fn;else if(name==='receiptHtml')receiptHtml=fn;else if(name==='verifiedResult')verifiedResult=fn;else if(name==='auditHash')window.__SiZisNurAuditHash=fn;else if(name==='auditVerify')window.__SiZisNurAuditVerify=fn;else throw Error('Unknown SiZisNur extension hook '+name)}};
+window.__SiZisNurBridge={get db(){return db},set db(v){replaceDatabase(v)},onDatabaseReplace,get seed(){return seed},get seedMultiTenant(){return seedMultiTenant},get DBKEY(){return DBKEY},get SESSIONKEY(){return SESSIONKEY},get THEMEKEY(){return THEMEKEY},get state(){return state},get session(){return session},set session(v){session=v},get ROLES(){return ROLES},get PAGES(){return PAGES},get user(){return user},get tenant(){return tenant},get tenantId(){return tenantId},get scoped(){return scoped},set scoped(fn){if(typeof fn!=='function')throw new TypeError('Scoped helper must be a function');scoped=fn},get activePeriod(){return activePeriod},get rule(){return rule},get person(){return person},get displayName(){return displayName},get profileAvatarMarkup(){return profileAvatarMarkup},get identityPeekMarkup(){return identityPeekMarkup},get identityPeekUser(){return identityPeekUser},get identityPeekByName(){return identityPeekByName},get who(){return who},get now(){return now},get today(){return today},get id(){return id},get e(){return e},get rup(){return rup},get kg(){return kg},get tag(){return tag},get fld(){return fld},get sel(){return sel},get textarea(){return textarea},get btn(){return btn},get boxhead(){return boxhead},get stat(){return stat},get table(){return table},get paginateRows(){return paginateRows},get tablePageSize(){return TABLE_PAGE_SIZE},get modal(){return modal},get render(){return render},get persist(){return persist},get aud(){return aud},set aud(fn){aud=fn},get toast(){return toast},get navigate(){return navigate},get login(){return login},get logout(){return logout},get requestLogout(){return requestLogout},get metrics(){return metrics},get transactionTotals(){return transactionTotals},get receiptHtml(){return receiptHtml},get publicView(){return publicView},get verifiedResult(){return verifiedResult},get printWindow(){return printWindow},get qr(){return qr},get downloadFile(){return downloadFile},get csv(){return csv},get can(){return can},get renderPage(){return renderPage},get settingsPage(){return settingsPage},get ruleSnapshot(){return ruleSnapshot},get ruleHistoryForTenant(){return ruleHistoryForTenant},get requestRuleSave(){return requestRuleSave},get applyPendingRuleUpdate(){return applyPendingRuleUpdate},get tenantPage(){return tenantPage},get transactionsPage(){return transactionsPage},get depositsPage(){return depositsPage},get distributionPage(){return distributionPage},get helpPage(){return helpPage},get landingView(){return landingView},get dashboard(){return dashboard},get auditPage(){return auditPage},get reportsPage(){return reportsPage},get allocationPage(){return allocationPage},get mustahikPage(){return mustahikPage},get mustahikModal(){return mustahikModal},get saveModalDraft(){return saveModalDraft},get saveModalDrafts(){return saveModalDrafts},get restoreModalDraft(){return restoreModalDraft},get restoreModalDrafts(){return restoreModalDrafts},get clearModalDraft(){return clearModalDraft},set(name,fn){if(name==='renderPage')renderPage=fn;else if(name==='can')can=fn;else if(name==='assertRole')assertRole=fn;else if(name==='tenantId')tenantId=fn;else if(name==='scoped'){if(typeof fn!=='function')throw new TypeError('Scoped helper must be a function');scoped=fn}else if(name==='login')login=fn;else if(name==='logout')logout=fn;else if(name==='transactionTotals')transactionTotals=fn;else if(name==='metrics')metrics=fn;else if(name==='transactionsPage')transactionsPage=fn;else if(name==='depositsPage')depositsPage=fn;else if(name==='distributionPage')distributionPage=fn;else if(name==='helpPage')helpPage=fn;else if(name==='landingView')landingView=fn;else if(name==='dashboard')dashboard=fn;else if(name==='auditPage')auditPage=fn;else if(name==='reportsPage')reportsPage=fn;else if(name==='tenantPage')tenantPage=fn;else if(name==='allocationPage')allocationPage=fn;else if(name==='mustahikPage')mustahikPage=fn;else if(name==='render')render=fn;else if(name==='settingsPage')settingsPage=fn;else if(name==='publicView')publicView=fn;else if(name==='receiptHtml')receiptHtml=fn;else if(name==='verifiedResult')verifiedResult=fn;else if(name==='auditHash')window.__SiZisNurAuditHash=fn;else if(name==='auditVerify')window.__SiZisNurAuditVerify=fn;else throw Error('Unknown SiZisNur extension hook '+name)}};
 window.__SIZISNUR_MUSTAHIK_IDS={ensure:ensureMustahikRegistrationId,migrate:migrateMustahikRegistrationIds,next:nextMustahikRegistrationId,date:mustahikRegistrationDate};
 render();
 })();

@@ -1,5 +1,14 @@
 # Changelog SiZisNur Prototype
 
+## Pratinjau identitas pada sumber input dan aktor — 17 Desember 2026
+
+- Menambahkan helper presentasi identitas terpusat pada `js/app.js` untuk menampilkan pratinjau foto profil, nama lengkap, nama panggilan bila tersedia, dan role saat label sumber input atau aktor dipilih. Avatar menggunakan inisial sebagai fallback jika foto profil tidak tersedia; URL foto dibatasi pada protokol `http`/`https`.
+- Mendukung pratinjau melalui hover pada perangkat desktop, tap/klik untuk mempertahankan pratinjau pada perangkat sentuh, serta fokus keyboard dan tombol Escape. Pratinjau dilengkapi atribut aksesibilitas, penutupan saat area di luar dipilih atau viewport bergulir/berubah ukuran, dan styling yang mengikuti tema aplikasi.
+- Mengintegrasikan pratinjau pada sumber dan aktor di daftar transaksi, dashboard dan riwayat Muzakki, detail/verifikasi transaksi, aktivitas shift, setoran dan pemeriksaan rekening, jurnal, koreksi, batch/distribusi, laporan, audit, pengelolaan akun lembaga, permintaan penghapusan akun, serta konsol Admin SiZisNur.
+- Menambahkan resolusi identitas sumber transaksi berdasarkan relasi person/akun dan ID actor yang sudah tersedia. Pencarian akun dibatasi pada tenant transaksi atau lingkup platform yang sesuai; label lama tetap ditampilkan tanpa pratinjau bila relasi aktor tidak tersedia atau tidak dapat dipastikan, sehingga nama yang ambigu tidak dikaitkan secara spekulatif.
+- Mempertahankan label sumber transaksi, ID relasi, status dan alur transaksi, aturan role, serta isolasi tenant yang sudah ada. Pratinjau hanya mengubah lapisan presentasi; struk cetak/PDF dan keluaran cetak tetap menggunakan label teks biasa agar markup interaktif tidak masuk ke dokumen.
+- Memperbarui cache Service Worker ke `sizisnur-shell-20261217-identity-peek-v1` dan menambahkan tes regresi untuk interaksi hover/tap/keyboard, kelengkapan metadata profil, batas tenant pada resolusi actor, serta pemisahan tampilan interaktif dan struk cetak.
+
 ## GOWA WhatsApp API Gateway dan Magic Link dua tahap — 16 Desember 2026
 
 - Mengganti seluruh referensi integrasi WhatsApp lama (FlowKirim) menjadi **GOWA** sebagai gateway server-side untuk autentikasi verifikasi dan notifikasi. PWA tidak menyimpan kredensial GOWA dan hanya berkomunikasi dengan endpoint backend SiZisNur.

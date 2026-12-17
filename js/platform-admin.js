@@ -160,9 +160,9 @@
         </div><div class="form-actions"><button class="btn primary" type="submit">Simpan profil lembaga</button></div></form>
           <div class="mini-list"><div class="mini-item"><span>ID unik lembaga</span><b class="mono">${esc(tenant.publicCode || tenant.id)}</b></div><div class="mini-item"><span>Status</span>${badge(tenant.status)}</div><div class="mini-item"><span>Jumlah pengguna</span><b>${fmt(metrics.users)}</b></div><div class="mini-item"><span>Admin lembaga</span><b>${fmt(metrics.admins)}</b></div></div>
         </section>
-        <section class="card"><h3>Akun Admin lembaga</h3>${admins.length ? A.table(['Nama','Email','Status'], admins.map((user) => [esc(A.displayName(user)),esc(user.email),badge(user.active?'aktif':'nonaktif')])) : '<div class="empty">Belum ada Admin lembaga.</div>'}<div class="alert light">Admin lembaga mengelola tarif, periode, akun panitia, dan operasional lembaganya. Admin SiZisNur tidak mengubah keputusan zakat maupun data transaksi.</div></section>
+        <section class="card"><h3>Akun Admin lembaga</h3>${admins.length ? A.table(['Nama','Email','Status'], admins.map((user) => [A.identityPeekMarkup(user,A.displayName(user)),esc(user.email),badge(user.active?'aktif':'nonaktif')])) : '<div class="empty">Belum ada Admin lembaga.</div>'}<div class="alert light">Admin lembaga mengelola tarif, periode, akun panitia, dan operasional lembaganya. Admin SiZisNur tidak mengubah keputusan zakat maupun data transaksi.</div></section>
       </div>
-      <section class="card"><h3>Ringkasan pengguna lembaga</h3>${A.table(['Nama','Peran','Email','Status'], members.map((user) => [esc(A.displayName(user)),badge(user.role),esc(user.email),badge(user.active?'aktif':'nonaktif')]))}</section>`
+      <section class="card"><h3>Ringkasan pengguna lembaga</h3>${A.table(['Nama','Peran','Email','Status'], members.map((user) => [A.identityPeekMarkup(user,A.displayName(user)),badge(user.role),esc(user.email),badge(user.active?'aktif':'nonaktif')]))}</section>`
   }
 
   function platformApplications() {
@@ -177,13 +177,13 @@
 
   function platformUsers() {
     const rows = db.users.map((user) => [
-      `<b>${esc(A.displayName(user))}</b><div class="tiny mono">${esc(user.id)}</div>`, esc(tenantName(user.tenantId)), badge(user.role), esc(user.email || '—'), badge(user.active ? 'aktif' : 'nonaktif'),
+      `${A.identityPeekMarkup(user,A.displayName(user))}<div class="tiny mono">${esc(user.id)}</div>`, esc(tenantName(user.tenantId)), badge(user.role), esc(user.email || '—'), badge(user.active ? 'aktif' : 'nonaktif'),
       `<button class="btn sm" type="button" data-root-action="user-toggle" data-id="${esc(user.id)}">${user.active ? 'Nonaktifkan' : 'Aktifkan'}</button>`,
     ])
     return `${A.boxhead('Akun Pengguna Lembaga', 'Pantau akun di seluruh lembaga. Akun root dipisahkan dan tidak tercampur dalam daftar pengguna lembaga.')}
       <div class="alert warn">Aksi nonaktifkan akun hanya mengubah status login demo. Tidak menghapus histori aktivitas atau data transaksi.</div>
       <section class="card">${A.table(['Pengguna','Lembaga','Peran','Email','Status','Aksi'], rows, 'Belum ada akun lembaga.')}</section>
-      <section class="card"><h3>Akun root terpisah</h3>${A.table(['Nama','Email','Lingkup','Status'], db.platformAdmins.map((user) => [esc(user.name),esc(user.email),badge('platform / root'),badge(user.active?'aktif':'nonaktif')]))}</section>`
+      <section class="card"><h3>Akun root terpisah</h3>${A.table(['Nama','Email','Lingkup','Status'], db.platformAdmins.map((user) => [A.identityPeekMarkup(user,user.name),esc(user.email),badge('platform / root'),badge(user.active?'aktif':'nonaktif')]))}</section>`
   }
 
   function platformSettings() {
@@ -215,7 +215,7 @@
 
   function platformAudit() {
     return `${A.boxhead('Audit Aktivitas Platform', 'Mencatat perubahan yang dilakukan melalui konsol Admin SiZisNur. Audit root dipisahkan dari audit operasional lembaga.')}
-      <section class="card">${A.table(['Waktu','Aktor','Aktivitas','Rincian'], db.platformAudit.map((item) => [date(item.at),esc(item.actorName),badge(item.type),esc(item.detail)]), 'Belum ada aktivitas root.')}</section>`
+      <section class="card">${A.table(['Waktu','Aktor','Aktivitas','Rincian'], db.platformAudit.map((item) => [date(item.at),A.identityPeekUser(item.actorId,item.actorName),badge(item.type),esc(item.detail)]), 'Belum ada aktivitas root.')}</section>`
   }
 
   const SUPPORT_STATUS_LABELS = {

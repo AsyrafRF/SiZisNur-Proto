@@ -13,6 +13,8 @@ const landing = read('js/revision-v5.js')
 const publicPages = read('js/site-pages.js')
 const serviceWorker = read('service-worker.js')
 const changelog = read('CHANGELOG.md')
+const changelogEntryCount = (changelog.match(/^##\s+/gm) || []).length
+const newestChangelogDate = changelog.match(/^##\s+.*[—–-]\s*(\d{1,2}\s+\w+\s+\d{4})\s*$/m)?.[1] || ''
 const vercel = JSON.parse(read('vercel.json'))
 const netlify = read('netlify.toml')
 
@@ -24,7 +26,7 @@ test('changelog is a standalone public page and reads the project source file', 
   assert.match(script, /const CHANGELOG_URL = ['"]\/CHANGELOG\.md['"]/)
   assert.match(script, /fetch\(CHANGELOG_URL/)
   assert.match(script, /function parseChangelog\(/)
-  assert.equal((changelog.match(/^##\s+/gm) || []).length, 75, 'all top-level changelog entries should remain the source of timeline cards')
+  assert.equal(changelogEntryCount, 76, 'the dated changelog entries should remain the source of timeline cards')
 })
 
 test('changelog entries are presented in a searchable vertical node timeline', () => {
@@ -53,7 +55,7 @@ test('changelog remains a static document outside the SPA fallback routes', () =
 })
 
 test('changelog page and markdown source are included in the offline shell cache', () => {
-  assert.match(serviceWorker, /sizisnur-shell-20261216-gowa-magic-link-v1/)
+  assert.match(serviceWorker, /sizisnur-shell-20261217-identity-peek-v1/)
   for (const asset of ['./CHANGELOG.md', './changelog/', './changelog/index.html', './changelog/changelog.css', './changelog/changelog.js']) {
     assert.ok(serviceWorker.includes(`'${asset}'`), `offline shell should cache ${asset}`)
   }
@@ -123,11 +125,11 @@ test('runtime parser renders every dated heading as a timeline node', async () =
   await new Promise((resolve) => setImmediate(resolve))
 
   const timeline = document.getElementById('changelog-timeline').innerHTML
-  assert.equal((timeline.match(/<details class="sn-timeline-entry"/g) || []).length, 75)
+  assert.equal((timeline.match(/<details class="sn-timeline-entry"/g) || []).length, changelogEntryCount)
   assert.match(timeline, /Grafik Tren Penerimaan Harian pada Dashboard/)
   assert.match(timeline, /Workbook 1447H\/2026M/)
-  assert.match(document.getElementById('source-updated').textContent, /16 Desember 2026/)
-  assert.equal(document.getElementById('entry-count').textContent, '75')
+  assert.equal(document.getElementById('source-updated').textContent, `Pembaruan terakhir · ${newestChangelogDate}`)
+  assert.equal(document.getElementById('entry-count').textContent, String(changelogEntryCount))
   assert.equal(document.getElementById('load-state').hidden, true)
 })
 

@@ -7,6 +7,7 @@ const root = path.resolve(__dirname, '..')
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8')
 const html = read('index.html')
 const enhancer = read('js/ui-enhancements.js')
+const app = read('js/app.js')
 const landing = read('js/revision-v5.js')
 const styles = read('css/ui-enhancements.css')
 const serviceWorker = read('service-worker.js')
@@ -42,7 +43,21 @@ test('Landing page has AOS reveals, floating hero preview, and an interactive lo
 })
 
 test('New UI assets are included in the versioned offline application shell', () => {
-  assert.match(serviceWorker, /sizisnur-shell-20261216-gowa-magic-link-v1/)
+  assert.match(serviceWorker, /sizisnur-shell-20261217-identity-peek-v1/)
   assert.match(serviceWorker, /\.\/css\/ui-enhancements\.css/)
   assert.match(serviceWorker, /\.\/js\/ui-enhancements\.js/)
+})
+
+
+test('Actor identity previews support hover, touch, keyboard focus, and accessible profile details', () => {
+  assert.match(app, /document\.addEventListener\('pointerover'/, 'desktop hover opens an identity preview')
+  assert.match(app, /event\.pointerType==='touch'/, 'touch pointer hover is ignored so tap controls the preview')
+  assert.match(app, /openIdentityPeek\(identityTrigger,true\)/, 'tap/click pins the identity preview')
+  assert.match(app, /document\.addEventListener\('focusin'/, 'keyboard focus opens the same preview')
+  assert.match(app, /event\.key==='Escape'/, 'Escape closes an open preview')
+  assert.match(app, /data-identity-peek-call-name/, 'identity preview carries the optional call-name')
+  assert.match(app, /data-identity-peek-photo/, 'identity preview carries a profile photo URL')
+  assert.match(app, /data-identity-peek-role/, 'identity preview carries the actor role')
+  assert.match(styles, /\.identity-peek-trigger:focus-visible/, 'preview trigger has a visible keyboard focus state')
+  assert.match(styles, /\.identity-peek-popover\[hidden\]/, 'closed preview is removed from layout')
 })

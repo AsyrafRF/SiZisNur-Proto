@@ -56,7 +56,7 @@ test('maintenance remains a shared SPA page controlled by root platform settings
 
 test('service worker precaches Coming Soon and the SPA maintenance stylesheet', () => {
   const sw = read('service-worker.js')
-  assert.match(sw, /sizisnur-shell-20261216-gowa-magic-link-v1/)
+  assert.match(sw, /sizisnur-shell-20261217-identity-peek-v1/)
   for (const asset of [
     './coming-soon/', './coming-soon/index.html', './coming-soon/coming-soon.css',
     './coming-soon/coming-soon.js', './css/maintenance-page.css',

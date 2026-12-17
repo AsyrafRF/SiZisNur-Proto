@@ -250,7 +250,7 @@ assert.match(appSource, /function maybeConfirmExcess/);
 assert.match(appSource, /function openSelfTransaction\(\)[\s\S]*?transactionCalculatorFields\('self'/);
 assert.match(appSource, /function openOperatorTransactionModal\(\)[\s\S]*?transactionCalculatorFields\('operator'/);
 assert.match(appSource, /__SIZISNUR_OPEN_OPERATOR_TRANSACTION/);
-assert.match(appSource, /function receiptMarkupV5\(tx\)/);
+assert.match(appSource, /function receiptMarkupV5\(tx(?:,\s*interactiveSource\s*=\s*true)?\)/);
 assert.match(appSource, /line\.unitLabel/);
 assert.match(appSource, /function formatInputValue\(input\)/);
 assert.equal((appSource.match(/delete parentForm\.dataset\.excessDecision/g) || []).length, 2, 'editing any shared transaction field must invalidate a previous excess-confirmation choice and require re-confirmation');
