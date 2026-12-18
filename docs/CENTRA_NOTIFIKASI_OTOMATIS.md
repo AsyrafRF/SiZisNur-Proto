@@ -6,7 +6,7 @@ Tanggal pembaruan: 18 Desember 2026
 
 Menu **Notifikasi** pada Admin Lembaga adalah pusat monitoring event sistem, bukan alat broadcast. Tidak ada composer, penerima bebas, input isi pesan, atau tindakan kirim manual. Admin dapat melihat antrean, memfilter status, membuka preview, dan membatalkan job yang belum mulai diproses. Pembatalan selalu meminta konfirmasi.
 
-Implementasi pada ZIP ini berjalan di browser dengan schema V5 dan `localStorage`. Modul `js/features/notification-center.js` mengelola representasi antrean dan dipanggil dari event bisnis V5. Ia belum mengirim email atau WhatsApp sungguhan; pengiriman produksi membutuhkan backend, worker, database server, provider, dan callback status.
+Implementasi pada Repo ini berjalan di browser dengan schema V5 dan `localStorage`. Modul `js/features/notification-center.js` mengelola representasi antrean dan dipanggil dari event bisnis V5. Ia belum mengirim email atau WhatsApp sungguhan; pengiriman produksi membutuhkan backend, worker, database server, provider, dan callback status.
 
 ## 2. Event yang membentuk job
 
@@ -48,7 +48,7 @@ Kampanye terkait tenant dan periode aktif. Tombol **Jalankan pengingat fitrah** 
 
 Pemeriksaan otomatis memakai kalender `islamic-umalqura`, zona waktu `Asia/Jakarta`, serta offset `hijriDayOffset` lembaga yang sudah tersedia pada aturan prototype. Saat tanggal sistem yang disesuaikan tepat 15 Ramadhan dan periode Ramadhan aktif, kampanye otomatis dibuat jika belum ada kampanye untuk periode itu.
 
-Pemeriksaan otomatis pada ZIP dilakukan ketika browser memuat aplikasi, ketika halaman terlihat/focus, dan melalui interval satu menit. Browser yang tertutup tidak dapat menjalankan scheduler. Produksi wajib memindahkan trigger tanggal ke backend/cron persisten dengan unique key tenant+periode agar kampanye tidak terduplikasi.
+Pemeriksaan otomatis pada Repo dilakukan ketika browser memuat aplikasi, ketika halaman terlihat/focus, dan melalui interval satu menit. Browser yang tertutup tidak dapat menjalankan scheduler. Produksi wajib memindahkan trigger tanggal ke backend/cron persisten dengan unique key tenant+periode agar kampanye tidak terduplikasi.
 
 ## 5. Preview, pembatalan, status, dan retensi
 

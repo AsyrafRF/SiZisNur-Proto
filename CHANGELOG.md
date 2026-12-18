@@ -28,7 +28,7 @@
 - Memakai pola yang sama pada autentikasi akun dan Portal Zakat Publik tanpa mengubah state machine registrasi/login/pemulihan/kontak, pencocokan identitas tenant-scoped, kartu Muzakki, maupun transaksi yang sudah ada.
 - Menambahkan rute `/konfirmasi-whatsapp`, pengecualian cache Service Worker untuk tautan token legacy, serta dokumentasi keputusan arsitektur pada `docs/WHATSAPP_GOWA_INTEGRATION.md`, `docs/VERIFIKASI_AKUN_SIMULASI.md`, `docs/ARCHITECTURE.md`, dan `docs/THIRD_PARTY.md`.
 - Memperbarui tes adapter, countdown, POST one-time token, modal dua tahap, deep-link/router, autentikasi, Portal Publik, dan penguncian boundary server-side GOWA.
-- **Batas prototype:** belum ada backend, GOWA instance/perangkat terpasang, atau kredensial provider. Pesan autentikasi dan antrean otomatis kartu/transaksi tetap simulasi lokal. Antrean manual menu Notifikasi menggunakan endpoint backend GOWA bila dikonfigurasi dan consent eksplisit tersedia; pada ZIP ini backend belum disertakan sehingga belum ada pesan eksternal yang dikirim.
+- **Batas prototype:** belum ada backend, GOWA instance/perangkat terpasang, atau kredensial provider. Pesan autentikasi dan antrean otomatis kartu/transaksi tetap simulasi lokal. Antrean manual menu Notifikasi menggunakan endpoint backend GOWA bila dikonfigurasi dan consent eksplisit tersedia; pada Repo ini backend belum disertakan sehingga belum ada pesan eksternal yang dikirim.
 
 ## Foto profil dan pengelolaan penghapusan akun — 15 Desember 2026
 

@@ -138,7 +138,7 @@ Urutan deployment backend yang disarankan: pasang/konfigurasi GOWA dan pairing d
 
 ## 7. Batas implementasi saat ini
 
-ZIP prototype yang disertakan adalah frontend statis/local-first. Tidak ada service/backend, database server, GOWA instance, perangkat WhatsApp yang dipasangkan, atau kredensial provider. Karena itu:
+Repo prototype yang disertakan adalah frontend statis/local-first. Tidak ada service/backend, database server, GOWA instance, perangkat WhatsApp yang dipasangkan, atau kredensial provider. Karena itu:
 
 - Pengiriman Magic Link WhatsApp masih ditampilkan sebagai modal simulasi pada browser.
 - Adapter memiliki fallback lokal untuk retry/cooldown dan token sekali pakai khusus demonstrasi.

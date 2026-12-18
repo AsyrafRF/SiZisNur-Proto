@@ -185,7 +185,7 @@ Admin lembaga dapat membuka kartu dari Data Muzakki dan menerbitkan kartu untuk 
 
 Ketika kartu pertama kali dibuat dan person mempunyai kontak, pusat notifikasi otomatis membuat job lokal Email dan/atau WhatsApp sesuai persetujuan transaksional yang tercatat. Preview job menampilkan isi pesan dan lampiran kartu sebagai gambar dengan QR. Tombol PNG dan Cetak / Simpan PDF tetap tersedia pada modal kartu. Job ini belum mengirim file atau pesan ke perangkat penerima karena worker/provider produksi belum tersedia.
 
-Tidak ada provider, email, WhatsApp, transport attachment, atau pesan yang benar-benar dikirim pada ZIP ini. Pusat notifikasi event-driven sekarang membuat job lokal per kanal; status awal antrean bukan tanda delivery. Gambar kartu yang disimpan pada job adalah markup pratinjau lokal, bukan bukti lampiran telah dikirim ke perangkat penerima.
+Tidak ada provider, email, WhatsApp, transport attachment, atau pesan yang benar-benar dikirim pada Repo ini. Pusat notifikasi event-driven sekarang membuat job lokal per kanal; status awal antrean bukan tanda delivery. Gambar kartu yang disimpan pada job adalah markup pratinjau lokal, bukan bukti lampiran telah dikirim ke perangkat penerima.
 
 ### Batas keamanan dan keputusan yang perlu disahkan
 
