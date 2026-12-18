@@ -84,13 +84,9 @@ assert.ok(adapter, 'the WhatsApp Magic Link adapter is exposed')
   assert.equal(requests.at(-1).url, 'https://api.sizisnur.test/api/auth/whatsapp/magic-link/confirm')
   assert.equal(requests.at(-1).options.method, 'POST', 'confirm is always sent using POST')
 
-  await assert.rejects(adapter.sendWhatsAppNotification({ notificationId: 'n-1', tenantId: 'tenant-a', destination: '+628111111111', message: 'Info', consent: false }), /Persetujuan/)
-  nextResponse = { status: 202, data: { accepted: true } }
-  const notification = await adapter.sendWhatsAppNotification({ notificationId: 'n-1', tenantId: 'tenant-a', destination: '+628111111111', message: 'Info', consent: true })
-  assert.equal(notification.status, 202)
-  assert.equal(requests.at(-1).url, 'https://api.sizisnur.test/api/notifications/whatsapp')
-  assert.equal(requests.at(-1).options.method, 'POST')
+  assert.equal(adapter.sendWhatsAppNotification, undefined, 'the browser-facing Magic Link adapter must not expose a manual/general notification sender')
+  assert.equal(requests.some((item) => item.url.endsWith('/api/notifications/whatsapp')), false, 'the PWA must not send notification jobs directly; a server worker owns delivery')
 
   assert.doesNotMatch(source, /X-Device-Id|Authorization:\s*Basic|\/send\/message/i, 'the browser adapter must never contain GOWA credentials or call its gateway directly')
-  console.log('PASS whatsapp-magic-link: 200/429 retry_after, resend countdown, explicit POST, one-time token, notification consent and backend-only GOWA boundary')
+  console.log('PASS whatsapp-magic-link: 200/429 retry_after, resend countdown, explicit POST, one-time token, notification sender removal and backend-only GOWA boundary')
 })().catch((error) => { console.error(error); process.exitCode = 1 })

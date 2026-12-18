@@ -400,7 +400,7 @@
     distribution: ['Batch & Penyaluran Lapangan', '⇥', ['Bendahara', 'Relawan']],
     reports: ['Laporan & Statistik', '▧', ['Bendahara', 'Pengurus']],
     workbook: ['Acuan Workbook 1447H', '▤', ['Admin', 'Bendahara', 'Pengurus']],
-    notifications: ['Notifikasi', '✉', ['Admin', 'Amil']],
+    notifications: ['Notifikasi', '✉', ['Admin']],
     'public-intake-manager': ['Formulir Publik & QR', '▣', ['Admin', 'Amil', 'Operator']],
     audit: ['Audit & Arsip', '🗁', ['Admin', 'Bendahara', 'Pengurus']],
     help: ['Panduan & Bantuan', '?', 'Semua'],
@@ -417,7 +417,7 @@
     deposits: ['Bendahara', 'Pengurus'], ledger: ['Bendahara', 'Pengurus'], corrections: ['Bendahara', 'Amil', 'Operator', 'Pengurus'],
     mustahik: ['Admin'], allocation: ['Bendahara', 'Pengurus'], distribution: ['Bendahara', 'Relawan'],
     reports: ['Bendahara', 'Pengurus'], workbook: ['Admin', 'Bendahara', 'Pengurus'],
-    notifications: ['Admin', 'Amil'], 'public-intake-manager': ['Admin', 'Amil', 'Operator'], audit: ['Admin', 'Bendahara', 'Pengurus'], help: roles,
+    notifications: ['Admin'], 'public-intake-manager': ['Admin', 'Amil', 'Operator'], audit: ['Admin', 'Bendahara', 'Pengurus'], help: roles,
     'my-zis': ['Muzakki'], 'muzakki-services': ['Muzakki'], 'pay-plan': ['Muzakki'],
     'amil-guide': ['Amil'], prototype: roles,
   }
@@ -1756,20 +1756,37 @@
     if (!card || !person) throw new Error('Kartu tidak ditemukan, sudah dinonaktifkan, atau tidak cocok dengan data lembaga')
     return { card, person }
   }
-  function simulateMuzakkiCardDelivery(person, card) {
-    if (card.deliverySimulationAt) return []
-    const channels = []
-    if (String(person.phone || '').trim()) channels.push({ channel: 'whatsapp', contact: person.phone })
-    if (String(person.email || '').trim()) channels.push({ channel: 'email', contact: person.email })
-    const token = muzakkiCardToken(card)
+  function simulateMuzakkiCardDelivery(person, card, options = {}) {
+    const isRequest = options.isRequest === true
+    if (card.deliverySimulationAt && !isRequest) return []
     const tenantName = db.tenants.find((item) => item.id === card.tenantId)?.name || 'Lembaga'
-    const message = `Assalamu'alaikum ${A.displayName(person)}. Kartu Muzakki ${tenantName} telah diterbitkan. Kode kartu: ${card.cardCode}. QR kartu terlampir pada simulasi pesan. Kartu hanya berlaku untuk ${tenantName}. Ini pesan simulasi prototype SiZisNur.`
+    const message = `Assalamu'alaikum ${A.displayName(person)}. Kartu Muzakki ${tenantName} telah diterbitkan. Kode kartu: ${card.cardCode}. Kartu digital dilampirkan pada pesan ini dan hanya berlaku untuk ${tenantName}. Terima kasih telah menggunakan layanan SiZisNur.`
+    const center = window.__SIZISNUR_NOTIFICATION_CENTER
+    if (center?.enqueue) {
+      const jobs = center.enqueue({
+        tenantId: card.tenantId,
+        personId: person.id,
+        type: 'muzakki_card',
+        sourceRef: isRequest ? `${card.id}:request:${newId('CRQ')}` : card.id,
+        subject: `Kartu Muzakki ${tenantName}`,
+        message,
+        metadata: { attachmentLabel: 'Kartu Muzakki digital', referenceLabel: card.cardCode, cardCode: card.cardCode, cardImageMarkup: muzakkiCardMarkup(person, card, true) },
+      })
+      if (isRequest) card.lastDeliveryRequestAt = timestamp()
+      else card.deliverySimulationAt = timestamp()
+      card.deliverySimulationChannels = jobs.map((item) => item.channel)
+      return jobs
+    }
+    const channels = []
+    if (String(person.email || '').trim()) channels.push({ channel: 'email', contact: person.email })
+    if (String(person.phone || '').trim()) channels.push({ channel: 'whatsapp', contact: person.phone })
     channels.forEach(({ channel, contact }) => db.notifications.push({
       id: newId('NT'), tenantId: card.tenantId, personId: person.id, channel,
       status: 'simulasi-terkirim', date: dateToday(), subject: `Kartu Muzakki ${tenantName}`,
-      message, cardCode: card.cardCode, cardToken: token, cardImageMarkup: muzakkiCardMarkup(person, card), contact, simulationOnly: true,
+      message, cardCode: card.cardCode, contact, sourceRef: isRequest ? `${card.id}:request` : card.id, simulationOnly: true, cardImageMarkup: muzakkiCardMarkup(person, card, true),
     }))
-    card.deliverySimulationAt = timestamp()
+    if (isRequest) card.lastDeliveryRequestAt = timestamp()
+    else card.deliverySimulationAt = timestamp()
     card.deliverySimulationChannels = channels.map((item) => item.channel)
     return channels
   }
@@ -1782,8 +1799,8 @@
     const channels = card.deliverySimulationChannels || []
     const contactRows = [person.phone ? `WhatsApp: ${esc(person.phone)}` : '', person.email ? `Email: ${esc(person.email)}` : ''].filter(Boolean)
     const delivery = contactRows.length
-      ? `<div class="alert ${newlyIssued ? 'ok' : 'light'}"><b>${newlyIssued ? 'Simulasi pesan kartu disiapkan otomatis.' : 'Kanal kontak terdaftar.'}</b><p>${contactRows.join('<br>')}</p><small>${channels.length ? `Kanal simulasi: ${channels.map((x) => x === 'whatsapp' ? 'WhatsApp' : 'Email').join(' dan ')}.` : 'Pengiriman eksternal belum terhubung; kartu dapat diunduh dari halaman ini.'} Pesan berisi kartu gambar dan QR yang sama.</small></div>`
-      : '<div class="alert warn">Kontak tidak tersedia. Kartu diterbitkan, tetapi simulasi pesan tidak memiliki tujuan pengiriman.</div>'
+      ? `<div class="alert ${newlyIssued ? 'ok' : 'light'}"><b>${newlyIssued ? 'Notifikasi kartu masuk ke antrean otomatis.' : 'Kanal kontak terdaftar.'}</b><p>${contactRows.join('<br>')}</p><small>${channels.length ? `Kanal antrean: ${channels.map((x) => x === 'whatsapp' ? 'WhatsApp' : 'Email').join(' dan ')}.` : 'Pengiriman eksternal belum terhubung; kartu dapat diunduh dari halaman ini.'} Pesan antrean menyertakan kartu gambar dan QR yang sama.</small></div>`
+      : '<div class="alert warn">Kontak tidak tersedia. Kartu diterbitkan, tetapi belum ada tujuan untuk membuat antrean notifikasi.</div>'
     return `${delivery}${muzakkiCardMarkup(person, card)}<div class="form-actions"><button type="button" class="btn primary" data-v5-action="muzakki-card-png" data-id="${esc(person.id)}">Unduh kartu PNG</button><button type="button" class="btn" data-v5-action="muzakki-card-pdf" data-id="${esc(person.id)}">Cetak / Simpan PDF</button></div>`
   }
   function showMuzakkiCardModal(personId, newlyIssued = false) {
@@ -1834,6 +1851,10 @@
     if (card.active === false) throw new Error('Kartu tidak aktif dan tidak dapat diterbitkan ulang')
     A.printWindow(`Kartu Muzakki ${card.cardCode}`, cardPrintHtml(person, card), false)
   }
+
+  function tenantNameFor(tenantId) {
+    return db.tenants.find((item) => item.id === tenantId)?.name || 'Lembaga'
+  }
   function mustahikCardMarkup(mustahik, person, compact = false) {
     const tenant = db.tenants.find((item) => item.id === mustahik.tenantId)
     return `<article class="muzakki-id-card sizisnur-watermarked mustahik-id-card ${compact ? 'compact' : ''}"><div class="muzakki-id-card-head">${tenantBrandMarkup(tenant, 'card')}<span class="eyebrow">KARTU MUSTAHIK DIGITAL · ${esc(tenant?.publicCode || tenant?.id || mustahik.tenantId)}</span></div><div class="muzakki-id-card-body"><div class="muzakki-id-card-info"><span>Nama Mustahik</span><b>${esc(A.displayName(person))}</b><span>ID Pendaftaran</span><b class="mono">${esc(mustahik.registrationId || '—')}</b><span>Asnaf</span><b>${esc(mustahik.finalStatus || mustahik.asnaf || 'Belum diklasifikasi')}</b><span>Status</span><b>${mustahik.status === 'terverifikasi' ? 'Terverifikasi' : 'Belum terverifikasi'}</b></div><div class="muzakki-id-card-qr">${A.qr(mustahikToken(mustahik))}<small>PINDAI SAAT PENERIMAAN</small></div></div><div class="muzakki-id-card-foot"><span>Berlaku hanya di ${esc(tenant?.name || mustahik.tenantId)}</span><span>KUPON PENERIMAAN ZAKAT</span></div></article>`
@@ -1853,14 +1874,27 @@
   function mustahikCardModalMarkup(mustahik, person) {
     return `${alert('Tunjukkan kartu ini kepada Relawan saat menerima zakat. QR hanya cocok untuk Mustahik yang tercantum pada batch tugas Relawan; kartu tidak menggantikan pemeriksaan kehadiran dan konfirmasi penyerahan.', 'light')}${mustahikCardMarkup(mustahik, person)}<div class="form-actions"><button type="button" class="btn primary" data-v5-action="mustahik-card-png-v5" data-id="${esc(mustahik.id)}">Unduh kartu PNG</button><button type="button" class="btn" data-v5-action="mustahik-card-pdf-v5" data-id="${esc(mustahik.id)}">Cetak / Simpan PDF</button></div>`
   }
+  function issueMustahikCardAndNotify(mustahik, person) {
+    if (!mustahik || !person || mustahik.cardIssuedAt) return false
+    mustahik.cardIssuedAt = timestamp()
+    mustahik.cardIssuedBy = activeUser()?.id || 'SYSTEM'
+    A.aud('MUSTAHIK_KARTU', `Kartu Mustahik ${mustahik.registrationId} diterbitkan untuk ${A.displayName(person)}`)
+    window.__SIZISNUR_NOTIFICATION_CENTER?.enqueue?.({
+      tenantId: mustahik.tenantId,
+      personId: person.id,
+      type: 'mustahik_card',
+      sourceRef: mustahik.id,
+      subject: `Kartu Mustahik ${mustahik.registrationId || mustahik.id}`,
+      message: `Assalamu'alaikum ${A.displayName(person)}. Kartu Mustahik untuk ${tenantNameFor(mustahik.tenantId)} telah diterbitkan. ID pendaftaran: ${mustahik.registrationId || mustahik.id}. Kartu digunakan untuk pencocokan penerima saat penyaluran zakat dan hanya berlaku pada lembaga penerbit.`,
+      metadata: { attachmentLabel: 'Kartu Mustahik digital', referenceLabel: mustahik.registrationId || mustahik.id, cardImageMarkup: window.__SIZISNUR_MUSTAHIK_CARDS?.markup?.(mustahik, person) || '' },
+    })
+    return true
+  }
   function showMustahikCardModal(mustahikId) {
     if (activeUser()?.role !== 'Admin') throw new Error('Hanya Admin lembaga yang dapat menerbitkan Kartu Mustahik')
     const { mustahik, person } = getMustahikCardData(mustahikId)
-    if (!mustahik.cardIssuedAt) {
-      mustahik.cardIssuedAt = timestamp()
-      mustahik.cardIssuedBy = activeUser().id
-      A.aud('MUSTAHIK_KARTU', `Kartu Mustahik ${mustahik.registrationId} diterbitkan untuk ${A.displayName(person)}`)
-    } else A.persist()
+    issueMustahikCardAndNotify(mustahik, person)
+    A.persist()
     A.modal(`Kartu Mustahik · ${A.displayName(person)}`, mustahikCardModalMarkup(mustahik, person), true)
   }
   async function downloadMustahikCardPng(mustahikId, tenantId = currentTenantId()) {
@@ -2110,6 +2144,7 @@
         </section>`
     }
     const person = currentAccountPerson()
+    const member = memberForUser()
     const household = householdForUser()
     const myCard = person ? cardRecordForPerson(currentTenantId(), person.id) : null
     const cardSection = person ? `<section class="card"><div class="card-top"><div><h3>Kartu Muzakki</h3><p class="caption">Kartu hanya berlaku pada lembaga yang sedang dipilih. Tunjukkan QR ini kepada petugas untuk pencarian identitas.</p></div><span class="tag ${myCard?.active === false ? 'bad' : 'ok'}">${myCard ? (myCard.active === false ? 'Tidak aktif' : 'Aktif') : 'Belum diterbitkan'}</span></div>${myCard ? `${muzakkiCardMarkup(person, myCard)}<div class="form-actions"><button type="button" class="btn primary" data-v5-action="muzakki-card-png" data-id="${esc(person.id)}">Unduh kartu PNG</button><button type="button" class="btn" data-v5-action="muzakki-card-pdf" data-id="${esc(person.id)}">Cetak / Simpan PDF</button></div>` : `<p>Kartu belum tersedia untuk keanggotaan ini.</p><div class="form-actions">${action('Terbitkan kartu', 'muzakki-card-self', 'primary')}</div>`}</section>` : ''
@@ -2125,7 +2160,7 @@
           m.tenantId === currentTenantId() ? '—' : actionFor('Pilih', 'tenant-switch-button', m.tenantId, 'sm'),
         ]
       }))}</section>
-      <div class="two-col"><section class="card"><h3>Profil dan wilayah alamat</h3><form data-v5-form="self-profile" data-require-contact="email-or-phone"><div class="grid-form">${A.fld('Nama lengkap', 'name', person?.name || account?.displayName || '', 'text', 'required')}${A.fld('Nomor WhatsApp (opsional)', 'phone', person?.phone || account?.phone || '', 'tel', 'autocomplete="tel"')}${A.fld('Email (opsional)', 'email', person?.email || account?.email || '', 'email', 'autocomplete="email"')}${domicileFieldMarkup(person, currentTenantId())}${A.textarea('Alamat lengkap', 'address', person?.address || account?.address || '')}</div><label class="check"><input type="checkbox" name="consent" value="yes" required> Saya menyetujui penggunaan data ini untuk layanan lembaga pada prototype</label>${formButton('Simpan profil')}</form></section>
+      <div class="two-col"><section class="card"><h3>Profil dan wilayah alamat</h3><form data-v5-form="self-profile" data-require-contact="email-or-phone"><div class="grid-form">${A.fld('Nama lengkap', 'name', person?.name || account?.displayName || '', 'text', 'required')}${A.fld('Nomor WhatsApp (opsional)', 'phone', person?.phone || account?.phone || '', 'tel', 'autocomplete="tel"')}${A.fld('Email (opsional)', 'email', person?.email || account?.email || '', 'email', 'autocomplete="email"')}${domicileFieldMarkup(person, currentTenantId())}${A.textarea('Alamat lengkap', 'address', person?.address || account?.address || '')}</div><label class="check"><input type="checkbox" name="consent" value="yes" required> Saya menyetujui penggunaan data ini untuk layanan lembaga pada prototype</label><input type="hidden" name="whatsappTransactionalConsent" value="no"><label class="check"><input type="checkbox" name="whatsappTransactionalConsent" value="yes" ${member?.whatsappTransactionalConsent === true || Boolean(member?.whatsappTransactionalConsentAt) ? 'checked' : ''}> Saya bersedia menerima notifikasi transaksional lembaga melalui WhatsApp (struk, kartu Muzakki, dan pengingat zakat fitrah). Persetujuan ini opsional dan dapat dicabut.</label>${formButton('Simpan profil')}</form></section>
       <section class="card"><div class="card-top"><h3>Data keluarga tanggungan</h3>${action('Tambah anggota', 'household-add', 'sm')}</div><p class="caption">Data keluarga membantu menghitung kewajiban zakat fitrah dan jumlah jiwa yang ditanggung.</p><form data-v5-form="family-save"><div id="household-rows">${household.map((x) => `<div class="household-row"><input name="memberName" value="${esc(x.name)}" placeholder="Nama anggota" required><input name="relation" value="${esc(x.relation)}" placeholder="Hubungan"><button type="button" class="btn sm danger" data-v5-action="household-remove">Hapus</button></div>`).join('')}</div>${formButton('Simpan data keluarga')}</form></section></div>
       <section class="card"><h3>Kalkulator zakat</h3><p class="caption">Hitung estimasi sebelum membuat transaksi. Nilai tarif merupakan parameter lembaga yang harus disahkan pengelola.</p><form data-v5-form="zakat-calc"><div class="grid-form">${A.sel('Jenis perhitungan', 'calcType', [['fitrah', 'Zakat fitrah'], ['maal', 'Zakat maal'], ['profesi', 'Zakat profesi'], ['fidyah', 'Fidyah'], ['kafarat', 'Kafarat'], ['sedekah', 'Infak / sedekah']], 'fitrah')}${A.sel('Media', 'calcMedia', [['uang', 'Uang (Rp)'], ['beras', 'Beras (kg)']], 'uang')}${A.fld('Harta bersih (maal) / penghasilan profesi (Rp)', 'assetsValue', '', 'text', 'inputmode="numeric" data-format="idr"')}${A.sel('Periode penghasilan profesi', 'calcProfessionPeriod', [['monthly', 'Penghasilan bulanan'], ['annual', 'Akumulasi penghasilan satu tahun']], 'monthly')}${A.fld('Jumlah jiwa / hari / kasus', 'calcCount', household.length || 1, 'number', 'min="1"')}${A.sel('Status haul untuk zakat maal', 'calcHaul', [['no', 'Belum / tidak mencapai haul'], ['yes', 'Sudah mencapai haul satu tahun']], 'no')}${A.sel('Jenis kafarat', 'calcKafaratType', [['yamin', 'Melanggar sumpah (memberi makan 10 orang)'], ['puasa', 'Hubungan suami-istri pada siang Ramadan'], ['zihar', 'Zihar']], 'yamin')}${A.sel('Tahapan kafarat 60 orang', 'calcKafaratFeeding', [['no', 'Belum dipastikan / masih mampu tahapan sebelumnya'], ['yes', 'Tidak mampu tahapan sebelumnya; hitung opsi memberi makan 60 orang']], 'no')}${A.fld('Harga emas acuan per gram (Rp)', 'goldPrice', Math.round(A.rule()?.goldPricePerGram || 1078609), 'text', 'inputmode="numeric" data-format="idr" min="1" required')}</div><div id="zakat-calc-result" class="alert light">Pilih jenis perhitungan lalu tekan Hitung estimasi.</div><div class="form-actions"><button class="btn primary" type="submit">Hitung estimasi</button></div></form></section>
       <div class="alert light">Email dan WhatsApp hanya ditampilkan sebagai kanal notifikasi yang direncanakan. Pengiriman eksternal memerlukan API, persetujuan kontak, dan pengendalian privasi pada backend produksi.</div>
@@ -2607,7 +2642,7 @@
       return A.modal('Tidak ada lembaga baru untuk dipilih', `${alert('Semua lembaga aktif yang tersedia sudah terhubung dengan akun Anda.', 'light')}<div class="form-actions"><button type="button" class="btn primary" data-modal-close>Tutup</button></div>`)
     }
     const selected = available[0]
-    A.modal('Daftar ke lembaga', `<form data-v5-form="join-tenant">${A.sel('Pilih lembaga yang ingin diikuti', 'tenantId', available.map((x) => [x.id, `${x.name} · ${x.publicCode || x.id}`]), selected.id)}<div id="tenant-join-preview">${tenantJoinProfileMarkup(selected)}</div><div class="grid-form"><div data-domicile-fields>${domicileFieldMarkup(null, selected.id)}</div>${A.textarea('Alamat lengkap untuk lembaga ini', 'address', account.address || '')}</div><div class="alert light">Periksa nama, ID unik, daerah, alamat, peta, dan foto sebelum mendaftar agar tidak tertukar dengan lembaga bernama mirip. Pendaftaran akun pribadi sudah selesai; pemilihan lembaga dilakukan dari dalam akun.</div><label class="check"><input type="checkbox" name="consent" value="yes" required> Saya menyetujui penggunaan data akun dan domisili untuk layanan lembaga yang dipilih</label>${formButton('Daftar dan hubungkan lembaga')}</form>`)
+    A.modal('Daftar ke lembaga', `<form data-v5-form="join-tenant">${A.sel('Pilih lembaga yang ingin diikuti', 'tenantId', available.map((x) => [x.id, `${x.name} · ${x.publicCode || x.id}`]), selected.id)}<div id="tenant-join-preview">${tenantJoinProfileMarkup(selected)}</div><div class="grid-form"><div data-domicile-fields>${domicileFieldMarkup(null, selected.id)}</div>${A.textarea('Alamat lengkap untuk lembaga ini', 'address', account.address || '')}</div><div class="alert light">Periksa nama, ID unik, daerah, alamat, peta, dan foto sebelum mendaftar agar tidak tertukar dengan lembaga bernama mirip. Pendaftaran akun pribadi sudah selesai; pemilihan lembaga dilakukan dari dalam akun.</div><label class="check"><input type="checkbox" name="consent" value="yes" required> Saya menyetujui penggunaan data akun dan domisili untuk layanan lembaga yang dipilih</label><input type="hidden" name="whatsappTransactionalConsent" value="no"><label class="check"><input type="checkbox" name="whatsappTransactionalConsent" value="yes"> Saya bersedia menerima notifikasi transaksional lembaga melalui WhatsApp (struk, kartu Muzakki, dan pengingat zakat fitrah). Persetujuan ini opsional.</label>${formButton('Daftar dan hubungkan lembaga')}</form>`)
   }
   function selfProfileSave(d, identityDecision = null) {
     const member = memberForUser()
@@ -2645,6 +2680,18 @@
     }
     mirrorMembershipDomicile(member, person)
     Object.assign(account, { displayName: name, phone, email, address: String(d.address).trim(), consentAt: timestamp() })
+    const nextWhatsAppConsent = d.whatsappTransactionalConsent === 'yes'
+    const hadWhatsAppConsent = member.whatsappTransactionalConsent === true || Boolean(member.whatsappTransactionalConsentAt)
+    if (nextWhatsAppConsent) {
+      if (!hadWhatsAppConsent) member.whatsappTransactionalConsentAt = timestamp()
+      member.whatsappTransactionalConsent = true
+      delete member.whatsappTransactionalConsentRevokedAt
+    } else {
+      member.whatsappTransactionalConsent = false
+      delete member.whatsappTransactionalConsentAt
+      if (hadWhatsAppConsent) member.whatsappTransactionalConsentRevokedAt = timestamp()
+    }
+    if (hadWhatsAppConsent !== nextWhatsAppConsent) A.aud('MUZAKKI_WHATSAPP_NOTIFICATION_CONSENT', nextWhatsAppConsent ? 'Persetujuan notifikasi transaksional WhatsApp diaktifkan' : 'Persetujuan notifikasi transaksional WhatsApp dicabut')
     Object.assign(user, { name, phone, email })
     if (contactChanged) { user.emailVerifiedAt = null; user.phoneVerifiedAt = null }
     A.aud('MUZAKKI_PROFILE', `Profil akun ${A.displayName(person)} diperbarui`)
@@ -5297,7 +5344,7 @@
         case 'mustahik-detail-v5': { if (activeUser()?.role !== 'Admin') throw new Error('Hanya Admin yang dapat melihat detail survei Mustahik'); const m = A.scoped('mustahiks').find((x) => x.id === id); if (!m) throw new Error('Mustahik tidak ditemukan'); showMustahikDetail(m); break }
         case 'mustahik-edit-confirm-v5': { if (activeUser()?.role !== 'Admin') throw new Error('Hanya Admin yang dapat mengubah survei Mustahik'); const m = A.scoped('mustahiks').find((x) => x.id === id); if (!m) throw new Error('Mustahik tidak ditemukan'); const p = A.person(m.personId); A.modal('Konfirmasi edit survei', `${alert(`Anda akan membuka mode edit untuk survei ${esc(A.displayName(p, m.id))}. Data belum berubah. Perubahan hanya diterapkan setelah Anda meninjau lalu mengonfirmasi penyimpanan.`, 'warn')}<div class="form-actions">${actionFor('Kembali ke detail', 'mustahik-detail-v5', m.id)}${actionFor('Lanjut edit survei', 'mustahik-edit-v5', m.id, 'primary')}</div>`); break }
         case 'mustahik-edit-v5': { if (activeUser()?.role !== 'Admin') throw new Error('Hanya Admin yang dapat mengubah survei Mustahik'); const m = A.scoped('mustahiks').find((x) => x.id === id); if (!m) throw new Error('Mustahik tidak ditemukan'); A.mustahikModal?.(m); break }
-        case 'mustahik-verify-v5': { if (activeUser()?.role !== 'Admin') throw new Error('Hanya Admin yang dapat memverifikasi Mustahik'); const m = A.scoped('mustahiks').find((x) => x.id === id); if (!m) throw new Error('Mustahik tidak ditemukan'); m.status = 'terverifikasi'; m.verifiedBy = activeUser().id; m.verifiedAt = timestamp(); A.aud('MUSTAHIK_VERIFIKASI', `Verifikasi ${m.id}`); A.persist(); A.render(); break }
+        case 'mustahik-verify-v5': { if (activeUser()?.role !== 'Admin') throw new Error('Hanya Admin yang dapat memverifikasi Mustahik'); const m = A.scoped('mustahiks').find((x) => x.id === id); if (!m) throw new Error('Mustahik tidak ditemukan'); m.status = 'terverifikasi'; m.verifiedBy = activeUser().id; m.verifiedAt = timestamp(); A.aud('MUSTAHIK_VERIFIKASI', `Verifikasi ${m.id}`); const person = db.persons.find((x) => x.id === m.personId && x.tenantId === m.tenantId); if (person) issueMustahikCardAndNotify(m, person); A.persist(); A.render(); break }
         case 'mustahik-card-view-v5': showMustahikCardModal(id); break
         case 'mustahik-card-png-v5': if (activeUser()?.role !== 'Admin') throw new Error('Akses kartu Mustahik ditolak'); downloadMustahikCardPng(id).catch((error) => A.toast(error.message || String(error), 'error')); break
         case 'mustahik-card-pdf-v5': if (activeUser()?.role !== 'Admin') throw new Error('Akses kartu Mustahik ditolak'); printMustahikCardPdf(id); break
@@ -5325,7 +5372,7 @@
           const person = currentAccountPerson()
           if (!person) throw new Error('Keanggotaan lembaga belum tersedia')
           const issued = ensureMuzakkiCard(person, 'self-service')
-          if (issued.created) simulateMuzakkiCardDelivery(person, issued.card)
+          simulateMuzakkiCardDelivery(person, issued.card, { isRequest: !issued.created })
           A.persist(); showMuzakkiCardModal(person.id, issued.created)
           break
         }
@@ -5803,7 +5850,8 @@
           if (!decision.same) { validateTenantMuzakkiContacts(tenant.id, person); applyDomicile(person, d, tenant.id); db.persons.push(person) }
           else if (familyDependents && !person.familyDependents) person.familyDependents = familyDependents
           const consentAt = timestamp()
-          const membership = { id: newId('MBR'), userId: user.id, tenantId: tenant.id, personId: person.id, joinedAt: consentAt, consentAt }
+          const membership = { id: newId('MBR'), userId: user.id, tenantId: tenant.id, personId: person.id, joinedAt: consentAt, consentAt, whatsappTransactionalConsent: d.whatsappTransactionalConsent === 'yes' }
+          if (membership.whatsappTransactionalConsent) membership.whatsappTransactionalConsentAt = consentAt
           mirrorMembershipDomicile(membership, person)
           db.muzakkiMemberships.push(membership)
           account.consentAt = consentAt
@@ -5874,6 +5922,25 @@
           A.aud('AMIL_VERIFY', `Amil ${A.displayName(activeUser())} memverifikasi ${tx.serial} dengan scan QR`)
           const person = A.person(tx.personId)
           db.notifications.push({ id: newId('NT'), tenantId: currentTenantId(), personId: tx.personId, accountId: tx.accountId || null, channel: 'app', status: 'lokal', date: dateToday(), subject: 'Pembayaran terverifikasi', message: `Terima kasih ${person ? A.displayName(person) : ''}. Transaksi ${tx.serial} telah diverifikasi oleh ${A.displayName(activeUser())}. ${transactionHasZakat(tx) ? 'Bukti penerimaan zakat' : 'Bukti pembayaran / donasi'} dapat diunduh.` })
+          if (person && transactionHasZakat(tx)) {
+            const receiptTotals = effectiveTotals(tx)
+            window.__SIZISNUR_NOTIFICATION_CENTER?.enqueue?.({
+              tenantId: tx.tenantId,
+              personId: tx.personId,
+              type: 'transaction_receipt',
+              sourceRef: tx.id,
+              periodId: tx.periodId,
+              subject: `Struk transaksi zakat ${tx.serial}`,
+              message: `Assalamu'alaikum ${A.displayName(person)}.
+
+Terima kasih telah menunaikan zakat melalui ${A.tenant().name}. Pembayaran untuk transaksi ${tx.serial} telah diverifikasi oleh Amil.
+Total uang: ${money(receiptTotals.money)}
+Total beras: ${kilos(receiptTotals.rice)}
+
+Struk transaksi tersedia untuk diunduh melalui riwayat transaksi SiZisNur. Simpan bukti ini sebagai arsip pembayaran Anda.`,
+              metadata: { transactionSerial: tx.serial, periodId: tx.periodId, referenceLabel: tx.serial },
+            })
+          }
           enqueueSync('transaction.amil_verified', { transactionId: tx.id })
           break
         }
@@ -6211,6 +6278,9 @@
       }
       A.clearModalDraft?.(form)
       A.persist()
+      if (['self-profile', 'join-tenant'].includes(form.dataset.v5Form)) {
+        window.__SIZISNUR_NOTIFICATION_CENTER?.reconcileConsentQueues?.(currentTenantId())
+      }
       if (state.modal) state.modal = null
       A.render()
       if (afterSave) afterSave()

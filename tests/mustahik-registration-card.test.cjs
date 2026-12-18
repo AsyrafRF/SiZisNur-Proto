@@ -115,6 +115,31 @@ assert.ok(app.modalHtml().includes('Unduh kartu PNG'));
 assert.ok(app.modalHtml().includes('Cetak / Simpan PDF'));
 assert.ok(db.audit.some((item) => item.type === 'MUSTAHIK_KARTU' && item.detail.includes(mustahik.registrationId)), 'first card issuance is audited');
 
+// Card issuance is event-driven at verification, not dependent on an Admin opening the card preview.
+const autoCardPerson = { ...person, id: 'P-MUSTAHIK-AUTO-CARD', tenantId: 'TN-ANNUR' };
+db.persons.push(autoCardPerson);
+const autoCardMustahik = {
+  ...mustahik,
+  id: 'MS-AUTO-CARD-VERIFY',
+  personId: autoCardPerson.id,
+  registrationId: '0301250199',
+  status: 'calon',
+  cardIssuedAt: null,
+  cardIssuedBy: null,
+};
+db.mustahiks.push(autoCardMustahik);
+const queuedMustahikNotifications = [];
+window.__SIZISNUR_NOTIFICATION_CENTER = { enqueue: (item) => queuedMustahikNotifications.push(item) };
+clickV5Action('mustahik-verify-v5', autoCardMustahik.id);
+assert.equal(autoCardMustahik.status, 'terverifikasi');
+assert.ok(autoCardMustahik.cardIssuedAt, 'card metadata is created at the verification event');
+assert.equal(queuedMustahikNotifications.length, 1, 'verification queues the card notification automatically');
+assert.equal(queuedMustahikNotifications[0].type, 'mustahik_card');
+assert.equal(queuedMustahikNotifications[0].sourceRef, autoCardMustahik.id);
+cards.show(autoCardMustahik.id);
+assert.equal(queuedMustahikNotifications.length, 1, 'opening the preview must not duplicate an already queued card event');
+delete window.__SIZISNUR_NOTIFICATION_CENTER;
+
 // Relawan scanning is still constrained to tenant + assigned batch and never auto-confirms receipt.
 db.periods.push({ id: 'PR-1448', tenantId: 'TN-ANNUR', name: 'Ramadhan 1448 H', isRamadan: true, status: 'draf' });
 db.batches ||= [];

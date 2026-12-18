@@ -559,40 +559,10 @@ async function completeOtpFlow(preferredChannel = 'email') {
   assert.equal(bridge.state.pendingWaMagicLinkToken, '')
   waClient.confirmMagicLink = originalConfirmMagicLink
 
-  // The manual notification queue forwards WhatsApp only after explicit consent and through the SiZisNur API boundary.
-  const notificationAdmin = bridge.db.users.find((item) => item.role === 'Admin' && item.active)
-  const notificationPerson = bridge.db.persons.find((item) => item.tenantId === notificationAdmin.tenantId && String(item.phone || '').trim())
-  assert.ok(notificationPerson, 'seed tenant has a WhatsApp contact for the notification integration test')
-  bridge.login(notificationAdmin.id, false)
-  const originalApiConfig = window.__SIZISNUR_API_CONFIG__
-  const originalFetch = window.fetch
-  const gowaCalls = []
-  window.__SIZISNUR_API_CONFIG__ = { baseUrl: 'https://api.sizisnur.test' }
-  window.fetch = async (url, options) => {
-    gowaCalls.push({ url, options })
-    return { status: 202, async json() { return { accepted: true, queued: true } } }
-  }
-  const notificationForm = {
-    dataset: { form: 'notification' },
-    data: { personId: notificationPerson.id, channel: 'whatsapp', subject: 'Info layanan', message: 'Informasi layanan SiZisNur.', consent: 'yes' },
-    querySelectorAll() { return [] },
-  }
-  const notificationEvent = { target: { closest(selector) { return selector === 'form[data-form]' ? notificationForm : null } }, preventDefault() {} }
-  await listeners.submit[1](notificationEvent)
-  const savedNotification = bridge.db.notifications.find((item) => item.subject === 'Info layanan' && item.personId === notificationPerson.id)
-  assert.ok(savedNotification)
-  assert.equal(savedNotification.status, 'diterima-backend', 'the queue records backend acceptance without claiming device delivery')
-  assert.equal(gowaCalls.at(-1).url, 'https://api.sizisnur.test/api/notifications/whatsapp')
-  assert.equal(gowaCalls.at(-1).options.method, 'POST')
-  const sentPayload = JSON.parse(gowaCalls.at(-1).options.body)
-  assert.equal(sentPayload.consent, true)
-  assert.equal(sentPayload.destination, notificationPerson.phone)
-  const notificationsBeforeNoConsent = bridge.db.notifications.length
-  notificationForm.data = { ...notificationForm.data, subject: 'Tanpa persetujuan', consent: 'no' }
-  await listeners.submit[1](notificationEvent)
-  assert.equal(bridge.db.notifications.length, notificationsBeforeNoConsent, 'a notification without consent is rejected before enqueue/send')
-  window.__SIZISNUR_API_CONFIG__ = originalApiConfig
-  window.fetch = originalFetch
+  // The PWA adapter is deliberately limited to authentication Magic Links.
+  assert.equal(waClient.sendWhatsAppNotification, undefined, 'the browser adapter must not expose an Admin-driven notification sender')
+  const appSource = fs.readFileSync(path.join(root, 'js/app.js'), 'utf8')
+  assert.doesNotMatch(appSource, /data-form=[\"']notification[\"']|Kirim notifikasi manual|Tambah notifikasi demo/i, 'the core UI must not provide a manual notification composer')
 
-  console.log('PASS — login Muzakki/Panitia terpisah, hash password, OTP pada kontak terisi dan registrasi email-only/phone-only, lupa password, halaman Akun & Keamanan seluruh role dan root, profil dan ubah password akun, pengajuan lembaga, OTP lockout/kedaluwarsa/cooldown/batas kirim ulang, GOWA 429 countdown, verifikasi Magic Link explicit-verified, antrean notifikasi WhatsApp dengan consent dan endpoint backend, akun Panitia oleh Admin, Admin awal setelah persetujuan, penggantian password awal, dan Akses Demo terpisah tervalidasi')
+  console.log('PASS — login Muzakki/Panitia terpisah, hash password, OTP pada kontak terisi dan registrasi email-only/phone-only, lupa password, halaman Akun & Keamanan seluruh role dan root, profil dan ubah password akun, pengajuan lembaga, OTP lockout/kedaluwarsa/cooldown/batas kirim ulang, GOWA 429 countdown, verifikasi Magic Link explicit-verified, adapter Magic Link tanpa fungsi pengiriman notifikasi umum, akun Panitia oleh Admin, Admin awal setelah persetujuan, penggantian password awal, dan Akses Demo terpisah tervalidasi')
 })().catch((error) => { console.error(error); process.exitCode = 1 })

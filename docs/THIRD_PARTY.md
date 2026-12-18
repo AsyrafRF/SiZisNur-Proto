@@ -4,7 +4,7 @@
 
 - Situs/proyek: https://gowaoss.dev/
 - Fungsi: gateway WhatsApp yang di-host sendiri dan dipanggil dari backend SiZisNur.
-- Penggunaan: verifikasi kontak Magic Link serta notifikasi WhatsApp melalui backend SiZisNur. Antrean manual menu Notifikasi dapat memanggil backend jika Admin memilih WhatsApp dan consent tersedia; otomatisasi kartu/transaksi menunggu implementasi consent dan delivery server.
+- Penggunaan: verifikasi kontak Magic Link serta notifikasi transaksional otomatis (struk zakat, kartu Muzakki, dan pengingat fitrah) melalui backend SiZisNur. Admin hanya memantau antrean; pengiriman produksi dipicu event sistem dan wajib memeriksa persetujuan penerima.
 - Jalur integrasi: PWA → API backend SiZisNur → GOWA REST API → WhatsApp.
 - Kredensial API GOWA dan device ID hanya berada di konfigurasi server. Jangan pernah menyimpan Basic Auth, token GOWA, atau secret pada JavaScript, `localStorage`, HTML, atau bundle PWA.
 - Referensi resmi: [Quick Start](https://gowaoss.dev/docs/quickstart) dan [Authentication](https://gowaoss.dev/docs/authentication).
@@ -21,4 +21,4 @@ Pembacaan QR kamera dan gambar upload mengutamakan Web API `BarcodeDetector` bro
 
 ## Status integrasi
 
-Project yang disertakan tetap frontend prototype tanpa backend. Tidak ada pesan WhatsApp eksternal yang dikirim hanya dengan membuka project ini; antrean manual baru memanggil endpoint bila deployment mengonfigurasi backend dan Admin memberikan persetujuan penerima. Adapter PWA memiliki fallback simulasi lokal; deployment harus menyediakan endpoint dan konfigurasi GOWA server-side.
+Project yang disertakan tetap frontend prototype tanpa backend. Tidak ada pesan WhatsApp eksternal yang dikirim hanya dengan membuka project ini. Event sistem membuat antrean lokal; deployment produksi harus menyediakan worker, endpoint SiZisNur, callback delivery, persistence, dan konfigurasi GOWA server-side. Persetujuan WhatsApp transaksional diberikan oleh pengguna melalui pendaftaran/layanan mandiri, bukan oleh Admin.

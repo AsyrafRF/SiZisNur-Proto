@@ -1,6 +1,6 @@
 # Arsitektur Integrasi WhatsApp — GOWA API Gateway
 
-Tanggal pembaruan: 16 Desember 2026
+Tanggal pembaruan: 18 Desember 2026
 
 ## 1. Keputusan arsitektur
 
@@ -25,10 +25,11 @@ Dokumentasi Quick Start mencontohkan pengiriman pesan melalui `POST /send/messag
 Gateway yang sama menjadi jalur untuk:
 
 - Magic Link verifikasi nomor WhatsApp pada registrasi, login step-up, pemulihan akun, perubahan kontak, dan verifikasi identitas Portal Publik.
-- Notifikasi transaksi dan perubahan status pembayaran.
-- Pengiriman/pemberitahuan kartu Muzakki, pengingat, serta notifikasi operasional yang sudah memperoleh persetujuan dan mempunyai tujuan sah.
+- Struk transaksi zakat dan ucapan terima kasih setelah transaksi zakat disahkan.
+- Kartu Muzakki pada penerbitan awal atau permintaan pengiriman ulang yang dilakukan pemilik layanan.
+- Pengingat zakat fitrah tahunan pada periode Ramadhan.
 
-Semua kategori di atas harus melewati backend SiZisNur. Jangan membuat jalur GOWA terpisah langsung dari masing-masing halaman frontend. Pada prototype, antrean notifikasi manual di menu **Notifikasi** memakai adapter yang sama ketika Admin memilih saluran WhatsApp dan menyatakan persetujuan penerima. Jika base URL backend tersedia, record tersebut dikirim ke `POST /api/notifications/whatsapp`; tanpa backend, status tetap simulasi lokal. Pemberitahuan otomatis kartu Muzakki dan antrean yang dibuat oleh alur transaksi masih berupa simulasi karena belum memiliki dasar persetujuan/notifikasi server yang lengkap.
+Kartu Mustahik saat ini hanya dibuat pada kanal email. OTP email dan WhatsApp Magic Link tetap merupakan bagian dari state machine autentikasi, menggunakan satu kanal pilihan pada tiap challenge; pusat notifikasi Admin hanya menampilkan metadata challenge secara tersamarkan. Semua kategori WhatsApp non-autentikasi harus melewati backend SiZisNur. Jangan membuat jalur GOWA terpisah langsung dari masing-masing halaman frontend. Pada prototype, halaman **Notifikasi** hanya membuat dan memonitor antrean lokal; Admin tidak lagi mengirim pesan manual atau isi bebas, dan halaman tersebut tidak memanggil endpoint GOWA/provider. Status antrean lokal bukan bukti pesan terkirim.
 
 ## 3. Magic Link — dua tahap
 
@@ -106,7 +107,7 @@ Tautan yang dibuka pada perangkat berbeda memerlukan mekanisme backend untuk men
 
 ## 5. Notifikasi WhatsApp
 
-Adapter frontend menyediakan kontrak internal:
+Backend SiZisNur kelak menyediakan kontrak internal worker:
 
 `POST /api/notifications/whatsapp`
 
@@ -120,13 +121,13 @@ Adapter frontend menyediakan kontrak internal:
 }
 ```
 
-Backend wajib menentukan tenant dari sesi tepercaya (bukan mempercayai tenant ID kiriman browser saja), mengotorisasi aktor, memeriksa consent/purpose, memvalidasi tujuan, mengendalikan template, deduplikasi `notification_id`, mencatat status antrean/delivery yang tersedia, serta meneruskan pengiriman ke GOWA. API tidak boleh memberi browser kemampuan mengirim isi bebas sebagai pihak lain atau lintas tenant. Untuk pesan bisnis yang sensitif, lebih baik browser meminta jenis notifikasi dan referensi record, lalu backend membentuk konten dari data otoritatif.
+Worker backend wajib menentukan tenant dari relasi event/sesi tepercaya (bukan mempercayai tenant ID kiriman browser saja), memeriksa consent/purpose dan opt-out, memvalidasi tujuan, mengendalikan template, deduplikasi `notification_id`, mencatat status antrean/delivery yang tersedia, serta meneruskan pengiriman ke GOWA. Browser Admin tidak memiliki endpoint pengiriman umum atau fungsi `sendWhatsAppNotification`; UI hanya memantau dan membatalkan job pra-pemrosesan. Worker membentuk isi pesan dari jenis event dan referensi record otoritatif, bukan menerima composer/isi bebas dari Admin.
 
 Status “diterima backend”, “diterima GOWA”, dan “terkirim/terkirim ke perangkat” harus dibedakan. Jangan melabeli pesan terkirim hanya karena permintaan lokal atau enqueue berhasil. Retry pengiriman harus idempotent dan tidak menggandakan notifikasi.
 
 ## 6. Konfigurasi adapter dan file prototype
 
-- `js/whatsapp-magic-link.js` — adapter PWA; endpoint aplikasi Magic Link/notifikasi, parsing `retry_after`, countdown, deep-link token, dan simulasi lokal. Base URL backend dibaca dari `window.__SIZISNUR_API_CONFIG__.baseUrl` atau `window.SIZISNUR_API_BASE`.
+- `js/whatsapp-magic-link.js` — adapter PWA khusus Magic Link autentikasi: endpoint request/confirm, parsing `retry_after`, countdown, deep-link token, dan simulasi lokal. Adapter tidak mengekspos pengirim notifikasi umum.
 - `js/authentication.js` — mengintegrasikan permintaan link dan hasil POST ke state machine akun yang sudah ada.
 - `js/public-intake.js` — menggunakan adapter yang sama untuk Portal Publik; aturan pencocokan person/kartu/transaksi tetap berada di modul ini.
 - `js/verification-simulation.js` — modal pesan simulasi dua tahap dan layar Konfirmasi.
@@ -141,10 +142,12 @@ ZIP prototype yang disertakan adalah frontend statis/local-first. Tidak ada serv
 
 - Pengiriman Magic Link WhatsApp masih ditampilkan sebagai modal simulasi pada browser.
 - Adapter memiliki fallback lokal untuk retry/cooldown dan token sekali pakai khusus demonstrasi.
-- Kontrak endpoint SiZisNur telah disiapkan di adapter dan dokumentasi, tetapi belum ada implementasi server-side untuk endpoint tersebut.
-- Antrean manual menu Notifikasi memanggil adapter `POST /api/notifications/whatsapp` hanya setelah persetujuan eksplisit; status `diterima-backend` tidak dianggap sebagai bukti delivery. Antrean otomatis kartu/transaksi masih simulasi dan tidak mengirim tanpa consent yang tercatat.
+- Kontrak endpoint pengiriman notifikasi dicatat sebagai rancangan backend pada dokumentasi ini; tidak ada fungsi pengiriman notifikasi pada bundle PWA dan belum ada implementasi server-side untuk worker/endpoint tersebut.
+- Menu Notifikasi sudah menjadi pusat monitor antrean otomatis, tanpa aksi kirim manual. Event transaksi/kartu/pengingat membentuk job lokal per kanal yang diizinkan. WhatsApp menunggu consent khusus bila belum tercatat; job yang belum memiliki consent tidak dijadwalkan.
 - Status verifikasi lokal tidak membuktikan kepemilikan nomor WhatsApp dan tidak cocok untuk produksi.
+
+Pusat notifikasi otomatis frontend menerapkan guardrail antrean berupa maksimal 50 pesan WhatsApp per hari per lembaga dan jeda minimum tetap 30 menit untuk penerima yang sama, serta memerlukan consent khusus notifikasi WhatsApp. Guardrail ini hanya simulasi UX; backend wajib menegakkan kembali batas, consent, deduplikasi, opt-out, dan kebijakan provider secara otoritatif. Tidak digunakan jeda acak atau rotasi template untuk menyamarkan otomasi atau menghindari pemblokiran. Untuk tanggal 15 Ramadhan, auto-check browser hanya bekerja ketika aplikasi aktif; produksi harus memakai scheduler server yang idempotent.
 
 ## 8. Regression gate
 
-Sebelum rilis, jalankan `npm run verify`. Tes terkait mencakup adapter WhatsApp (HTTP 200/429 + `retry_after`, countdown, POST konfirmasi, token sekali pakai, consent notifikasi), modal dua tahap, autentikasi, Portal Publik, shell Service Worker, dan aturan bisnis transaksi/identitas. Uji integrasi backend/GOWA, multi-device, keamanan token, delivery WhatsApp, rate limit server-side, dan beban produksi masih harus dilakukan terpisah.
+Sebelum rilis, jalankan `npm run verify`. Tes terkait mencakup adapter Magic Link (HTTP 200/429 + `retry_after`, countdown, POST konfirmasi, token sekali pakai, tidak adanya pengirim notifikasi umum pada PWA), pusat antrean/consent/retensi, modal dua tahap, autentikasi, Portal Publik, shell Service Worker, dan aturan bisnis transaksi/identitas. Uji integrasi backend/GOWA, multi-device, keamanan token, delivery WhatsApp, rate limit server-side, dan beban produksi masih harus dilakukan terpisah.

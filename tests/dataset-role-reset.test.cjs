@@ -54,7 +54,7 @@ assert.ok(A.db.users.some((user) => user.tenantId === 'TN-ANNUR' && user.role ==
 assert.ok(A.db.muzakki.length > 0, 'An-Nur Muzakki records are retained')
 assert.ok(A.db.accounts.length > 0, 'Muzakki account profiles are retained')
 assert.deepEqual([...new Set(A.db.mustahiks.map((item) => item.tenantId))], ['TN-ANNUR'])
-for (const key of ['periods', 'transactions', 'deposits', 'allocations', 'distributions', 'schedule', 'notifications', 'audit', 'batches', 'shiftSessions', 'corrections', 'journalEntries', 'syncQueue', 'periodReports', 'publicIntakeLinks', 'authOtpChallenges']) {
+for (const key of ['periods', 'transactions', 'deposits', 'allocations', 'distributions', 'schedule', 'notifications', 'notificationCampaigns', 'audit', 'batches', 'shiftSessions', 'corrections', 'journalEntries', 'syncQueue', 'periodReports', 'publicIntakeLinks', 'authOtpChallenges']) {
   assert.deepEqual(Array.from(A.db[key] || []), [], `default dataset workspace collection ${key} should start empty`)
 }
 
@@ -95,7 +95,7 @@ assert.ok(A.db.users.some((user) => user.tenantId === 'TN-ALHIKMAH' && user.role
 assert.ok(A.db.muzakki.length > 0, 'existing tenant Muzakki records remain in the multi-tenant preset')
 assert.ok(A.db.accounts.length > 0, 'existing Muzakki account profiles remain in the multi-tenant preset')
 assert.deepEqual([...new Set(A.db.mustahiks.map((item) => item.tenantId))], ['TN-ANNUR'])
-for (const key of ['periods', 'transactions', 'deposits', 'allocations', 'distributions', 'schedule', 'notifications', 'audit', 'batches', 'shiftSessions', 'corrections', 'journalEntries', 'syncQueue', 'periodReports', 'publicIntakeLinks', 'authOtpChallenges']) {
+for (const key of ['periods', 'transactions', 'deposits', 'allocations', 'distributions', 'schedule', 'notifications', 'notificationCampaigns', 'audit', 'batches', 'shiftSessions', 'corrections', 'journalEntries', 'syncQueue', 'periodReports', 'publicIntakeLinks', 'authOtpChallenges']) {
   assert.deepEqual(Array.from(A.db[key] || []), [], `multi-tenant dataset workspace collection ${key} should start empty`)
 }
 verifyRole('US-T2', ['dashboard', 'tenant', 'users', 'periods', 'settings', 'schedule', 'transactions'], adminForbidden, 'Admin Al-Hikmah')

@@ -202,7 +202,7 @@
       <div class="pi-card-scan"><b>Sudah memiliki Kartu Muzakki lembaga ini?</b><p>Scan QR pada kartu atau tempel token QR untuk mengisi identitas lebih cepat. Verifikasi kontak tetap wajib setelah pemindaian.</p><div class="scan-inline"><input id="pi-card-token" name="cardToken" type="text" autocomplete="off" placeholder="Tempel token QR kartu Muzakki (opsional)"><button type="button" class="btn" data-public-intake-action="lookup-card">Gunakan QR</button><button type="button" class="btn" data-public-intake-action="scan-card">Kamera</button><button type="button" class="btn" data-qr-image-trigger="pi-card-qr-image">Unggah gambar QR</button><input id="pi-card-qr-image" class="qr-image-input" type="file" accept="image/png,image/jpeg,image/webp,image/avif" data-qr-image-scan="public-card" hidden></div><video id="pi-card-camera" class="pi-card-camera" playsinline muted hidden></video>${session.scannedCardPersonId ? '<small class="tag ok">Kartu dikenali. Lanjutkan verifikasi kontak untuk memastikan kontak pemilik kartu.</small>' : ''}</div>
       <div class="grid-form"><div class="field"><label for="pi-name">Nama lengkap *</label><input id="pi-name" name="name" required autocomplete="name" value="${esc(identityDraft?.name || '')}"></div><div class="field"><label for="pi-phone">Nomor WhatsApp (opsional)</label><input id="pi-phone" name="phone" type="tel" inputmode="tel" maxlength="24" pattern="[+]?[0-9][0-9\s().-]{7,22}" data-contact-type="phone" autocomplete="tel" placeholder="08xxxxxxxxxx" value="${esc(identityDraft?.phone || '')}"><small>Pastikan nomor ini sudah terdaftar di WhatsApp. Nomor yang tidak terdaftar WhatsApp tidak dapat diverifikasi.</small></div><div class="field"><label for="pi-email">Email (opsional)</label><input id="pi-email" name="email" type="email" inputmode="email" maxlength="160" data-contact-type="email" autocomplete="email" placeholder="nama@email.com" value="${esc(identityDraft?.email || '')}"></div><div class="full" data-domicile-fields>${domicileFields}</div><div class="field full"><label for="pi-address">Alamat lengkap *</label><textarea id="pi-address" name="address" rows="3" required>${esc(identityDraft?.address || '')}</textarea></div><div class="full">${window.__SIZISNUR_DEPENDENT_FIELDS ? window.__SIZISNUR_DEPENDENT_FIELDS(identityDraft?.familyDependents || null) : ''}</div></div>
       <div class="alert light">Jika email dan WhatsApp sama-sama diisi, Anda akan memilih satu kanal verifikasi pada langkah berikutnya. Kanal lainnya tidak akan dikirimi kode atau permintaan verifikasi. Jika memilih warga daerah, pilih RW dan RT sesuai Master Wilayah yang diatur Admin lembaga. Warga dari luar daerah tidak perlu memilih RW/RT lembaga.</div>
-      <label class="check pi-consent"><input type="checkbox" name="consent" value="yes" required> Saya memahami bahwa ini formulir evaluasi simulasi, data disimpan lokal pada browser, dan saya tidak boleh memasukkan data pribadi atau pembayaran nyata.</label>
+      <label class="check pi-consent"><input type="checkbox" name="consent" value="yes" required> Saya memahami bahwa ini formulir evaluasi simulasi, data disimpan lokal pada browser, dan saya tidak boleh memasukkan data pribadi atau pembayaran nyata.</label><input type="hidden" name="whatsappTransactionalConsent" value="no"><label class="check pi-consent"><input type="checkbox" name="whatsappTransactionalConsent" value="yes" ${identityDraft?.whatsappTransactionalConsent === true ? 'checked' : ''}> Saya bersedia menerima struk transaksi, kartu Muzakki, dan pengingat zakat fitrah melalui WhatsApp dari lembaga ini. Persetujuan opsional dan dapat dicabut melalui layanan lembaga.</label>
       <div class="form-actions"><button type="submit" class="btn primary">Lanjutkan · Pilih verifikasi</button></div></form></section>`
   }
   function maskContact(value, channel) {
@@ -505,12 +505,18 @@
         domicileStatus: identity.domicileStatus, areaId: identity.areaId || null,
         rwId: identity.rwId || null, rtId: identity.rtId || null,
         ...(identity.familyDependents ? { familyDependents: identity.familyDependents } : {}),
+        ...(identity.whatsappTransactionalConsent ? { whatsappTransactionalConsent: true, whatsappTransactionalConsentAt: A.now() } : {}),
         intakeSource: 'public-intake', registeredAt: A.now(),
       }
       window.__SIZISNUR_MUZAKKI_CARDS?.validateContacts?.(ctx.link.tenantId, person)
       dataStore.persons.push(person)
       audit(ctx.link.tenantId, 'PUBLIC_MUZAKKI_REGISTERED', `Identitas ${person.id} didaftarkan setelah OTP terverifikasi`)
     } else {
+      if (identity.whatsappTransactionalConsent && person.whatsappTransactionalConsent !== true) {
+        person.whatsappTransactionalConsent = true
+        person.whatsappTransactionalConsentAt = A.now()
+        delete person.whatsappTransactionalConsentRevokedAt
+      }
       // OTP proves access to the submitted contact, not ownership of this existing person record.
       // Keep registered contact, address, and household data unchanged on a public self-claim.
       audit(ctx.link.tenantId, 'PUBLIC_IDENTITY_MATCH_CONFIRMED', `Identitas publik setelah OTP ditautkan ke record ${person.id}; data profil terdaftar dipertahankan`)
@@ -673,7 +679,7 @@
     const domicile = window.__SIZISNUR_SAVE_DOMICILE({}, data, ctx.link.tenantId)
     const submittedFamily = window.__SIZISNUR_PARSE_DEPENDENTS?.(data) || null
     const previousFamily = session.identity?.familyDependents || session.cardPrefill?.familyDependents || null
-    session.identity = { name, phone, email, address, ...domicile, familyDependents: submittedFamily || previousFamily, otpChannel: null }
+    session.identity = { name, phone, email, address, ...domicile, familyDependents: submittedFamily || previousFamily, whatsappTransactionalConsent: data.whatsappTransactionalConsent === 'yes', otpChannel: null }
     session.otpChallenges = []
     session.otp = null
     session.otpAttempts = 0
@@ -772,7 +778,7 @@
     const units = payment.jiwa
     const dataStore = ensureCollections()
     if (!person) {
-      person = { id: A.id('PS'), tenantId: ctx.link.tenantId, name: session.identity.name, phone: session.identity.phone, email: session.identity.email, address: session.identity.address, domicileStatus: session.identity.domicileStatus, areaId: session.identity.areaId || null, rwId: session.identity.rwId || null, rtId: session.identity.rtId || null, ...(familyDependents ? { familyDependents } : {}), intakeSource: 'public-intake' }
+      person = { id: A.id('PS'), tenantId: ctx.link.tenantId, name: session.identity.name, phone: session.identity.phone, email: session.identity.email, address: session.identity.address, domicileStatus: session.identity.domicileStatus, areaId: session.identity.areaId || null, rwId: session.identity.rwId || null, rtId: session.identity.rtId || null, ...(familyDependents ? { familyDependents } : {}), ...(session.identity.whatsappTransactionalConsent ? { whatsappTransactionalConsent: true, whatsappTransactionalConsentAt: A.now() } : {}), intakeSource: 'public-intake' }
       window.__SIZISNUR_MUZAKKI_CARDS?.validateContacts?.(ctx.link.tenantId, person)
       dataStore.persons.push(person)
     }

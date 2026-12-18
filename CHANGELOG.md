@@ -1,5 +1,15 @@
 # Changelog SiZisNur Prototype
 
+## Pusat Notifikasi Otomatis Admin Lembaga — 18 Desember 2026
+
+- Mengganti halaman Notifikasi dari composer/pengiriman manual menjadi monitor event sistem: daftar job per kanal, filter status, preview pesan dan lampiran kartu, dialog pembatalan, ringkasan OTP/Magic Link yang disamarkan, serta riwayat kampanye Ramadhan.
+- Menghubungkan penerbitan/permintaan ulang kartu Muzakki, penerbitan kartu Mustahik (Email-only), dan transaksi zakat yang disahkan Amil menjadi job notifikasi Email/WhatsApp sesuai kebijakan tipe pesan. OTP tetap mengikuti satu kanal pilihan pada state machine autentikasi.
+- Menambahkan persetujuan WhatsApp transaksional opsional di Formulir Publik, pendaftaran membership, dan Layanan Mandiri. Persetujuan data umum tidak dianggap sebagai izin WhatsApp; pencabutan menghentikan job WhatsApp yang belum mulai diproses.
+- Menetapkan guardrail antrean prototype: maksimum 50 pesan WhatsApp per hari per lembaga dan jarak minimum 30 menit untuk penerima yang sama. Tidak memakai jeda acak atau rotasi template untuk menyamarkan otomasi/menghindari pemblokiran.
+- Menambahkan pemicu pengingat fitrah satu kali per periode Ramadhan, auto-check pada 15 Ramadhan ketika aplikasi aktif, preview dan pembatalan job, retensi terminal 24 jam/7 hari, serta mempertahankan job pending/sedang mengirim sampai status berubah.
+- Memperbarui cache Service Worker ke `sizisnur-shell-20261218-notification-center-v1`, dokumentasi pusat notifikasi/arsitektur/privasi/GOWA, dan tes regresi. Semua 90 tes otomatis lulus melalui `npm run verify` (setelah final verification).
+- Batas prototype: tidak ada backend, worker, provider Email, GOWA instance, webhook, atau scheduler server; job tetap antrean lokal dan bukan bukti pesan terkirim.
+
 ## Pratinjau identitas pada sumber input dan aktor — 17 Desember 2026
 
 - Menambahkan helper presentasi identitas terpusat pada `js/app.js` untuk menampilkan pratinjau foto profil, nama lengkap, nama panggilan bila tersedia, dan role saat label sumber input atau aktor dipilih. Avatar menggunakan inisial sebagai fallback jika foto profil tidak tersedia; URL foto dibatasi pada protokol `http`/`https`.

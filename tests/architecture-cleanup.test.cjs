@@ -48,7 +48,7 @@ assert.match(platformAdminSource, /A\.onDatabaseReplace\(refreshDatabaseReferenc
 assert.match(publicPortalSource, /A\.onDatabaseReplace\(/, 'public transparency portal must refresh its database reference')
 assert.match(authenticationSource, /A\.onDatabaseReplace\(/, 'authentication flow must refresh its database reference')
 assert.match(whatsappMagicLinkSource, /\/api\/auth\/whatsapp\/magic-link\/confirm/, 'WhatsApp Magic Link must use an explicit application confirmation endpoint')
-assert.match(whatsappMagicLinkSource, /\/api\/notifications\/whatsapp/, 'WhatsApp notifications must use the application backend adapter')
+assert.doesNotMatch(whatsappMagicLinkSource, /\/api\/notifications\/whatsapp|sendWhatsAppNotification/, 'the PWA must not expose a manual/general notification sender; a server-side worker owns delivery')
 assert.match(whatsappMagicLinkSource, /function retryAfterSeconds\(/, 'the adapter must expose retry_after parsing for request responses')
 assert.match(whatsappMagicLinkSource, /data-wa-magic-resend/, 'the adapter must wire the resend countdown to the WhatsApp link button')
 assert.doesNotMatch(whatsappMagicLinkSource, /X-Device-Id|Authorization:\s*Basic/i, 'GOWA credentials must stay outside the browser bundle')

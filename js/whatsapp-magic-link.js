@@ -109,21 +109,6 @@
     return { status: 200, data: { verified: true, message: 'Magic Link simulasi berhasil dikonfirmasi.' } }
   }
 
-  function sendWhatsAppNotification(options = {}) {
-    const payload = {
-      notification_id: String(options.notificationId || ''),
-      tenant_id: String(options.tenantId || ''),
-      destination: String(options.destination || ''),
-      message: String(options.message || ''),
-      consent: options.consent === true,
-    }
-    if (!payload.destination || !payload.message || !payload.tenant_id || !payload.notification_id) {
-      return Promise.reject(new Error('Notifikasi WhatsApp memerlukan ID, lembaga, tujuan, dan isi pesan.'))
-    }
-    if (payload.consent !== true) return Promise.reject(new Error('Persetujuan komunikasi penerima wajib tersedia sebelum notifikasi WhatsApp dikirim.'))
-    if (apiBaseUrl()) return postJson('/api/notifications/whatsapp', payload)
-    return { status: 202, data: { accepted: false, simulation: true, message: 'Notifikasi hanya dicatat pada simulasi lokal; belum dikirim melalui GOWA.' } }
-  }
 
   function retryAfterSeconds(result) {
     const value = Number(result?.data?.retry_after ?? result?.body?.retry_after)
@@ -187,7 +172,6 @@
   window.__SIZISNUR_WA_MAGIC_LINK = {
     requestMagicLink,
     confirmMagicLink,
-    sendWhatsAppNotification,
     getSimulationMessage,
     retryAfterSeconds,
     startCountdown,

@@ -97,7 +97,7 @@ GOWA menangani transport WhatsApp. Pembuatan token, hash token, masa berlaku, re
 
 Semua pengiriman WhatsApp produksi—Magic Link autentikasi, notifikasi transaksi, kartu Muzakki, pengingat, dan notifikasi operasional lain—harus menggunakan backend SiZisNur yang meneruskan pesan ke GOWA. Modul PWA tidak boleh mengakses endpoint GOWA secara langsung.
 
-Kontrak backend notifikasi umum yang disiapkan adapter adalah `POST /api/notifications/whatsapp`. Backend wajib memeriksa autentikasi/otorisasi, tenant dari sesi server, persetujuan komunikasi, tujuan yang sah, idempotency key/notification ID, dan template pesan. Antrean manual pada menu Notifikasi memanggil adapter ini ketika Admin memilih WhatsApp dan memberi persetujuan eksplisit. Tanpa backend terkonfigurasi, record berstatus simulasi lokal. Status `diterima-backend` hanya berarti permintaan masuk antrean backend, bukan bukti pesan terkirim/diterima perangkat. Pengiriman otomatis pada notifikasi kartu/transaksi lama masih simulasi dan tetap memerlukan desain consent serta delivery-state server.
+Kontrak backend notifikasi umum yang direncanakan adalah `POST /api/notifications/whatsapp`. Backend wajib memeriksa autentikasi/otorisasi, tenant dari sesi server, persetujuan transaksional penerima, tujuan yang sah, idempotency key/notification ID, dan template pesan. Halaman Admin tidak memanggil endpoint ini dan tidak menyediakan pengiriman manual; event sistem hanya membentuk antrean lokal sampai worker backend diimplementasikan. Tanpa backend terkonfigurasi, tidak ada pesan eksternal yang dikirim. Status `diterima-backend` hanya berarti permintaan masuk antrean backend, bukan bukti pesan terkirim/diterima perangkat.
 
 ## 6. File dan tanggung jawab
 

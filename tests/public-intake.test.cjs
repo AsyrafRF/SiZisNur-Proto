@@ -127,6 +127,7 @@ assert.ok(elements.app.innerHTML.includes('Tanggungan keluarga (opsional)'), 'pu
 assert.ok(elements.app.innerHTML.includes('jumlah saja (privasi nama keluarga)'), 'public form should offer count-only input for privacy')
 assert.ok(elements.app.innerHTML.includes('data-require-contact="email-or-phone"'), 'public form enforces one contact as a minimum')
 assert.ok(elements.app.innerHTML.includes('Nomor WhatsApp (opsional)'))
+assert.ok(elements.app.innerHTML.includes('whatsappTransactionalConsent'), 'public intake offers separate optional WhatsApp transactional consent')
 assert.ok(elements.app.innerHTML.includes('Nomor yang dimasukkan di sini harus terdaftar pada WhatsApp'))
 assert.ok(elements.app.innerHTML.includes('Email (opsional)'))
 assert.ok(elements.app.innerHTML.includes('pi-card-token') && elements.app.innerHTML.includes('data-public-intake-action=\"scan-card\"'), 'public identity form offers QR card scan and manual token entry')
