@@ -667,16 +667,82 @@
         <div class="form-actions"><button class="btn primary" type="submit">Lanjutkan verifikasi OTP</button></div>
       </form><div class="alert light">Untuk keamanan, pemulihan password harus membuktikan penguasaan kontak akun melalui OTP. Pada simulasi, kode tampil di browser dan tidak benar-benar dikirim.</div>`)
   }
-
   function demoMarkup() {
-    const tenantName = (id) => db.tenants.find((tenant) => tenant.id === id)?.name || 'Belum terhubung lembaga'
-    const userTiles = (db.users || []).filter((user) => user.active).map((user) => `<button type="button" class="auth-demo-tile" data-auth-demo="${esc(user.id)}"><b>${esc(A.displayName(user))}</b><span>${esc(user.role)} · ${esc(tenantName(user.tenantId))}</span><small>${esc(user.email || user.id)}${user.phone ? ` · ${esc(user.phone)}` : ''}</small></button>`).join('')
-    const rootTiles = (db.platformAdmins || []).filter((user) => user.active).map((user) => `<button type="button" class="auth-demo-tile auth-demo-root" data-auth-demo="${esc(user.id)}"><b>${esc(user.name)}</b><span>Admin SiZisNur · Konsol platform</span><small>${esc(user.email || user.id)}</small></button>`).join('')
+    const roleOrder = { Admin: 1, Pengurus: 2, Bendahara: 3, Amil: 4, Operator: 5, Relawan: 6, Muzakki: 7 }
+    const roleClass = (role) => `role-${String(role || 'muzakki').toLowerCase().replace(/[^a-z]/g, '')}`
+    const sortUsers = (list) => list.slice().sort((a, b) =>
+      (roleOrder[a.role] || 99) - (roleOrder[b.role] || 99) || String(a.name).localeCompare(String(b.name))
+    )
+
+    const makeTile = (user, isRoot = false) => {
+      const contact = [user.email, user.phone].filter(Boolean).join(' · ') || user.id
+      const avatar = A.profileAvatarMarkup(user)
+      const badgeLabel = isRoot ? 'Root' : user.role
+      const badgeStyle = isRoot ? 'role-root' : roleClass(user.role)
+      return `<button type="button" class="auth-demo-tile ${isRoot ? 'auth-demo-root' : ''}" data-auth-demo="${esc(user.id)}">
+        ${avatar}
+        <span class="auth-demo-tile-body">
+          <span class="auth-demo-tile-top">
+            <b title="${esc(A.displayName(user))}">${esc(A.displayName(user))}</b>
+            <span class="demo-role-badge ${badgeStyle}">${esc(badgeLabel)}</span>
+          </span>
+          <small title="${esc(contact)}">${esc(contact)}</small>
+        </span>
+      </button>`
+    }
+
+    const activeUsers = (db.users || []).filter((user) => user.active)
+
+    // 1. Kelompokkan akun per Lembaga
+    const tenantSections = (db.tenants || []).map((tenant) => {
+      const memberUserIds = new Set(
+        (db.muzakkiMemberships || []).filter((m) => m.tenantId === tenant.id).map((m) => m.userId)
+      )
+      const usersInTenant = sortUsers(
+        activeUsers.filter((u) =>
+          (u.role !== 'Muzakki' && u.tenantId === tenant.id) ||
+          (u.role === 'Muzakki' && (memberUserIds.has(u.id) || u.tenantId === tenant.id))
+        )
+      )
+      if (!usersInTenant.length) return ''
+      return `<section class="demo-tenant-group">
+        <div class="demo-tenant-group-head">
+          <div>
+            <h4>🏛 ${esc(tenant.name)}</h4>
+            <small>${esc(tenant.publicCode || tenant.id)} · ${usersInTenant.length} akun demo</small>
+          </div>
+          <span class="tag ok">Lembaga</span>
+        </div>
+        <div class="auth-demo-grid">${usersInTenant.map((u) => makeTile(u, false)).join('')}</div>
+      </section>`
+    }).join('')
+
+    // 2. Kelompokkan Muzakki yang belum terhubung lembaga mana pun
+    const linkedMuzakkiIds = new Set((db.muzakkiMemberships || []).map((m) => m.userId))
+    const unlinkedMuzakki = sortUsers(
+      activeUsers.filter((u) => u.role === 'Muzakki' && !linkedMuzakkiIds.has(u.id) && !u.tenantId)
+    )
+    const unlinkedSection = unlinkedMuzakki.length ? `<section class="demo-tenant-group">
+      <div class="demo-tenant-group-head">
+        <div>
+          <h4>👤 Muzakki Mandiri (Belum Terhubung Lembaga)</h4>
+          <small>Untuk menguji alur pendaftaran keanggotaan ke lembaga · ${unlinkedMuzakki.length} akun</small>
+        </div>
+        <span class="tag info">Akun Global</span>
+      </div>
+      <div class="auth-demo-grid">${unlinkedMuzakki.map((u) => makeTile(u, false)).join('')}</div>
+    </section>` : ''
+
+    // 3. Pengelola Platform (Root)
+    const rootTiles = (db.platformAdmins || []).filter((user) => user.active).map((u) => makeTile(u, true)).join('')
+
     return authShell('Akses Demo Langsung', 'Pilih akun contoh untuk langsung membuka dashboard sesuai role. Halaman ini terpisah dari simulasi login email dan password.',
       `<button type="button" class="btn sm ghost" data-auth-view="choose">← Kembali ke pilihan akses</button>
       <div class="alert warn">Akses ini melewati form login hanya untuk demonstrasi dan pengujian antarmuka. Jangan gunakan sebagai mekanisme akses produksi.</div>
-      <h3 class="auth-section-heading">Akun pengguna lembaga</h3><div class="auth-demo-grid">${userTiles || '<p class="empty">Belum ada akun demo.</p>'}</div>
-      <h3 class="auth-section-heading">Pengelola platform</h3><div class="auth-demo-grid">${rootTiles || '<p class="empty">Belum ada akun platform.</p>'}</div>`)
+      <h3 class="auth-section-heading">Akun pengguna lembaga</h3>
+      ${tenantSections || unlinkedSection ? `${tenantSections}${unlinkedSection}` : '<p class="empty">Belum ada akun demo.</p>'}
+      <h3 class="auth-section-heading">Pengelola platform</h3>
+      <div class="auth-demo-grid">${rootTiles || '<p class="empty">Belum ada akun platform.</p>'}</div>`)
   }
   function registerMuzakkiMarkup() {
     return authShell('Daftar akun Muzakki', 'Buat akun pribadi terlebih dahulu. Pemilihan dan pendaftaran lembaga dilakukan setelah berhasil login.',
