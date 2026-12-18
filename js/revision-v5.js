@@ -2716,6 +2716,28 @@
     A.aud('MUZAKKI_FAMILY', `Data keluarga diperbarui ${names.length} anggota`)
     enqueueSync('muzakki.household_updated', { tenantId: currentTenantId(), userId: activeUser().id, accountId: account.id, householdItems: db.households.filter((x) => x.accountId === account.id) })
   }
+  function confirmFamilySaveModal(form) {
+    const names = [...form.querySelectorAll('input[name="memberName"]')].map((x) => x.value.trim()).filter(Boolean)
+    const relations = [...form.querySelectorAll('input[name="relation"]')].map((x) => x.value.trim())
+    if (!names.length) throw new Error('Daftar keluarga minimal memuat satu orang')
+
+    const rowsHtml = names.map((name, idx) => [
+      String(idx + 1),
+      esc(name),
+      esc(relations[idx] || '—')
+    ])
+
+    A.modal('Konfirmasi Data Keluarga Tanggungan', `
+      <div class="alert light">
+        Periksa kembali daftar anggota keluarga berikut. Jumlah total (<b>${names.length} jiwa</b>) akan langsung menjadi acuan perhitungan <b>Zakat Fitrah</b> di seluruh lembaga yang terhubung dengan akun Anda.
+      </div>
+      ${A.table(['No.', 'Nama Lengkap', 'Hubungan'], rowsHtml)}
+      <div class="form-actions">
+        <button type="button" class="btn" data-modal-close>Periksa kembali</button>
+        <button type="button" class="btn primary" data-v5-action="confirm-family-save">Ya, simpan data keluarga</button>
+      </div>
+    `)
+  }
   function submitSelfTransaction(d) {
     const account = accountForUser()
     const member = memberForUser()
@@ -5386,6 +5408,16 @@
           if (!['Admin', 'Operator', 'Amil'].includes(user?.role) && ownPerson?.id !== id) throw new Error('Akses kartu Muzakki ditolak')
           printMuzakkiCardPdf(id); break
         }
+        case 'confirm-family-save': {
+          const form = document.querySelector('form[data-v5-form="family-save"]')
+          if (!form) throw new Error('Formulir data keluarga tidak ditemukan')
+          familySave(form)
+          A.persist()
+          state.modal = null
+          A.render()
+          A.toast('Data keluarga tanggungan berhasil diperbarui', 'success')
+          break
+        }
         case 'muzakki-qr-lookup': lookupCounterMuzakkiQr(); break
         case 'muzakki-camera-start': await startMuzakkiCamera(); break
         case 'counter-muzakki-select': selectCounterMuzakki(id); break
@@ -5828,7 +5860,9 @@
       switch (form.dataset.v5Form) {
         case 'muzakki-register': submitMuzakkiRegistration(d); A.clearModalDraft?.(form); return
         case 'self-profile': selfProfileSave(d, selfProfileIdentityDecision); break
-        case 'family-save': familySave(form); break
+        case 'family-save':
+          confirmFamilySaveModal(form)
+          return
         case 'join-tenant': {
           const user = activeUser()
           if (user?.role !== 'Muzakki') throw new Error('Hanya akun Muzakki yang dapat mendaftar ke lembaga')
