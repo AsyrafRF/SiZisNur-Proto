@@ -195,6 +195,10 @@
       metadata: metadata || {},
       cardImageMarkup: metadata?.cardImageMarkup || null,
       templateVersion: 'v1',
+      simulation: {
+        inboxMode: channel === 'whatsapp' && !consentReady ? 'blocked-consent' : 'available',
+        receivedAt: timestamp, readAt: null, replies: [],
+      },
     }
   }
   function enqueueEvent(input = {}) {
@@ -246,10 +250,13 @@
       const nextStatus = consentReady
         ? (isoTime(nextSchedule) > currentTime() ? 'terjadwal' : 'menunggu')
         : 'menunggu-persetujuan'
-      if (item.status !== nextStatus || item.consent !== consentReady || item.scheduledAt !== nextSchedule) {
+      item.simulation ||= { receivedAt: item.createdAt || item.date || currentIso(), readAt: null, replies: [] }
+      const inboxMode = consentReady ? 'available' : 'blocked-consent'
+      if (item.status !== nextStatus || item.consent !== consentReady || item.scheduledAt !== nextSchedule || item.simulation.inboxMode !== inboxMode) {
         item.status = nextStatus
         item.consent = consentReady
         item.scheduledAt = nextSchedule
+        item.simulation.inboxMode = inboxMode
         item.updatedAt = currentIso()
         item.deliveryNote = consentReady
           ? 'Persetujuan WhatsApp transaksional tercatat. Pesan menunggu giliran sesuai batas antrean.'
@@ -382,13 +389,16 @@
       ? 'SiZisNur: permintaan tautan verifikasi akun. Buka tautan verifikasi, lalu tekan tombol Konfirmasi untuk melanjutkan.\n\n[TAUTAN MAGIC LINK DISEMBUNYIKAN]'
       : 'SiZisNur: gunakan kode verifikasi sekali pakai untuk menyelesaikan proses akun Anda.\n\n[KODE OTP DISEMBUNYIKAN]'
     const user = (database().users || []).find((record) => record.id === item.userId && record.tenantId === currentTenantId())
-    A.modal(`Pratinjau verifikasi · ${channel}`, `<div class="notification-preview-meta"><div class="mini-item"><span>Pengguna</span><b>${esc(user?.name || 'Pengguna akun lembaga')}</b></div><div class="mini-item"><span>Tujuan tersamarkan</span><b>${esc(maskedDestination(item.destination, item.channel))}</b></div><div class="mini-item"><span>Tujuan proses</span><b>${esc(item.purpose || 'Verifikasi akun')}</b></div><div class="mini-item"><span>Status challenge</span><b>${esc(verificationStatusLabel(item.status))}</b></div></div><section class="notification-message-preview"><div class="card-top"><h4>Template pesan (rahasia disamarkan)</h4><span class="tag info">${channel}</span></div><pre>${esc(template)}</pre></section><div class="alert light">Kode OTP, token, tautan Magic Link, dan data rahasia autentikasi tidak ditampilkan kepada Admin. Status di atas adalah status challenge verifikasi, bukan bukti delivery provider.</div><div class="form-actions"><button type="button" class="btn" data-modal-close>Tutup</button></div>`)
+    const mailboxState = item.mailboxReadAt ? `Dibaca ${prettyTime(item.mailboxReadAt)}` : 'Belum dibuka pengguna'
+    const replies = Array.isArray(item.mailboxReplies) ? item.mailboxReplies : []
+    const replyMarkup = replies.length ? `<section class="notification-message-preview"><div class="card-top"><h4>Balasan pengguna dari kanal demo</h4><span class="tag">${replies.length} balasan</span></div>${replies.map((reply) => `<p><b>${esc(reply.senderName || 'Pengguna')}</b> · ${esc(prettyTime(reply.sentAt))}<br>${esc(reply.body || '')}</p>`).join('')}</section>` : ''
+    A.modal(`Pratinjau verifikasi · ${channel}`, `<div class="notification-preview-meta"><div class="mini-item"><span>Pengguna</span><b>${esc(user?.name || 'Pengguna akun lembaga')}</b></div><div class="mini-item"><span>Tujuan tersamarkan</span><b>${esc(maskedDestination(item.destination, item.channel))}</b></div><div class="mini-item"><span>Tujuan proses</span><b>${esc(item.purpose || 'Verifikasi akun')}</b></div><div class="mini-item"><span>Status challenge</span><b>${esc(verificationStatusLabel(item.status))}</b></div><div class="mini-item"><span>Kanal pesan demo</span><b>${esc(mailboxState)}</b></div><div class="mini-item"><span>Balasan pengguna</span><b>${replies.length}</b></div></div><section class="notification-message-preview"><div class="card-top"><h4>Template pesan (rahasia disamarkan)</h4><span class="tag info">${channel}</span></div><pre>${esc(template)}</pre></section>${replyMarkup}<div class="alert light">Kode OTP, token, tautan Magic Link, dan data rahasia autentikasi tidak ditampilkan kepada Admin. Status di atas adalah status challenge verifikasi, bukan bukti delivery provider.</div><div class="form-actions"><button type="button" class="btn" data-modal-close>Tutup</button></div>`)
   }
   function verificationRows() {
     return verificationChallenges().map((item) => {
       const user = (database().users || []).find((record) => record.id === item.userId && record.tenantId === currentTenantId())
       const channel = item.channel === 'whatsapp' ? '<span class="notification-channel whatsapp">WhatsApp</span>' : '<span class="notification-channel email">Email</span>'
-      const status = `<span class="notification-status ${item.status === 'verified' ? 'success' : item.status === 'locked' ? 'danger' : 'pending'}">${esc(verificationStatusLabel(item.status))}</span>`
+      const status = `<span class="notification-status ${item.status === 'verified' ? 'success' : item.status === 'locked' ? 'danger' : 'pending'}">${esc(verificationStatusLabel(item.status))}</span><div class="tiny">Inbox demo: ${item.mailboxReadAt ? 'Dibaca' : 'Belum dibuka'} · ${(item.mailboxReplies || []).length} balasan</div>`
       return [
         esc(prettyTime(item.createdAt)),
         `<b>${esc(user?.name || 'Pengguna akun lembaga')}</b><div class="tiny">${esc(maskedDestination(item.destination, item.channel))}</div>`,
@@ -408,7 +418,11 @@
       : ''
     const schedule = item.channel === 'whatsapp' && item.scheduledAt
       ? `<div class="mini-item"><span>Jadwal antrean</span><b>${esc(prettyTime(item.scheduledAt))}</b></div>` : ''
-    return `<div class="notification-preview-meta"><div class="mini-item"><span>Penerima</span><b>${esc(A.displayName(person, item.personId || '—'))}</b></div><div class="mini-item"><span>Tujuan</span><b>${esc(item.destination || 'Tidak tersedia')}</b></div><div class="mini-item"><span>Kanal</span><b>${item.channel === 'whatsapp' ? 'WhatsApp' : item.channel === 'email' ? 'Email' : esc(item.channel || 'Internal')}</b></div><div class="mini-item"><span>Status</span><b>${esc(statusLabel(item.status))}</b></div>${schedule}</div>${attachment}<section class="notification-message-preview"><div class="card-top"><h4>Isi pesan lengkap</h4><span class="tag info">${esc(eventLabel(item))}</span></div><pre>${esc(item.message || 'Isi pesan belum tersedia pada catatan lama.')}</pre></section><div class="alert light">${esc(item.deliveryNote || 'Status mencerminkan antrean lokal prototype, bukan bukti pesan diterima perangkat.')}</div>`
+    const simulation = item.simulation || {}
+    const replies = Array.isArray(simulation.replies) ? simulation.replies : []
+    const mailboxState = simulation.inboxMode === 'blocked-consent' ? 'Tidak tersedia · perlu persetujuan WhatsApp' : simulation.readAt ? `Dibaca ${prettyTime(simulation.readAt)}` : 'Tersedia · belum dibuka'
+    const replyMarkup = replies.length ? `<section class="notification-message-preview"><div class="card-top"><h4>Balasan pengguna dari kanal demo</h4><span class="tag">${replies.length} balasan</span></div>${replies.map((reply) => `<p><b>${esc(reply.senderName || 'Pengguna')}</b> · ${esc(prettyTime(reply.sentAt))}<br>${esc(reply.body || '')}</p>`).join('')}</section>` : ''
+    return `<div class="notification-preview-meta"><div class="mini-item"><span>Penerima</span><b>${esc(A.displayName(person, item.personId || '—'))}</b></div><div class="mini-item"><span>Tujuan</span><b>${esc(item.destination || 'Tidak tersedia')}</b></div><div class="mini-item"><span>Kanal</span><b>${item.channel === 'whatsapp' ? 'WhatsApp' : item.channel === 'email' ? 'Email' : esc(item.channel || 'Internal')}</b></div><div class="mini-item"><span>Status antrean</span><b>${esc(statusLabel(item.status))}</b></div><div class="mini-item"><span>Status inbox demo</span><b>${esc(mailboxState)}</b></div><div class="mini-item"><span>Balasan pengguna</span><b>${replies.length}</b></div>${schedule}</div>${attachment}<section class="notification-message-preview"><div class="card-top"><h4>Isi pesan lengkap</h4><span class="tag info">${esc(eventLabel(item))}</span></div><pre>${esc(item.message || 'Isi pesan belum tersedia pada catatan lama.')}</pre></section>${replyMarkup}<div class="alert light">${esc(item.deliveryNote || 'Status mencerminkan antrean lokal prototype, bukan bukti pesan diterima perangkat.')}</div>`
   }
   function modalButton(label, action, id, variant = '') {
     return `<button type="button" class="btn ${variant}" data-notification-action="${action}" data-id="${esc(id)}">${esc(label)}</button>`
@@ -476,7 +490,7 @@
   function notificationRows(items) {
     return items.map((item) => {
       const person = getPerson(item.tenantId, item.personId)
-      const status = `<span class="notification-status ${statusClass(item.status)}">${esc(statusLabel(item.status))}</span>`
+      const status = `<span class="notification-status ${statusClass(item.status)}">${esc(statusLabel(item.status))}</span><div class="tiny">Inbox demo: ${item.simulation?.inboxMode === 'blocked-consent' ? 'Menunggu persetujuan' : item.simulation?.readAt ? 'Dibaca' : 'Belum dibuka'} · ${(item.simulation?.replies || []).length} balasan</div>`
       const cancel = CANCELABLE_STATUSES.has(item.status)
         ? `<button type="button" class="btn sm danger" data-notification-action="cancel-open" data-id="${esc(item.id)}">Batalkan</button>` : ''
       return [

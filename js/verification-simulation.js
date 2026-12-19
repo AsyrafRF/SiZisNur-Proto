@@ -61,8 +61,13 @@
     return host
   }
 
-  function showEmailMessage({ destination, code }) {
+  function showEmailMessage({ destination, code, inboxDestination, challengeId, purpose, recipientName, onVerify }) {
     const contact = escapeHtml(destination || '')
+    window.__SIZISNUR_MESSAGE_CENTER?.recordVerificationMessage?.({
+      channel: 'email', destination: inboxDestination || destination || '', challengeId: challengeId || '',
+      purpose: purpose || 'Verifikasi kontak', recipientName: recipientName || '', code: String(code || ''),
+      createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 5 * 60 * 1000).toISOString(), onVerify,
+    })
     const content = `<div class="vs-message-meta"><span class="vs-message-icon">✉</span><div><b>SiZisNur</b><small>Kepada: ${contact} · pesan simulasi</small></div></div>
       <p class="vs-message-greeting">Halo,</p><p>Gunakan kode berikut untuk menyelesaikan verifikasi akun SiZisNur Anda.</p>
       <div class="vs-code-panel"><span>KODE VERIFIKASI</span><strong>${escapeHtml(code)}</strong><button type="button" class="btn primary" data-vs-copy>Salin kode</button></div>
@@ -105,9 +110,19 @@
     return host
   }
 
-  function showWhatsAppMagicLinkMessage({ destination, magicLink, token, onConfirm }) {
+  function showWhatsAppMagicLinkMessage({ destination, inboxDestination, challengeId, purpose, recipientName, magicLink, token, onConfirm }) {
     const contact = escapeHtml(destination || '')
     const safeLink = escapeHtml(magicLink || '')
+    const trackedOnConfirm = async (payload) => {
+      const result = typeof onConfirm === 'function' ? await onConfirm(payload) : null
+      window.__SIZISNUR_MESSAGE_CENTER?.markVerificationCompleted?.(challengeId)
+      return result
+    }
+    window.__SIZISNUR_MESSAGE_CENTER?.recordVerificationMessage?.({
+      channel: 'whatsapp', destination: inboxDestination || destination || '', challengeId: challengeId || '',
+      purpose: purpose || 'Verifikasi kontak', recipientName: recipientName || '', magicLink: magicLink || '', token: token || '',
+      createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 5 * 60 * 1000).toISOString(), onConfirm: trackedOnConfirm,
+    })
     const content = `<div class="vs-message-meta"><span class="vs-message-icon is-whatsapp">📞</span><div><b>GOWA · WhatsApp SiZisNur</b><small>Magic Link · pesan simulasi</small></div></div>
       <p>Permintaan verifikasi SiZisNur untuk nomor WhatsApp <b>${contact}</b>.</p>
       <p>Gunakan tautan sekali pakai berikut untuk membuka halaman konfirmasi.</p>
@@ -117,7 +132,7 @@
       footer: 'Simulasi lokal · Tidak ada pesan WhatsApp sungguhan yang dikirim.',
     })
     host?.querySelector?.('[data-vs-open-link]')?.addEventListener('click', () => {
-      showMagicLinkConfirmation({ token, onConfirm })
+      showMagicLinkConfirmation({ token, onConfirm: trackedOnConfirm })
     })
     return host
   }

@@ -20,6 +20,10 @@ Implementasi pada Repo ini berjalan di browser dengan schema V5 dan `localStorag
 
 OTP dan Magic Link tidak disalin ke antrean notifikasi umum karena challenge memiliki TTL, batas percobaan/resend, dan state transition tersendiri. Preview Admin hanya menunjukkan template dengan kode/token disamarkan. Verifikasi Portal Publik yang bersifat sementara di sesi browser tidak diperlakukan sebagai event delivery persisten.
 
+Halaman **Kanal Pesan Demo** (`/pesan-demo`) adalah lapisan evaluasi sisi pengguna yang membaca job Email/WhatsApp dari `db.notifications` dan challenge autentikasi yang sama. Kontak dibentuk hanya untuk penerima yang memiliki job/challenge/pesan verifikasi aktif. Inbox dapat menandai pesan dibaca dan mencatat balasan pengguna; status baca serta balasan job operasional langsung terlihat pada preview/baris Notifikasi Admin. OTP dimasukkan kembali oleh pengguna pada inbox dan diperiksa oleh `completeOtpFlow`; Magic Link harus dibuka lalu dikonfirmasi secara eksplisit melalui callback verifikasi asal. Pop-up verifikasi cepat pada registrasi/login tetap dipertahankan.
+
+Lapisan inbox **tidak mengirim pesan ke provider** dan tidak mengubah status antrean provider menjadi `terkirim`. Status inbox demo, persetujuan WhatsApp, dan status antrean adalah dimensi berbeda. Job WhatsApp dengan consent belum tersedia tetap ditampilkan sebagai belum masuk dan tidak dapat dibalas. Balasan pengguna juga merupakan catatan simulasi lokal, bukan percakapan yang diteruskan ke backend/provider. Detail UI dan skenario uji tersedia pada `docs/KANAL_PESAN_SIMULASI.md`.
+
 ## 3. Aturan kanal
 
 ### Email

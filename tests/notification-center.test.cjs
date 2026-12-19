@@ -219,3 +219,16 @@ test('monitoring page has no manual-send action and exposes Ramadan campaign mon
   assert.match(revision, /notifications: \['Admin'\]/, 'the monitor must be Admin-only')
   assert.doesNotMatch(revision, /notifications: \['Admin', 'Amil'\]/, 'Amil must not receive the Admin notification monitor')
 })
+
+test('Admin monitor reflects user inbox read state and replies from the shared notification record', () => {
+  const { api } = createHarness({ consent: true })
+  const [job] = api.enqueue({
+    tenantId: 'TN-01', personId: 'PS-01', type: 'transaction_receipt', sourceRef: 'TR-INBOX-01',
+    subject: 'Struk transaksi TR-INBOX-01', message: 'Transaksi telah diverifikasi.',
+  }).filter((item) => item.channel === 'email')
+  job.simulation.readAt = '2026-12-18T01:05:00.000Z'
+  job.simulation.replies.push({ id: 'MR-01', senderName: 'Muzakki Uji', body: 'Struk sudah diterima.', sentAt: '2026-12-18T01:06:00.000Z' })
+  const html = api.renderPage()
+  assert.match(html, /Inbox demo: Dibaca · 1 balasan/)
+  assert.match(html, /Struk transaksi TR-INBOX-01/)
+})

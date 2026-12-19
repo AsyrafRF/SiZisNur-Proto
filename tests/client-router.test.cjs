@@ -105,6 +105,13 @@ test('leaves the standalone changelog document outside the SPA route registry', 
   assert.equal(new URL(harness.url).pathname, '/')
 })
 
+test('opens the user message simulation as a public direct-link route', () => {
+  const harness = createRouterHarness('https://example.test/pesan-demo')
+  assert.equal(harness.bridge.state.page, 'message-center')
+  assert.equal(new URL(harness.url).pathname, '/pesan-demo')
+  assert.equal(harness.window.__SIZISNUR_ROUTER.routes['message-center'].path, '/pesan-demo')
+})
+
 test('loads a deep-linked application page without replacing the SPA renderer', () => {
   const harness = createRouterHarness('https://example.test/app/penerimaan-verifikasi', {
     user: { id: 'u1', role: 'Admin' },

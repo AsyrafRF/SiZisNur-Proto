@@ -1,0 +1,159 @@
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+const vm = require('node:vm')
+const test = require('node:test')
+
+const root = path.resolve(__dirname, '..')
+const source = fs.readFileSync(path.join(root, 'js/features/message-center.js'), 'utf8')
+
+function createHarness({ users, notifications = [], challenges = [], now = Date.now() } = {}) {
+  let sequence = 0
+  let persisted = 0
+  const listeners = {}
+  const database = {
+    users: users || [
+      { id: 'U-01', name: 'Muzakki Uji', email: 'muzakki@example.test', phone: '+6281234567890', role: 'Muzakki', active: true, tenantId: 'T-01' },
+      { id: 'U-02', name: 'Tidak Menerima Pesan', email: 'empty@example.test', phone: '+6281111111111', role: 'Muzakki', active: true, tenantId: 'T-01' },
+    ],
+    platformAdmins: [], persons: [], muzakkiMemberships: [],
+    notifications, authOtpChallenges: challenges,
+  }
+  const state = { page: 'message-center', authFlow: null }
+  const A = {
+    get db() { return database },
+    state,
+    THEMEKEY: 'theme',
+    displayName: (item, fallback = '—') => item?.name || fallback,
+    e: (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char])),
+    id: (prefix) => `${prefix}-${++sequence}`,
+    persist: () => { persisted += 1 },
+    toast: () => {},
+    render: () => {},
+    set(name, fn) { if (name === 'render') this.render = fn },
+  }
+  const window = {
+    __SiZisNurBridge: A,
+    localStorage: { getItem: () => 'light' },
+    __SIZISNUR_ROUTER: null,
+  }
+  const document = {
+    body: { classList: { toggle() {} } },
+    addEventListener(type, callback) { (listeners[type] ||= []).push(callback) },
+    getElementById(id) { return id === 'app' ? { innerHTML: '' } : { innerHTML: '' } },
+  }
+  const context = { window, document, Date, Math, String, Number, Boolean, Array, Object, Map, Set, Promise, Error, Intl }
+  vm.createContext(context)
+  vm.runInContext(source, context, { filename: 'message-center.js', timeout: 5000 })
+  return { api: window.__SIZISNUR_MESSAGE_CENTER, A, database, state, listeners, window, persisted: () => persisted }
+}
+
+test('contact picker only includes actual notification or verification recipients', () => {
+  const job = { id: 'N-01', accountId: 'U-01', channel: 'email', destination: 'muzakki@example.test', status: 'menunggu', subject: 'Struk zakat', message: 'Terima kasih.' }
+  const harness = createHarness({ notifications: [job] })
+  const contacts = harness.api.contacts()
+  assert.equal(contacts.length, 1)
+  assert.equal(contacts[0].id, 'user:U-01')
+  assert.equal(contacts[0].name, 'Muzakki Uji')
+})
+
+test('notification inbox read state and user replies sync on the same notification record', () => {
+  const job = { id: 'N-01', accountId: 'U-01', channel: 'email', destination: 'muzakki@example.test', tenantId: 'T-01', status: 'menunggu', subject: 'Struk zakat', message: 'Transaksi berhasil.', simulation: { inboxMode: 'available', replies: [] } }
+  const harness = createHarness({ notifications: [job] })
+  const contact = harness.api.contacts()[0]
+  harness.api.setContact(contact.id)
+  const message = harness.api.getMessages(contact, 'email').find((item) => item.id === 'notification:N-01')
+  assert.ok(message)
+  harness.api.renderPage()
+  assert.ok(job.simulation.readAt, 'opening inbox marks the notification as read')
+  const reply = harness.api.sendReply(message.id, 'Terima kasih, struk sudah diterima.')
+  assert.equal(reply.direction, 'user-to-system')
+  assert.equal(job.simulation.replies.length, 1)
+  assert.equal(job.simulation.replies[0].body, 'Terima kasih, struk sudah diterima.')
+  assert.equal(job.status, 'menunggu', 'inbox interaction does not mark provider delivery as sent')
+  assert.equal(harness.persisted() >= 2, true)
+})
+
+test('WhatsApp job awaiting transactional consent is visible as blocked and cannot receive a reply', () => {
+  const job = { id: 'N-WA', accountId: 'U-01', channel: 'whatsapp', destination: '+6281234567890', tenantId: 'T-01', status: 'menunggu-persetujuan', consent: false, subject: 'Kartu Muzakki', message: 'Kartu tersedia.', simulation: { inboxMode: 'blocked-consent', replies: [] } }
+  const harness = createHarness({ notifications: [job] })
+  const contact = harness.api.contacts()[0]
+  harness.api.setChannel('whatsapp')
+  harness.api.setContact(contact.id)
+  const message = harness.api.getMessages(contact, 'whatsapp').find((item) => item.id === 'notification:N-WA')
+  assert.equal(message.inboxMode, 'blocked-consent')
+  assert.throws(() => harness.api.sendReply(message.id, 'Sudah diterima.'), /persetujuan/)
+  assert.equal(job.simulation.replies.length, 0)
+  assert.equal(job.status, 'menunggu-persetujuan')
+})
+
+test('Email OTP accepts the user-entered code through the original verification callback', async () => {
+  const harness = createHarness()
+  const calls = []
+  const messageId = harness.api.recordVerificationMessage({
+    channel: 'email', destination: 'muzakki@example.test', challengeId: 'CH-EMAIL', code: '123456',
+    onVerify: async ({ code }) => { calls.push(code); if (code !== '123456') throw new Error('OTP salah') },
+  })
+  harness.api.setChannel('email')
+  const message = harness.api.getMessages(harness.api.contacts()[0], 'email').find((item) => item.id === `transient:${messageId}`)
+  assert.ok(message)
+  assert.match(harness.api.renderPage(), /Masukkan kode OTP untuk diverifikasi/)
+  await assert.rejects(harness.api.actOnVerification(message.id, 'verify-email', { code: '12' }), /enam digit/)
+  await assert.rejects(harness.api.actOnVerification(message.id, 'verify-email', { code: '654321' }), /OTP salah/)
+  await harness.api.actOnVerification(message.id, 'verify-email', { code: '123456' })
+  assert.deepEqual(calls, ['654321', '123456'])
+  assert.ok(harness.api.getMessages(harness.api.contacts()[0], 'email').find((item) => item.id === `transient:${messageId}`).transient.verifiedAt)
+})
+
+test('WhatsApp Magic Link requires open then an explicit POST confirmation', async () => {
+  const harness = createHarness()
+  const calls = []
+  const messageId = harness.api.recordVerificationMessage({
+    channel: 'whatsapp', destination: '+6281234567890', challengeId: 'CH-WA',
+    magicLink: 'https://demo.example.test/konfirmasi-whatsapp', token: 'one-time-token',
+    onConfirm: async ({ token, method }) => { calls.push({ token, method }) },
+  })
+  harness.api.setChannel('whatsapp')
+  const contact = harness.api.contacts()[0]
+  harness.api.setContact(contact.id)
+  const message = harness.api.getMessages(contact, 'whatsapp').find((item) => item.id === `transient:${messageId}`)
+  const opened = await harness.api.actOnVerification(message.id, 'open-whatsapp')
+  assert.equal(opened, 'confirmation-ready')
+  assert.equal(calls.length, 0, 'opening the link must not consume the token')
+  await harness.api.actOnVerification(message.id, 'confirm-whatsapp')
+  assert.deepEqual(calls, [{ token: 'one-time-token', method: 'POST' }])
+})
+
+test('verification replies are stored on the challenge record used by Admin preview', () => {
+  const challenge = { id: 'CH-01', userId: 'U-01', tenantId: 'T-01', channel: 'email', destination: 'muzakki@example.test', purpose: 'login', status: 'active', createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 300000).toISOString(), code: '123456' }
+  const harness = createHarness({ challenges: [challenge] })
+  harness.state.authFlow = { challengeIds: ['CH-01'] }
+  const contact = harness.api.contacts()[0]
+  harness.api.setContact(contact.id)
+  const message = harness.api.getMessages(contact, 'email').find((item) => item.id === 'challenge:CH-01')
+  harness.api.sendReply(message.id, 'Kode sudah saya terima.')
+  harness.api.renderPage()
+  assert.equal(challenge.mailboxReplies[0].body, 'Kode sudah saya terima.')
+  assert.ok(challenge.mailboxReadAt)
+})
+
+test('service worker caches the new channel assets under a versioned shell', () => {
+  const worker = fs.readFileSync(path.join(root, 'service-worker.js'), 'utf8')
+  assert.match(worker, /sizisnur-shell-20261219-message-center-v1/)
+  assert.match(worker, /\.\/css\/message-center\.css/)
+  assert.match(worker, /\.\/js\/features\/message-center\.js/)
+})
+
+test('user inbox renders the original system card attachment from the notification job', () => {
+  const cardMarkup = '<article class="muzakki-id-card compact">Kartu Muzakki digital</article>'
+  const job = {
+    id: 'N-CARD', accountId: 'U-01', channel: 'email', destination: 'muzakki@example.test', tenantId: 'T-01',
+    status: 'menunggu', subject: 'Kartu Muzakki Contoh', message: 'Kartu digital Anda diterbitkan.',
+    metadata: { attachmentLabel: 'Kartu Muzakki digital', referenceLabel: 'KZM-001', cardImageMarkup: cardMarkup },
+  }
+  const harness = createHarness({ notifications: [job] })
+  const html = harness.api.renderPage()
+  assert.match(html, /Kartu Muzakki digital/)
+  assert.match(html, /KZM-001/)
+  assert.match(html, /<article class="muzakki-id-card compact">Kartu Muzakki digital<\/article>/)
+})

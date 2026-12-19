@@ -1,5 +1,13 @@
 # Hasil QA SiZisNur Prototype
 
+## Kanal pesan simulasi pengguna — 19 Desember 2026
+
+- Meninjau kembali source ZIP, komposisi `index.html`, urutan modul, schema V5/localStorage, router SPA, state machine OTP dan Magic Link, event notifikasi transaksi/kartu/pengingat, consent WhatsApp, scope tenant, preview Admin, serta regression suite sebelum mengubah alur. Perubahan dibatasi pada lapisan inbox, metadata status baca/balasan simulasi, route publik, dokumentasi, cache shell, dan pengujian; tidak mengubah kalkulasi/transaksi, status pembayaran, membership, role, atau lifecycle kartu.
+- Menambahkan halaman Email/WhatsApp demo untuk kontak yang benar-benar memiliki job/challenge, input OTP yang diteruskan ke verifikasi asal, Magic Link dua tahap, balasan pengguna, serta tampilan kartu digital dari markup lampiran job. Pop-up verifikasi existing tetap dipanggil dari alur asal.
+- Status dibaca/balasan di job notifikasi disimpan pada record `simulation` yang sama dan dibaca oleh Notifikasi Admin. Challenge autentikasi menggunakan `mailboxReadAt`/`mailboxReplies`; rahasia OTP/token/link tetap disamarkan pada preview Admin. Interaksi inbox tidak mengubah status provider/antrean dan tidak mengirim Email/WhatsApp sungguhan.
+- `npm run verify` — pemeriksaan sintaks **25 file runtime JavaScript lulus**, tes arsitektur **1/1 lulus**, dan regresi penuh **101/101 test lulus, 0 gagal**. Tes baru mencakup penerima aktual, OTP dengan kode salah/benar, Magic Link buka-versus-POST, consent WhatsApp, status baca/balasan Admin, lampiran kartu, rute publik, dan cache Service Worker.
+- Batas verifikasi: seluruh fitur adalah simulasi lokal browser pada storage yang sama. Tidak ada provider, backend, webhook, sinkronisasi lintas perangkat, audit keamanan produksi, atau pengujian pengguna/stakeholder yang dilakukan.
+
 ## Pusat Notifikasi Otomatis dan batas integrasi GOWA — 18 Desember 2026
 
 - Meninjau ulang komposisi aplikasi, urutan script, storage V5, router SPA, alur registrasi/login/pemulihan/kontak, Portal Zakat Publik, antrean notifikasi, isolasi tenant, serta tes karakterisasi sebelum mengubah jalur WhatsApp. Aturan transaksi, kalkulasi, role, membership, kartu Muzakki, dan pencocokan identitas tetap dipertahankan.
@@ -7,7 +15,7 @@
 - Mengimplementasikan dua tahap Magic Link: request link, lalu GET read-only untuk membuka halaman konfirmasi. Token baru dibawa pada URL fragment dan disimpan sementara di memori; GET/preview tidak menghabiskan token. Hanya klik **Konfirmasi** yang mengirim POST ke endpoint confirm, dengan token sekali pakai pada kontrak backend.
 - Memastikan respons HTTP 200 dan 429 sama-sama dibaca melalui `retry_after` (detik). Tombol **Kirim Link WA** dikunci dan countdown berjalan mengikuti nilai server; simulasi lokal menyediakan respons demonstrasi. Cooldown UI bukan pengganti rate limit backend.
 - Memisahkan state machine autentikasi OTP/Magic Link dari pusat notifikasi umum. Admin hanya memantau antrean event, preview, dan pembatalan sebelum proses kirim. Event transaksi zakat Paid serta penerbitan/permintaan kartu membentuk job per kanal; Mustahik Email-only. Persetujuan WhatsApp transaksional diberikan secara opsional oleh pengguna dan disimpan pada membership/person.
-- Menambahkan/memperbarui dokumentasi arsitektur, keputusan pihak ketiga, verifikasi akun, cakupan fitur, UAT, README, Changelog, serta batas integrasi produksi. Cache Service Worker aktif: `sizisnur-shell-20261218-notification-center-v1`.
+- Menambahkan/memperbarui dokumentasi arsitektur, keputusan pihak ketiga, verifikasi akun, cakupan fitur, UAT, README, Changelog, serta batas integrasi produksi. Cache Service Worker aktif: `sizisnur-shell-20261219-message-center-v1` (pembaruan kanal pesan simulasi pengguna).
 - Verifikasi akhir: `npm run verify` — pemeriksaan sintaks **23 file runtime JavaScript lulus**, tes arsitektur **1/1 lulus**, dan regresi penuh `npm test` **81/81 test lulus dari 48 file test, 0 gagal**.
 - Batas verifikasi: arsip ini tetap frontend prototype tanpa backend SiZisNur, GOWA instance/perangkat pairing, atau kredensial provider. Pengiriman WhatsApp aktual dan implementasi endpoint backend belum dilakukan. Pusat notifikasi baru hanya membentuk antrean lokal dan preview; worker, provider Email, backend GOWA, callback delivery, dan scheduler persisten belum tersedia. Tidak ada pengiriman eksternal yang dilakukan oleh Repo ini. Uji perangkat nyata, rate limit server-side, dan pengujian keamanan produksi belum dilakukan.
 

@@ -221,7 +221,12 @@
     if (!challenge || challenge.channel !== 'email') return
     window.__SIZISNUR_VERIFICATION_SIMULATION?.showEmailMessage?.({
       destination: maskContact(challenge.destination, 'email'),
+      inboxDestination: challenge.destination,
+      challengeId: challenge.id,
+      purpose: 'public-identity-verification',
+      recipientName: session.identity?.name || '',
       code: challenge.code,
+      onVerify: async ({ code }) => verifyIdentityOtp({ data: { otp: code } }, session, currentPublicContext()),
     })
   }
 
@@ -268,6 +273,10 @@
         if (preview?.magic_link && preview?.token) {
           window.__SIZISNUR_VERIFICATION_SIMULATION?.showWhatsAppMagicLinkMessage?.({
             destination: maskContact(challenge.destination, 'whatsapp'),
+            inboxDestination: challenge.destination,
+            challengeId: challenge.id,
+            purpose: 'public-identity-verification',
+            recipientName: session.identity?.name || '',
             magicLink: preview.magic_link,
             token: preview.token,
             onConfirm: async ({ token }) => {
@@ -304,6 +313,10 @@
     }
     window.__SIZISNUR_VERIFICATION_SIMULATION?.showWhatsAppMagicLinkMessage?.({
       destination: maskContact(challenge.destination, 'whatsapp'),
+      inboxDestination: challenge.destination,
+      challengeId: challenge.id,
+      purpose: 'public-identity-verification',
+      recipientName: session.identity?.name || '',
       magicLink: preview.magic_link,
       token: preview.token,
       onConfirm: async ({ token }) => {

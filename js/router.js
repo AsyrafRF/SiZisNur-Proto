@@ -18,6 +18,7 @@
     public: { path: '/publik', title: 'Portal Publik' },
     'public-intake': { path: '/formulir-publik', title: 'Formulir Zakat Publik' },
     'wa-magic-link-confirm': { path: '/konfirmasi-whatsapp', title: 'Konfirmasi Verifikasi WhatsApp' },
+    'message-center': { path: '/pesan-demo', title: 'Kanal Pesan Demo' },
     login: { path: '/masuk', title: 'Masuk / Coba Demo' },
     'platform-admin': { path: '/platform', title: 'Konsol Admin SiZisNur' },
     maintenance: { path: '/app/pemeliharaan', title: 'Pemeliharaan Layanan' },
@@ -55,7 +56,7 @@
     'demo', 'first-password', 'institution-submitted',
   ])
   const ERROR_CODES = new Set(['400', '401', '403', '404', '429', '500', '503', 'offline'])
-  const PUBLIC_PAGES = new Set(['landing', 'site-contact', 'privacy-policy', 'public', 'public-intake', 'login', 'wa-magic-link-confirm'])
+  const PUBLIC_PAGES = new Set(['landing', 'site-contact', 'privacy-policy', 'public', 'public-intake', 'login', 'wa-magic-link-confirm', 'message-center'])
   const PAGE_BY_PATH = new Map(Object.entries(ROUTES).map(([page, route]) => [route.path, page]))
   const ROUTER_STATE_KEY = '__sizisnurRouter'
 

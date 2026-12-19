@@ -1,5 +1,14 @@
 # Changelog SiZisNur Prototype
 
+## Kanal pesan simulasi pengguna — 19 Desember 2026
+
+- Menambahkan halaman publik `/pesan-demo` yang dapat dibuka langsung melalui **Login → Akses Demo Langsung → Buka kanal pesan demo**, dengan dua kanal pengguna: Email bergaya Gmail dan WhatsApp bergaya WhatsApp yang mengikuti identitas warna SiZisNur.
+- Kontak inbox berasal dari penerima yang benar-benar memiliki job notifikasi Email/WhatsApp atau challenge verifikasi pada data prototype; daftar tidak sekadar menampilkan seluruh akun/person. Inbox membaca antrean `db.notifications` dan challenge `db.authOtpChallenges` yang sama.
+- Email OTP pada inbox menyediakan input enam digit yang diteruskan ke `completeOtpFlow`, sehingga kode salah/benar, TTL, batas percobaan, dan status verifikasi tetap mengikuti state machine autentikasi asli. WhatsApp Magic Link tetap membutuhkan tindakan buka dan konfirmasi eksplisit melalui callback verifikasi asal. Pop-up verifikasi cepat pada registrasi/login/Formulir Publik tetap dipertahankan.
+- Menambahkan status dibaca dan balasan pengguna pada record simulasi; data balasan dan status inbox job operasional terlihat pada monitoring/preview Notifikasi Admin. Challenge verifikasi menampilkan status dibaca/balasan tanpa membocorkan kode OTP, token, atau link rahasia pada halaman Admin.
+- Memisahkan status inbox demo dari status antrean provider dan persetujuan WhatsApp. Membuka atau membalas pesan tidak mengubah antrean menjadi `terkirim`; job WhatsApp yang belum memiliki consent tetap tidak tersedia sebagai pesan masuk. Tidak ada email/WhatsApp sungguhan yang dikirim.
+- Menambahkan stylesheet responsif, rute publik, service-worker shell cache, dokumentasi evaluasi, dan tes untuk kontak penerima, OTP, Magic Link, status baca/balasan, routing, serta regresi antrean notifikasi.
+
 ## Pusat Notifikasi Otomatis Admin Lembaga — 18 Desember 2026
 
 - Mengganti halaman Notifikasi dari composer/pengiriman manual menjadi monitor event sistem: daftar job per kanal, filter status, preview pesan dan lampiran kartu, dialog pembatalan, ringkasan OTP/Magic Link yang disamarkan, serta riwayat kampanye Ramadhan.

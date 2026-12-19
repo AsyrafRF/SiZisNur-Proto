@@ -168,6 +168,9 @@
         if (preview?.magic_link && preview?.token) {
           window.__SIZISNUR_VERIFICATION_SIMULATION?.showWhatsAppMagicLinkMessage?.({
             destination: maskContact(challenge.destination, 'whatsapp'),
+            inboxDestination: challenge.destination,
+            challengeId: challenge.id,
+            purpose: challenge.purpose,
             magicLink: preview.magic_link,
             token: preview.token,
             onConfirm: async ({ token }) => {
@@ -206,6 +209,9 @@
     }
     window.__SIZISNUR_VERIFICATION_SIMULATION?.showWhatsAppMagicLinkMessage?.({
       destination: maskContact(challenge.destination, 'whatsapp'),
+      inboxDestination: challenge.destination,
+      challengeId: challenge.id,
+      purpose: challenge.purpose,
       magicLink: preview.magic_link,
       token: preview.token,
       onConfirm: async ({ token }) => {
@@ -275,7 +281,7 @@
     const simulation = window.__SIZISNUR_VERIFICATION_SIMULATION
     if (!simulation || !challenge) return
     if (challenge.channel === 'email') {
-      simulation.showEmailMessage({ destination: maskContact(challenge.destination, 'email'), code: challenge.code })
+      simulation.showEmailMessage({ destination: maskContact(challenge.destination, 'email'), inboxDestination: challenge.destination, challengeId: challenge.id, purpose: challenge.purpose, code: challenge.code, onVerify: async ({ code }) => completeOtpFlow({ otp: code }) })
       return
     }
     // WhatsApp delivery is user-initiated from the "Kirim Link WA" control.
@@ -564,6 +570,7 @@
       <div class="auth-otp-channel-card" ${topCardStyle}> <span class="channel-icon" ${topIconStyle}>${isEmail ? '✉' : '📞'}</span> <h3>${heading}</h3> <p>${detail}</p> <p>Tujuan: <b>${esc(contact)}</b></p> </div>
       <form class="auth-form" data-auth-form="verify-otp">${input}${isEmail ? `<div class="auth-otp-actions"><button class="btn primary" type="submit">Verifikasi</button>` : `<div class="auth-otp-actions">`}${isEmail ? '<button class="btn" type="button" data-auth-action="otp-resend">Kirim ulang kode</button>' : ''}<button class="btn ghost" type="button" data-auth-action="otp-cancel">Batalkan proses</button></div></form>
       <p class="caption" style="text-align:center">Link berlaku 5 menit · maksimal 5 percobaan · maksimal 3 kali kirim ulang.</p>
+      <p class="caption" style="text-align:center"><button type="button" class="auth-link" data-open-message-center>Periksa pesan melalui kanal Email / WhatsApp demo</button></p>
       <p class="caption" style="text-align:center">Email tetap menggunakan OTP simulasi. WhatsApp memakai Magic Link melalui adapter backend GOWA; tanpa konfigurasi backend, pesan hanya simulasi lokal. SMS tidak didukung.</p>
     </section>`
     if (state.page === 'login' && !A.user()) return authShell(title, 'Verifikasi diperlukan untuk memastikan kontak aktif yang didaftarkan benar-benar dikuasai pemilik akun.', body)
@@ -739,6 +746,7 @@
     return authShell('Akses Demo Langsung', 'Pilih akun contoh untuk langsung membuka dashboard sesuai role. Halaman ini terpisah dari simulasi login email dan password.',
       `<button type="button" class="btn sm ghost" data-auth-view="choose">← Kembali ke pilihan akses</button>
       <div class="alert warn">Akses ini melewati form login hanya untuk demonstrasi dan pengujian antarmuka. Jangan gunakan sebagai mekanisme akses produksi.</div>
+      <section class="auth-demo-mailbox"><div><span class="auth-demo-mailbox-icon">✉</span><div><b>Kanal pesan pengguna · Simulasi</b><p>Buka kotak Email atau WhatsApp untuk meninjau OTP, Magic Link, struk transaksi, kartu, dan pesan sistem sesuai kontak demo.</p></div></div><button type="button" class="btn primary" data-open-message-center>Buka kanal pesan demo →</button></section>
       <h3 class="auth-section-heading">Akun pengguna lembaga</h3>
       ${tenantSections || unlinkedSection ? `${tenantSections}${unlinkedSection}` : '<p class="empty">Belum ada akun demo.</p>'}
       <h3 class="auth-section-heading">Pengelola platform</h3>
