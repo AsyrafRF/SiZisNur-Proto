@@ -112,7 +112,7 @@ async function completeOtpFlow(preferredChannel = 'email') {
   bridge.state.authView = 'demo'
   bridge.render()
   assert.ok(elements.app.innerHTML.includes('Admin SiZisNur'), 'the separate demo access screen still includes the root platform account')
-  assert.ok(elements.app.innerHTML.includes('Konsol platform'), 'root demo access is clearly distinguished from tenant accounts')
+  assert.ok(elements.app.innerHTML.includes('Pengelola platform') && elements.app.innerHTML.includes('role-root'), 'root demo access is clearly distinguished from tenant accounts')
   bridge.state.authView = 'choose'
   bridge.state.page = 'landing'
   bridge.render()
