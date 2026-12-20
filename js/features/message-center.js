@@ -10,7 +10,14 @@
   if (!A) return
 
   const ui = { channel: 'email', contactId: '', messageId: '' }
-  const transientVerifications = []
+  const TRANSIENT_KEY = 'sizisnur_transient_verifications_v1'
+  function loadTransient() {
+    try { return JSON.parse(sessionStorage.getItem(TRANSIENT_KEY) || '[]') } catch { return [] }
+  }
+  function saveTransient(list) {
+    try { sessionStorage.setItem(TRANSIENT_KEY, JSON.stringify(list)) } catch {}
+  }
+  const transientVerifications = loadTransient()
   const CHANNELS = Object.freeze({
     email: { label: 'Email', icon: '✉', color: 'email' },
     whatsapp: { label: 'WhatsApp', icon: '◉', color: 'whatsapp' },
@@ -223,7 +230,7 @@
         channel, readAt: item.readAt || null, replies: item.replies || [], systemReplies: item.systemReplies || [],
         status: item.verifiedAt ? 'verified' : 'active', purpose: item.purpose,
         expiresAt: item.expiresAt, available: !item.verifiedAt && Date.now() <= new Date(item.expiresAt || 0).getTime(),
-        flowAvailable: Boolean(item.onVerify || item.onConfirm),
+        flowAvailable: Boolean(item.onVerify || item.onConfirm || window.__SIZISNUR_PUBLIC_INTAKE?.getSession?.()),
       })
     })
 
@@ -325,6 +332,10 @@
         await window.__SIZISNUR_AUTH.completeOtpFlow({ reverseOtp: supplied, senderDestination: contact.phone })
       } else if (typeof message.onVerify === 'function') {
         await message.onVerify({ reverseOtp: supplied, code: supplied, senderDestination: contact.phone })
+      } else if (window.__SIZISNUR_PUBLIC_INTAKE?.getSession?.()) {
+        const pubSession = window.__SIZISNUR_PUBLIC_INTAKE.getSession()
+        const pubCtx = window.__SIZISNUR_PUBLIC_INTAKE.currentPublicContext()
+        window.__SIZISNUR_PUBLIC_INTAKE.verifyIdentityOtp({ data: { reverseOtp: supplied, senderDestination: contact.phone } }, pubSession, pubCtx)
       } else {
         throw new Error('State machine reverse OTP asal tidak tersedia.')
       }
@@ -387,6 +398,7 @@
     })
     if (!existing) transientVerifications.unshift(item)
     while (transientVerifications.length > 50) transientVerifications.pop()
+    saveTransient(transientVerifications)
     return item.id
   }
   function markVerificationCompleted(challengeId) {
@@ -394,6 +406,7 @@
     if (item) item.verifiedAt = new Date().toISOString()
     const challenge = (database().authOtpChallenges || []).find((record) => record.id === challengeId)
     if (challenge) challenge.mailboxVerifiedAt = new Date().toISOString()
+    saveTransient(transientVerifications)
     A.persist()
   }
   function messageTimeLabel(message) { return stamp(message.createdAt) }
@@ -586,6 +599,14 @@
     const open = event.target.closest?.('[data-open-message-center]')
     if (open) {
       event.preventDefault()
+      const pubSession = window.__SIZISNUR_PUBLIC_INTAKE?.getSession?.()
+      const authFlow = A.state.authFlow
+      const targetPhone = pubSession?.otpChallenges?.[0]?.destination || (authFlow?.channel === 'whatsapp' ? findMessage(`challenge:${authFlow.challengeIds?.[0]}`)?.record?.destination : '')
+      if (targetPhone) {
+        ui.channel = 'whatsapp'
+        const matched = contacts().find((c) => normalize(c.phone, 'whatsapp') === normalize(targetPhone, 'whatsapp'))
+        if (matched) ui.contactId = matched.id
+      }
       navigateTo('message-center')
       return
     }
@@ -641,6 +662,10 @@
         await window.__SIZISNUR_AUTH.completeOtpFlow({ reverseOtp: supplied, senderDestination: contact.phone })
       } else if (typeof message.onVerify === 'function') {
         await message.onVerify({ reverseOtp: supplied, code: supplied, senderDestination: contact.phone })
+      } else if (window.__SIZISNUR_PUBLIC_INTAKE?.getSession?.()) {
+        const pubSession = window.__SIZISNUR_PUBLIC_INTAKE.getSession()
+        const pubCtx = window.__SIZISNUR_PUBLIC_INTAKE.currentPublicContext()
+        window.__SIZISNUR_PUBLIC_INTAKE.verifyIdentityOtp({ data: { reverseOtp: supplied, senderDestination: contact.phone } }, pubSession, pubCtx)
       } else {
         throw new Error('State machine reverse OTP asal tidak tersedia.')
       }
