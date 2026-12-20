@@ -55,7 +55,7 @@ test('changelog remains a static document outside the SPA fallback routes', () =
 })
 
 test('changelog page and markdown source are included in the offline shell cache', () => {
-  assert.match(serviceWorker, /sizisnur-shell-20261220-deposit-modules-v1/)
+  assert.match(serviceWorker, /sizisnur-shell-20261220-wa-handshake-v2/)
   for (const asset of ['./CHANGELOG.md', './changelog/', './changelog/index.html', './changelog/changelog.css', './changelog/changelog.js']) {
     assert.ok(serviceWorker.includes(`'${asset}'`), `offline shell should cache ${asset}`)
   }

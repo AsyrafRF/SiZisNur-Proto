@@ -252,8 +252,8 @@
   function channelLabel(channel) { return channel === 'email' ? 'email' : 'WhatsApp' }
   function channelDescription(channel) {
     return channel === 'email'
-      ? 'Kode 6 digit akan muncul dalam pesan simulasi sementara dan dapat disalin.'
-      : 'GOWA WhatsApp Gateway · Magic Link sekali pakai dengan tombol Konfirmasi. Tidak ada kode OTP manual.'
+      ? 'Kode 6 digit akan muncul dalam pesan email simulasi.'
+      : 'Reverse OTP · pengguna memulai chat WhatsApp dan mengirim kode dari halaman verifikasi.'
   }
   function otpStore() {
     db.authOtpChallenges ||= []
@@ -268,8 +268,9 @@
       channel: channelInfo.channel, destination: channelInfo.destination,
       tenantId: flow.userId ? (allAccounts().find((item) => item.id === flow.userId)?.tenantId || null) : null,
       code: channelInfo.channel === 'email' ? createOtpCode() : null,
+      reverseCode: channelInfo.channel === 'whatsapp' ? createOtpCode() : null,
       requestPending: false, retryAfterSeconds: 0, retryAfterUntil: 0, linkRequests: 0,
-      verificationMode: channelInfo.channel === 'whatsapp' ? 'gowa-magic-link-simulation' : 'email-otp-simulation',
+      verificationMode: channelInfo.channel === 'whatsapp' ? 'reverse-otp-oob-simulation' : 'email-otp-simulation',
       createdAt: new Date(nowMs).toISOString(),
       expiresAt: new Date(nowMs + OTP_TTL_MS).toISOString(), attempts: 0,
       maxAttempts: OTP_MAX_ATTEMPTS, resends: 0, lastSentAt: new Date(nowMs).toISOString(), status: 'active', verifiedAt: null,
@@ -278,15 +279,22 @@
     return challenge
   }
   function showOtpSimulationMessage(challenge) {
-    const simulation = window.__SIZISNUR_VERIFICATION_SIMULATION
-    if (!simulation || !challenge) return
+    if (!challenge) return
     if (challenge.channel === 'email') {
-      simulation.showEmailMessage({ destination: maskContact(challenge.destination, 'email'), inboxDestination: challenge.destination, challengeId: challenge.id, purpose: challenge.purpose, code: challenge.code, onVerify: async ({ code }) => completeOtpFlow({ otp: code }) })
+      window.__SIZISNUR_VERIFICATION_SIMULATION?.showEmailMessage?.({
+        destination: maskContact(challenge.destination, 'email'), inboxDestination: challenge.destination,
+        challengeId: challenge.id, purpose: challenge.purpose, code: challenge.code,
+        onVerify: async ({ code }) => completeOtpFlow({ otp: code }),
+      })
       return
     }
-    // WhatsApp delivery is user-initiated from the "Kirim Link WA" control.
-    // Opening a message preview never verifies the account.
-    return
+    // WhatsApp reverse-OTP is inbound: do not create an outbound WA job.
+    // The same user-side chat simulator receives the user's VERIF message.
+    window.__SIZISNUR_MESSAGE_CENTER?.recordVerificationMessage?.({
+      channel: 'whatsapp', destination: challenge.destination, challengeId: challenge.id,
+      purpose: challenge.purpose, recipientName: allAccounts().find((item) => item.id === challenge.userId)?.name || '',
+      reverseOtp: true, expiresAt: challenge.expiresAt,
+    })
   }
   function activateOtpFlow(options, selectedChannel) {
     const flow = {
@@ -338,11 +346,11 @@
     const pending = findFlowChallenges(flow).filter((item) => item.status !== 'verified')
     if (!pending.length) throw new Error('Semua kanal sudah diverifikasi.')
     const challenge = pending[0]
-    if (challenge.channel === 'whatsapp') return sendWhatsAppMagicLink(challenge, true)
     const nowMs = Date.now()
     if (challenge.resends >= OTP_MAX_RESENDS) throw new Error('Batas kirim ulang OTP tercapai. Mulai ulang proses atau coba kembali nanti.')
     if (nowMs - Date.parse(challenge.lastSentAt || challenge.createdAt) < OTP_RESEND_COOLDOWN_MS) throw new Error('Tunggu 30 detik sebelum meminta OTP baru.')
-    challenge.code = createOtpCode()
+    if (challenge.channel === 'whatsapp') challenge.reverseCode = createOtpCode()
+    else challenge.code = createOtpCode()
     challenge.createdAt = new Date(nowMs).toISOString()
     challenge.expiresAt = new Date(nowMs + OTP_TTL_MS).toISOString()
     challenge.lastSentAt = challenge.createdAt
@@ -352,7 +360,7 @@
     A.persist()
     A.render()
     showOtpSimulationMessage(challenge)
-    A.toast('Pesan email demo baru ditampilkan.', 'success')
+    A.toast(challenge.channel === 'whatsapp' ? 'Kode reverse OTP baru dibuat. Kirim dari chat WhatsApp demo.' : 'Pesan email demo baru ditampilkan.', 'success')
   }
   function auditSecurity(type, detail, user = A.user()) {
     if (user?.scope === 'platform') {
@@ -555,11 +563,11 @@
     const contact = maskContact(challenge.destination, isEmail ? 'email' : 'whatsapp')
     const input = isEmail
       ? `<div class="field"><label for="auth-otp-code">Kode verifikasi · ${esc(contact)}</label><input id="auth-otp-code" name="otp" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required autofocus></div>`
-      : `<div class="auth-otp-channel-card"><span class="channel-icon">🦫</span><h3>GOWA · WhatsApp Magic Link</h3><p>Link verifikasi sekali pakai akan disiapkan untuk <b>${esc(contact)}</b>. Membuka tautan hanya menampilkan halaman konfirmasi; status tidak berubah sebelum tombol Konfirmasi ditekan.</p>${challenge.requestPending ? '<button class="btn primary" type="button" disabled>Mengirim Link WA…</button>' : `<button class="btn primary" type="button" data-auth-action="wa-send-link" data-wa-magic-resend ${retryAfterSeconds(challenge) > 0 ? 'disabled' : ''}>${retryAfterSeconds(challenge) > 0 ? `Kirim ulang dalam ${retryAfterSeconds(challenge)} detik` : 'Kirim Link WA'}</button>`}${challenge.retryAfterUntil > 0 ? '<p class="caption">Permintaan berikutnya dibuka setelah cooldown selesai.</p>' : ''}${waMagicLinkClient().simulationMode ? '<button class="btn ghost" type="button" data-auth-action="wa-open-message">Lihat pesan simulasi</button>' : ''}</div>`
-    const heading = isEmail ? 'Periksa pesan email simulasi' : 'Verifikasi lewat WhatsApp'
+      : `<div class="auth-reverse-otp"><span class="channel-icon">◉</span><h3>GOWA · Reverse OTP / Out-of-Band</h3><p>Kode ini dibuat untuk sesi ini dan hanya berlaku 5 menit. Mulai chat dari nomor WhatsApp yang sedang diverifikasi, lalu kirim kode ini ke akun resmi SiZisNur melalui kanal pesan demo.</p><div class="mc-otp-code"><small>KODE REVERSE OTP · RAHASIA SESI</small><strong>${esc(challenge.reverseCode || '••••••')}</strong></div><ol><li>Tekan <b>Buka chat WhatsApp demo</b>.</li><li>Pilih percakapan akun Anda dan kirim tepat 6 digit kode di atas.</li><li>Sistem mencocokkan kode, nomor pengirim, masa berlaku, dan batas percobaan.</li></ol><p class="caption">Kode hanya ditampilkan di halaman verifikasi, bukan dikirim oleh bot. Ini simulasi pesan masuk; tidak ada pesan outbound GOWA yang dikirim.</p></div>`
+    const heading = isEmail ? 'Periksa pesan email simulasi' : 'Mulai verifikasi dari WhatsApp'
     const detail = isEmail
-      ? 'Kode 6 digit muncul pada pop-up pesan SiZisNur dan dapat disalin sekali klik. Pop-up tertutup otomatis setelah 20 detik.'
-      : 'Kirim Magic Link melalui WhatsApp, buka tautan, lalu tekan Konfirmasi. Hanya tindakan Konfirmasi yang mengirim permintaan POST verifikasi.'
+      ? 'Kode 6 digit muncul pada pesan email simulasi dan dapat disalin melalui kanal pesan.'
+      : 'Kode ditampilkan pada halaman verifikasi; pengguna memulai chat dan mengirim kode dari nomor yang sedang diverifikasi.'
     const topCardStyle = !isEmail 
       ? 'style="background-color: #ecfdf5; border: 1px solid #a7f3d0;"' 
       : '';
@@ -568,10 +576,10 @@
       : '';
     const body = `<section class="auth-otp-focus">
       <div class="auth-otp-channel-card" ${topCardStyle}> <span class="channel-icon" ${topIconStyle}>${isEmail ? '✉' : '📞'}</span> <h3>${heading}</h3> <p>${detail}</p> <p>Tujuan: <b>${esc(contact)}</b></p> </div>
-      <form class="auth-form" data-auth-form="verify-otp">${input}${isEmail ? `<div class="auth-otp-actions"><button class="btn primary" type="submit">Verifikasi</button>` : `<div class="auth-otp-actions">`}${isEmail ? '<button class="btn" type="button" data-auth-action="otp-resend">Kirim ulang kode</button>' : ''}<button class="btn ghost" type="button" data-auth-action="otp-cancel">Batalkan proses</button></div></form>
-      <p class="caption" style="text-align:center">Link berlaku 5 menit · maksimal 5 percobaan · maksimal 3 kali kirim ulang.</p>
-      <p class="caption" style="text-align:center"><button type="button" class="auth-link" data-open-message-center>Periksa pesan melalui kanal Email / WhatsApp demo</button></p>
-      <p class="caption" style="text-align:center">Email tetap menggunakan OTP simulasi. WhatsApp memakai Magic Link melalui adapter backend GOWA; tanpa konfigurasi backend, pesan hanya simulasi lokal. SMS tidak didukung.</p>
+      <form class="auth-form" data-auth-form="verify-otp">${input}${isEmail ? `<div class="auth-otp-actions"><button class="btn primary" type="submit">Verifikasi</button><button class="btn" type="button" data-auth-action="otp-resend">Kirim ulang kode</button>` : `<div class="auth-otp-actions"><button class="btn primary" type="button" data-open-message-center>Buka chat WhatsApp demo →</button><button class="btn" type="button" data-auth-action="otp-resend">Buat kode baru</button>`}<button class="btn ghost" type="button" data-auth-action="otp-cancel">Batalkan proses</button></div></form>
+      <p class="caption" style="text-align:center">Kode berlaku 5 menit · maksimal 5 percobaan · maksimal 3 kali penerbitan ulang.</p>
+      <p class="caption" style="text-align:center"><button type="button" class="auth-link" data-open-message-center>Periksa kanal pesan Email / WhatsApp demo</button></p>
+      <p class="caption" style="text-align:center">Email tetap menggunakan OTP email simulasi. WhatsApp menggunakan pesan masuk user-initiated. GOWA produksi memerlukan webhook backend untuk memverifikasi sender ID; prototype ini memeriksa nomor kontak lokal. SMS tidak didukung.</p>
     </section>`
     if (state.page === 'login' && !A.user()) return authShell(title, 'Verifikasi diperlukan untuk memastikan kontak aktif yang didaftarkan benar-benar dikuasai pemilik akun.', body)
     return `<section class="card auth-security-flow"><h2>${title}</h2><p>Verifikasi diperlukan untuk melanjutkan proses ini.</p>${body}</section>`
@@ -632,7 +640,7 @@
         <button type="button" class="login-back" data-action="back-home">← Kembali ke beranda</button>
         <span class="tag info">AKSES SiZisNur</span><h2>${title}</h2><p>${description}</p>
         ${body}
-        <div class="auth-footnote">Prototype ini menyimpan akun dan hash password di browser perangkat ini. Belum terhubung ke server autentikasi atau penyimpanan lintas perangkat. OAuth2 dan OTP email tetap simulasi lokal; WhatsApp menggunakan adapter Magic Link backend GOWA bila tersedia. Status akun dan alur bisnis pada prototype tetap tersimpan di browser, bukan autentikasi produksi. Jangan gunakan password penting.</div>
+        <div class="auth-footnote">Prototype ini menyimpan akun dan hash password di browser perangkat ini. Belum terhubung ke server autentikasi atau penyimpanan lintas perangkat. OAuth2, OTP email, dan Reverse OTP WhatsApp tetap simulasi lokal; produksi memerlukan webhook backend GOWA yang memvalidasi sender metadata. Status akun dan alur bisnis pada prototype tetap tersimpan di browser, bukan autentikasi produksi. Jangan gunakan password penting.</div>
       </div></section>
     </div><div id="modal-root"></div>`
   }
@@ -746,7 +754,7 @@
     return authShell('Akses Demo Langsung', 'Pilih akun contoh untuk langsung membuka dashboard sesuai role. Halaman ini terpisah dari simulasi login email dan password.',
       `<button type="button" class="btn sm ghost" data-auth-view="choose">← Kembali ke pilihan akses</button>
       <div class="alert warn">Akses ini melewati form login hanya untuk demonstrasi dan pengujian antarmuka. Jangan gunakan sebagai mekanisme akses produksi.</div>
-      <section class="auth-demo-mailbox"><div><span class="auth-demo-mailbox-icon">✉</span><div><b>Kanal pesan pengguna · Simulasi</b><p>Buka kotak Email atau WhatsApp untuk meninjau OTP, Magic Link, struk transaksi, kartu, dan pesan sistem sesuai kontak demo.</p></div></div><button type="button" class="btn primary" data-open-message-center>Buka kanal pesan demo →</button></section>
+      <section class="auth-demo-mailbox"><div><span class="auth-demo-mailbox-icon">✉</span><div><b>Kanal pesan pengguna · Simulasi</b><p>Buka kotak Email atau WhatsApp untuk meninjau Email OTP, WhatsApp Reverse OTP, struk transaksi, kartu, dan pesan sistem sesuai kontak demo.</p></div></div><button type="button" class="btn primary" data-open-message-center>Buka kanal pesan demo →</button></section>
       <h3 class="auth-section-heading">Akun pengguna lembaga</h3>
       ${tenantSections || unlinkedSection ? `${tenantSections}${unlinkedSection}` : '<p class="empty">Belum ada akun demo.</p>'}
       <h3 class="auth-section-heading">Pengelola platform</h3>
@@ -944,7 +952,23 @@
       throw new Error('Sesi verifikasi sudah kedaluwarsa. Kirim ulang permintaan untuk melanjutkan.')
     }
     if (challenge.channel === 'whatsapp') {
-      if (formData.magicLinkConfirmed !== true) throw new Error('Buka Magic Link dan tekan Konfirmasi untuk menyelesaikan verifikasi.')
+      const supplied = String(formData.reverseOtp || formData.code || '').trim().toUpperCase()
+      const sender = fmtPhone(formData.senderDestination || '')
+      const destination = fmtPhone(challenge.destination || '')
+      if (!sender || sender !== destination) {
+        challenge.attempts += 1
+        if (challenge.attempts >= challenge.maxAttempts) { challenge.status = 'locked'; challenge.reverseCode = null }
+        A.persist()
+        A.render()
+        throw new Error(challenge.status === 'locked' ? 'Batas 5 percobaan verifikasi tercapai. Mulai ulang proses.' : 'Nomor pengirim WhatsApp tidak cocok dengan nomor yang sedang diverifikasi.')
+      }
+      if (!/^\d{6}$/.test(supplied) || supplied !== String(challenge.reverseCode || '')) {
+        challenge.attempts += 1
+        if (challenge.attempts >= challenge.maxAttempts) { challenge.status = 'locked'; challenge.reverseCode = null }
+        A.persist()
+        A.render()
+        throw new Error(challenge.status === 'locked' ? 'Batas 5 percobaan verifikasi tercapai. Mulai ulang proses.' : 'Kode reverse OTP tidak sesuai. Periksa kembali kode pada halaman verifikasi.')
+      }
     } else {
       const supplied = String(formData.otp || formData.otp_email || '').trim()
       if (supplied !== challenge.code) {
@@ -958,7 +982,9 @@
     challenge.status = 'verified'
     challenge.verifiedAt = A.now()
     challenge.code = null
+    challenge.reverseCode = null
     window.__SIZISNUR_VERIFICATION_SIMULATION?.close?.()
+    window.__SIZISNUR_MESSAGE_CENTER?.markVerificationCompleted?.(challenge.id)
     A.persist()
     if (challenges.some((item) => item.status !== 'verified')) {
       A.render()
@@ -1404,11 +1430,6 @@
       const key = action.dataset.authAction
       try {
         if (key === 'otp-resend') await resendOtpFlow()
-        else if (key === 'wa-send-link') {
-          const challenge = findFlowChallenges()[0]
-          await sendWhatsAppMagicLink(challenge, Number(challenge?.linkRequests || 0) > 0)
-        }
-        else if (key === 'wa-open-message') openWhatsAppMagicLinkMessage(findFlowChallenges()[0])
         else if (key === 'confirm-wa-magic-link') {
           const token = String(state.pendingWaMagicLinkToken || '')
           if (!token) throw new Error('Token Magic Link tidak ditemukan. Buka kembali tautan verifikasi terbaru.')
@@ -1563,7 +1584,7 @@
 
   window.__SIZISNUR_AUTH = {
     hashPassword, verifyPassword, validateStrongPassword, authenticate, authMarkup, initializeCredentials,
-    accountSettingsMarkup, contactChannels, startOtpFlow, chooseOtpChannel, completeOtpFlow, resendOtpFlow, sendWhatsAppMagicLink, openWhatsAppMagicLinkMessage, completeOAuthSimulation, getOtpChallenges: () => findFlowChallenges(),
+    accountSettingsMarkup, contactChannels, startOtpFlow, chooseOtpChannel, completeOtpFlow, resendOtpFlow, completeOAuthSimulation, getOtpChallenges: () => findFlowChallenges(),
     get ready() { return authReady }, defaultPassword,
   }
   const pendingMagicToken = window.__SIZISNUR_WA_MAGIC_LINK?.readPendingTokenFromUrl?.()

@@ -19,6 +19,7 @@
     'public-intake': { path: '/formulir-publik', title: 'Formulir Zakat Publik' },
     'wa-magic-link-confirm': { path: '/konfirmasi-whatsapp', title: 'Konfirmasi Verifikasi WhatsApp' },
     'message-center': { path: '/pesan-demo', title: 'Kanal Pesan Demo' },
+    'mustahik-wa-confirm': { path: '/konfirmasi-kartu-mustahik', title: 'Konfirmasi Kartu Mustahik' },
     login: { path: '/masuk', title: 'Masuk / Coba Demo' },
     'platform-admin': { path: '/platform', title: 'Konsol Admin SiZisNur' },
     maintenance: { path: '/app/pemeliharaan', title: 'Pemeliharaan Layanan' },
@@ -56,7 +57,7 @@
     'demo', 'first-password', 'institution-submitted',
   ])
   const ERROR_CODES = new Set(['400', '401', '403', '404', '429', '500', '503', 'offline'])
-  const PUBLIC_PAGES = new Set(['landing', 'site-contact', 'privacy-policy', 'public', 'public-intake', 'login', 'wa-magic-link-confirm', 'message-center'])
+  const PUBLIC_PAGES = new Set(['landing', 'site-contact', 'privacy-policy', 'public', 'public-intake', 'login', 'wa-magic-link-confirm', 'message-center', 'mustahik-wa-confirm'])
   const PAGE_BY_PATH = new Map(Object.entries(ROUTES).map(([page, route]) => [route.path, page]))
   const ROUTER_STATE_KEY = '__sizisnurRouter'
 
@@ -108,6 +109,7 @@
       return { page: 'wa-magic-link-confirm', token: A.state.pendingWaMagicLinkToken }
     }
     if (params.has('wa_magic_token')) return { page: 'wa-magic-link-confirm', token: params.get('wa_magic_token') || '' }
+    if (params.has('mustahik_wa_token')) return { page: 'mustahik-wa-confirm', token: params.get('mustahik_wa_token') || '' }
     const relativePath = appRelativePath(url.pathname)
     if (relativePath === null) return null
 
@@ -171,6 +173,9 @@
     } else if (page === 'public-intake') {
       const token = String(A.state.publicIntakeToken || new URLSearchParams(window.location.search).get('portal') || '')
       if (token) search = `?portal=${encodeURIComponent(token)}`
+    } else if (page === 'mustahik-wa-confirm') {
+      const token = String(A.state.mustahikWaToken || new URLSearchParams(window.location.search).get('mustahik_wa_token') || '')
+      if (token) search = `?mustahik_wa_token=${encodeURIComponent(token)}`
     }
 
     return { key: `${page}${search}`, url: routeUrl(path, search, preserveLandingHash(path)), title: route.title }
@@ -302,6 +307,8 @@
       A.state.publicIntakeToken = route.token || ''
     } else if (route.page === 'wa-magic-link-confirm') {
       if (route.token) A.state.pendingWaMagicLinkToken = route.token
+    } else if (route.page === 'mustahik-wa-confirm') {
+      A.state.mustahikWaToken = route.token || ''
     } else if (route.page !== 'public') {
       A.state.publicTenantId = null
     }
@@ -373,6 +380,7 @@
     const route = { page }
     if (page === 'login') route.authView = normalizedAuthView(options.view || 'choose')
     if (page === 'public') route.tenantId = options.tenantId || ''
+    if (page === 'mustahik-wa-confirm') route.token = String(options.token || A.state.mustahikWaToken || '')
     const before = stateRoute()?.key || ''
     const success = applyRoute(route, { historyMode: options.replace ? 'replace' : null, forceRender: true })
     return success && before !== (stateRoute()?.key || '')

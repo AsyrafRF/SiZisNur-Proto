@@ -147,8 +147,12 @@
       ['email', 'whatsapp'].includes(item.channel)
       && matchesContact(contact, item.channel, item.destination, item.userId, null, item.tenantId))
     if (challengeMatch) return true
-    return transientVerifications.some((item) =>
+    const transientMatch = transientVerifications.some((item) =>
       matchesContact(contact, item.channel, item.destination, null, null, null))
+    if (transientMatch) return true
+    return (database().mustahikWaHandshakes || []).some((item) =>
+      item.status !== 'expired' && item.status !== 'cancelled'
+      && matchesContact(contact, 'whatsapp', item.destination, null, item.personId, item.tenantId))
   }
   function hasActiveAuthFlow(challengeId) {
     const flow = A.state.authFlow
@@ -159,9 +163,11 @@
   }
   function getMessages(contact, channel) {
     if (!contact) return []
+    if (channel === 'whatsapp') window.__SIZISNUR_NOTIFICATION_CENTER?.processScheduledWhatsApp?.()
     const messages = []
     ;(database().notifications || []).forEach((item) => {
       if (item.channel !== channel) return
+      if (channel === 'whatsapp' && ['menunggu', 'terjadwal'].includes(item.status) && item.scheduledAt && new Date(item.scheduledAt).getTime() > Date.now()) return
       if (!matchesContact(contact, channel, item.destination, item.accountId, item.personId, item.tenantId)) return
       const simulation = item.simulation || {}
       messages.push({
@@ -183,14 +189,17 @@
       const waPreview = channel === 'whatsapp' ? window.__SIZISNUR_WA_MAGIC_LINK?.getSimulationMessage?.(challenge.id) : null
       messages.push({
         id: `challenge:${challenge.id}`, kind: 'verification', record: challenge, challenge,
-        subject: channel === 'email' ? 'Kode OTP verifikasi SiZisNur' : 'Tautan Magic Link SiZisNur',
+        subject: channel === 'email' ? 'Kode OTP verifikasi SiZisNur' : (challenge.verificationMode === 'reverse-otp-oob-simulation' ? 'Verifikasi akun · Reverse OTP' : 'Verifikasi WhatsApp SiZisNur'),
         body: channel === 'email'
           ? 'Gunakan kode enam digit untuk menyelesaikan proses verifikasi akun.'
-          : 'Buka tautan sekali pakai, kemudian tekan Konfirmasi untuk melanjutkan verifikasi.',
-        code: challenge.code || transient?.code || '', magicLink: transient?.magicLink || waPreview?.magic_link || '',
+          : challenge.verificationMode === 'reverse-otp-oob-simulation'
+            ? 'Kirim kode dari halaman verifikasi akun melalui chat WhatsApp ini. Pesan harus berasal dari nomor yang sedang diverifikasi.'
+            : 'Alur verifikasi WhatsApp lama; mulai ulang verifikasi untuk menggunakan Reverse OTP.',
+        code: challenge.code || transient?.code || '', reverseOtp: challenge.verificationMode === 'reverse-otp-oob-simulation' || Boolean(transient?.reverseOtp), magicLink: transient?.magicLink || waPreview?.magic_link || '',
         token: transient?.token || waPreview?.token || '', onVerify: transient?.onVerify, onConfirm: transient?.onConfirm,
         createdAt: challenge.createdAt, channel, readAt: challenge.mailboxReadAt || transient?.readAt || null,
         replies: Array.isArray(challenge.mailboxReplies) ? challenge.mailboxReplies : (transient?.replies || []),
+        systemReplies: Array.isArray(challenge.mailboxSystemReplies) ? challenge.mailboxSystemReplies : (transient?.systemReplies || []),
         status: challenge.status, purpose: challenge.purpose, expiresAt: challenge.expiresAt,
         available: challenge.status === 'active' && Date.now() <= new Date(challenge.expiresAt || 0).getTime(),
         flowAvailable: hasActiveAuthFlow(challenge.id),
@@ -202,16 +211,35 @@
       if (item.challengeId && challenges.some((challenge) => challenge.id === item.challengeId)) return
       messages.push({
         id: `transient:${item.id}`, kind: 'verification', transient: item,
-        subject: channel === 'email' ? 'Kode OTP verifikasi SiZisNur' : 'Tautan Magic Link SiZisNur',
-        body: channel === 'email' ? 'Gunakan kode enam digit untuk menyelesaikan proses verifikasi.' : 'Buka tautan sekali pakai, kemudian tekan Konfirmasi untuk melanjutkan verifikasi.',
-        code: item.code || '', magicLink: item.magicLink || '', token: item.token || '',
+        subject: channel === 'email' ? 'Kode OTP verifikasi SiZisNur' : (item.reverseOtp ? 'Verifikasi akun · Reverse OTP' : 'Verifikasi WhatsApp SiZisNur'),
+        body: channel === 'email' ? 'Gunakan kode enam digit untuk menyelesaikan proses verifikasi.' : item.reverseOtp
+          ? 'Kirim kode dari halaman verifikasi akun melalui chat WhatsApp ini. Pesan harus berasal dari nomor yang sedang diverifikasi.'
+          : 'Alur verifikasi WhatsApp lama; mulai ulang verifikasi untuk menggunakan Reverse OTP.',
+        code: item.code || '', reverseOtp: Boolean(item.reverseOtp), magicLink: item.magicLink || '', token: item.token || '',
         onVerify: item.onVerify, onConfirm: item.onConfirm, createdAt: item.createdAt,
-        channel, readAt: item.readAt || null, replies: item.replies || [],
+        channel, readAt: item.readAt || null, replies: item.replies || [], systemReplies: item.systemReplies || [],
         status: item.verifiedAt ? 'verified' : 'active', purpose: item.purpose,
         expiresAt: item.expiresAt, available: !item.verifiedAt && Date.now() <= new Date(item.expiresAt || 0).getTime(),
         flowAvailable: Boolean(item.onVerify || item.onConfirm),
       })
     })
+
+    if (channel === 'whatsapp') {
+      ;(database().mustahikWaHandshakes || []).forEach((handshake) => {
+        if (!matchesContact(contact, channel, handshake.destination, null, handshake.personId, handshake.tenantId)) return
+        if (['expired', 'cancelled'].includes(handshake.status)) return
+        messages.push({
+          id: `mustahik-handshake:${handshake.id}`, kind: 'mustahik-handshake', handshake,
+          subject: `Konfirmasi Kartu Mustahik · ${handshake.registrationId || handshake.mustahikId}`,
+          body: window.__SIZISNUR_MUSTAHIK_WA?.conversationIntro?.(handshake) || 'Percakapan verifikasi Kartu Mustahik.',
+          createdAt: handshake.createdAt, channel, readAt: handshake.readAt || null,
+          replies: Array.isArray(handshake.userMessages) ? handshake.userMessages : [],
+          systemReplies: Array.isArray(handshake.systemMessages) ? handshake.systemMessages : [],
+          status: handshake.status, available: !['verified', 'declined', 'locked'].includes(handshake.status),
+          inboxMode: 'available', queueStatus: handshake.deliveryStatus || 'menunggu-interaksi',
+        })
+      })
+    }
 
     return messages.sort((left, right) => new Date(right.createdAt || 0).getTime() - new Date(left.createdAt || 0).getTime())
   }
@@ -228,6 +256,8 @@
       message.challenge.mailboxReadAt = readAt
     } else if (message.transient) {
       message.transient.readAt = readAt
+    } else if (message.handshake) {
+      message.handshake.readAt = readAt
     }
     if (wasUnread) A.persist()
   }
@@ -243,6 +273,11 @@
     if (!content) throw new Error('Tulis balasan terlebih dahulu.')
     if (content.length > 1000) throw new Error('Balasan maksimal 1.000 karakter.')
     const contact = selectedContact()
+    if (message.handshake) {
+      const handler = window.__SIZISNUR_MUSTAHIK_WA?.handleUserReply
+      if (typeof handler !== 'function') throw new Error('Modul handshake WhatsApp Mustahik belum tersedia.')
+      return handler(message.handshake.id, content, contact)
+    }
     const reply = { id: A.id('MR'), senderName: contact?.name || 'Pengguna demo', senderAccountId: contact?.userId || null, body: content, sentAt: new Date().toISOString(), direction: 'user-to-system', status: 'diterima-simulasi' }
     if (message.kind === 'notification') {
       const record = message.record
@@ -275,6 +310,39 @@
       if (message.transient) message.transient.verifiedAt = new Date().toISOString()
       return true
     }
+    if (action === 'verify-whatsapp') {
+      if (!message.reverseOtp) throw new Error('Percakapan ini bukan challenge reverse OTP.')
+      const supplied = String(payload.code || '').trim()
+      if (!/^\d{6}$/.test(supplied)) throw new Error('Masukkan kode reverse OTP enam digit dari halaman verifikasi.')
+      const contact = selectedContact()
+      const expectedDestination = normalize(message.challenge?.destination || message.transient?.destination || '', 'whatsapp')
+      const senderDestination = normalize(contact?.phone || '', 'whatsapp')
+      if (!senderDestination || senderDestination !== expectedDestination) throw new Error('Nomor pengirim chat tidak cocok dengan nomor WhatsApp yang sedang diverifikasi.')
+      if (message.challenge && window.__SIZISNUR_AUTH?.completeOtpFlow) {
+        await window.__SIZISNUR_AUTH.completeOtpFlow({ reverseOtp: supplied, senderDestination: contact.phone })
+      } else if (typeof message.onVerify === 'function') {
+        await message.onVerify({ reverseOtp: supplied, code: supplied, senderDestination: contact.phone })
+      } else {
+        throw new Error('State machine reverse OTP asal tidak tersedia.')
+      }
+      const reply = { id: A.id('MR'), senderName: contact?.name || 'Pengguna', body: supplied, sentAt: new Date().toISOString(), direction: 'user-to-system', status: 'diterima-simulasi' }
+      if (message.challenge) {
+        message.challenge.mailboxReplies ||= []
+        message.challenge.mailboxReplies.push(reply)
+        message.challenge.mailboxSystemReplies ||= []
+        message.challenge.mailboxSystemReplies.push({ id: A.id('MR'), senderName: 'SiZisNur · Bot verifikasi', body: 'Nomor pengirim dan kode cocok. Verifikasi akun berhasil.', sentAt: new Date().toISOString(), direction: 'system-to-user' })
+        message.challenge.mailboxVerifiedAt = new Date().toISOString()
+      }
+      if (message.transient) {
+        message.transient.replies ||= []
+        message.transient.replies.push(reply)
+        message.transient.systemReplies ||= []
+        message.transient.systemReplies.push({ id: A.id('MR'), senderName: 'SiZisNur · Bot verifikasi', body: 'Nomor pengirim dan kode cocok. Verifikasi akun berhasil.', sentAt: new Date().toISOString(), direction: 'system-to-user' })
+        message.transient.verifiedAt = new Date().toISOString()
+      }
+      A.persist()
+      return true
+    }
     if (action === 'open-whatsapp') {
       const transient = message.transient || activeTransient(message.challenge?.id)
       if (transient?.onConfirm) {
@@ -287,12 +355,12 @@
         window.__SIZISNUR_AUTH.openWhatsAppMagicLinkMessage(challenge)
         return 'modal-opened'
       }
-      throw new Error('Tautan Magic Link tidak tersedia. Minta ulang tautan dari langkah verifikasi.')
+      throw new Error('Aksi tautan verifikasi lama tidak tersedia. Mulai ulang proses dengan Reverse OTP.')
     }
     if (action === 'confirm-whatsapp') {
       const transient = message.transient || activeTransient(message.challenge?.id)
       const callback = message.onConfirm || transient?.onConfirm
-      if (typeof callback !== 'function') throw new Error('Aksi konfirmasi Magic Link tidak tersedia.')
+      if (typeof callback !== 'function') throw new Error('Aksi konfirmasi verifikasi lama tidak tersedia.')
       await callback({ token: message.token, method: 'POST' })
       if (message.challenge) { message.challenge.mailboxVerifiedAt = new Date().toISOString(); A.persist() }
       if (transient) transient.verifiedAt = new Date().toISOString()
@@ -310,7 +378,7 @@
     const item = existing || { id: A.id('MSG'), replies: [] }
     Object.assign(item, {
       channel, destination, challengeId, purpose: input.purpose || 'Verifikasi kontak',
-      recipientName: input.recipientName || '', code: input.code || '', magicLink: input.magicLink || '',
+      recipientName: input.recipientName || '', code: input.code || '', reverseOtp: Boolean(input.reverseOtp), magicLink: input.magicLink || '',
       token: input.token || '', onVerify: input.onVerify, onConfirm: input.onConfirm,
       createdAt: input.createdAt || new Date().toISOString(), expiresAt: input.expiresAt || new Date(Date.now() + 5 * 60 * 1000).toISOString(),
     })
@@ -327,10 +395,16 @@
   }
   function messageTimeLabel(message) { return stamp(message.createdAt) }
   function messagePreview(message) {
-    if (message.kind === 'verification') return message.channel === 'email' ? 'Kode OTP · Verifikasi akun' : 'Magic Link · Konfirmasi WhatsApp'
+    if (message.kind === 'verification') return message.channel === 'email' ? 'Kode OTP · Verifikasi akun' : (message.reverseOtp ? 'Reverse OTP · Pesan masuk pengguna' : 'Verifikasi WhatsApp · kompatibilitas lama')
+    if (message.kind === 'mustahik-handshake') return 'Persetujuan awal · YA / TIDAK · kode Admin'
     return String(message.body || '').replace(/\s+/g, ' ').slice(0, 94)
   }
   function messageStatusLabel(message) {
+    if (message.kind === 'mustahik-handshake') return ({
+      'waiting-start': 'Menunggu pesan awal pengguna', 'waiting-consent': 'Menunggu YA / TIDAK',
+      'waiting-code': 'Menunggu kode admin', verified: 'Terverifikasi', declined: 'Ditolak penerima',
+      locked: 'Terkunci', expired: 'Kedaluwarsa',
+    })[message.status] || 'Percakapan simulasi'
     if (message.kind === 'verification') {
       if (message.status === 'verified' || message.transient?.verifiedAt) return 'Terverifikasi'
       if (!message.available) return 'Kedaluwarsa / selesai'
@@ -352,7 +426,7 @@
     }).join('')
   }
   function renderMessageRows(messages, selectedId) {
-    if (!messages.length) return '<div class="mc-empty-list"><span>✉</span><b>Belum ada pesan di kanal ini</b><p>Pesan akan muncul ketika alur sistem membuat OTP, Magic Link, struk, kartu, atau pengingat untuk kontak terpilih.</p></div>'
+    if (!messages.length) return '<div class="mc-empty-list"><span>✉</span><b>Belum ada pesan di kanal ini</b><p>Pesan muncul ketika alur sistem membuat Email OTP, challenge Reverse OTP, percakapan handshake kartu, struk, kartu, atau pengingat untuk kontak terpilih.</p></div>'
     return messages.map((message) => `<button type="button" class="mc-message-row ${selectedId === message.id ? 'selected' : ''} ${message.readAt ? '' : 'unread'}" data-message-action="open-message" data-message-id="${esc(message.id)}">
       <span class="mc-message-avatar ${message.channel}">${message.kind === 'verification' ? (message.channel === 'email' ? '✓' : '↗') : 'SN'}</span>
       <span class="mc-message-row-copy"><span class="mc-message-row-top"><b>${esc(message.kind === 'verification' ? 'SiZisNur · Verifikasi' : 'SiZisNur')}</b><time>${esc(messageTimeLabel(message))}</time></span><strong>${esc(message.subject)}</strong><small>${esc(messagePreview(message))}</small></span>
@@ -360,8 +434,9 @@
     </button>`).join('')
   }
   function renderReplies(message) {
-    if (!message.replies?.length) return ''
-    return `<div class="mc-replies">${message.replies.map((reply) => `<div class="mc-reply-bubble"><div><b>${esc(reply.senderName || 'Pengguna')}</b><time>${esc(stamp(reply.sentAt))}</time></div><p>${esc(reply.body || '')}</p><small>Balasan lokal · belum dikirim ke provider</small></div>`).join('')}</div>`
+    const entries = [...(message.replies || []), ...(message.systemReplies || [])].sort((a, b) => new Date(a.sentAt || 0).getTime() - new Date(b.sentAt || 0).getTime())
+    if (!entries.length) return ''
+    return `<div class="mc-replies">${entries.map((reply) => `<div class="mc-reply-bubble ${reply.direction === 'system-to-user' ? 'incoming' : 'outgoing'}"><div><b>${esc(reply.senderName || 'Pengguna')}</b><time>${esc(stamp(reply.sentAt))}</time></div><p>${esc(reply.body || '')}</p>${reply.linkToken ? `<button type="button" class="btn sm primary" data-message-action="open-mustahik-link" data-session-id="${esc(reply.sessionId || '')}">Buka tautan verifikasi</button>` : ''}<small>${reply.direction === 'system-to-user' ? 'Balasan sistem simulasi' : 'Pesan pengguna · simulasi lokal'}</small></div>`).join('')}</div>`
   }
   function renderReplyForm(message, disabled = false) {
     if (disabled) return '<div class="alert light">Balasan dinonaktifkan karena pesan belum tersedia pada simulasi kanal.</div>'
@@ -376,11 +451,17 @@
         : `<div class="alert light">Sesi verifikasi asal tidak aktif pada tab ini atau challenge telah selesai. Ulangi proses melalui Login / Registrasi untuk mengaktifkannya.</div>`
       return `<div class="mc-mail-message"><div class="mc-sender-line"><span class="mc-sender-avatar">SN</span><div><b>SiZisNur · Sistem Verifikasi</b><small>Kepada: ${esc(message.record?.destination || message.transient?.destination || selectedContact()?.email || '')}</small></div><time>${esc(messageTimeLabel(message))}</time></div><h2>${esc(message.subject)}</h2><p>Assalamu'alaikum,</p><p>${esc(message.body)}</p>${code}<p class="mc-message-footnote">Kode berlaku 5 menit, maksimal 5 percobaan, dan dibatasi jumlah kirim ulang sesuai state machine autentikasi.</p>${verify}${renderReplies(message)}${renderReplyForm(message)}</div>`
     }
+    if (message.reverseOtp) {
+      const reverseForm = active
+        ? `<form class="mc-reply-form mc-reverse-otp-form" data-message-reverse-otp="${esc(message.id)}"><label for="mc-reverse-${esc(message.id)}">Kirim kode reverse OTP dari halaman verifikasi</label><div class="mc-inline-entry"><input id="mc-reverse-${esc(message.id)}" name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" autocomplete="off" placeholder="6 digit kode" required><button type="submit" class="btn primary">Kirim ke SiZisNur ↗</button></div><small>Pesan diproses sebagai pesan masuk dari ${esc(selectedContact()?.phone || 'nomor kontak terpilih')}. Kode tidak ditampilkan di chat.</small></form>`
+        : '<div class="alert light">Challenge tidak aktif atau sesi asal telah selesai.</div>'
+      return `<div class="mc-wa-thread"><div class="mc-wa-day">${esc(messageTimeLabel(message))}</div><div class="mc-wa-bubble incoming"><small>SiZisNur · Bot verifikasi</small><p>${esc(message.body)}</p><div class="mc-wa-actions">${reverseForm}</div><time>${esc(messageTimeLabel(message))}</time></div>${renderReplies(message)}</div>`
+    }
     const linkReady = Boolean(message.magicLink && message.token)
     const opened = Boolean(ui.linkOpened && ui.messageId === message.id)
     const linkControls = active && linkReady
       ? opened
-        ? `<div class="mc-link-confirm"><b>Halaman konfirmasi tautan terbuka</b><p>Token belum digunakan. Konfirmasi hanya diproses setelah tindakan pengguna ini.</p><button type="button" class="btn primary" data-message-action="confirm-whatsapp" data-message-id="${esc(message.id)}">Konfirmasi Magic Link</button></div>`
+        ? `<div class="mc-link-confirm"><b>Halaman konfirmasi tautan terbuka</b><p>Token belum digunakan. Konfirmasi hanya diproses setelah tindakan pengguna ini.</p><button type="button" class="btn primary" data-message-action="confirm-whatsapp" data-message-id="${esc(message.id)}">Konfirmasi verifikasi lama</button></div>`
         : `<button type="button" class="btn primary" data-message-action="open-whatsapp" data-message-id="${esc(message.id)}">Buka tautan verifikasi</button>`
       : `<button type="button" class="btn" disabled>${message.available ? 'Tautan tidak tersedia pada tab ini' : 'Tautan kedaluwarsa / telah dipakai'}</button>`
     return `<div class="mc-wa-thread"><div class="mc-wa-day">${esc(messageTimeLabel(message))}</div><div class="mc-wa-bubble incoming"><small>SiZisNur · Sistem Verifikasi</small><p>${esc(message.body)}</p>${linkReady ? '<div class="mc-link-preview"><b>🔗 Tautan verifikasi sekali pakai</b><small>Token disimpan sebagai bagian dari sesi simulasi lokal.</small></div>' : ''}<div class="mc-wa-actions">${linkControls}</div><time>${esc(messageTimeLabel(message))}</time></div>${renderReplies(message)}${renderReplyForm(message)}</div>`
@@ -395,8 +476,12 @@
   }
   function renderReader(message, contact) {
     if (!message) return '<div class="mc-reader-empty"><span>✉</span><b>Pilih pesan untuk dibaca</b><p>Isi pesan dan riwayat balasan akan tampil di sini.</p></div>'
-    const content = message.kind === 'verification' ? renderVerificationMessage(message) : renderNotificationMessage(message)
-    return `<header class="mc-reader-head"><div><small>${message.kind === 'verification' ? 'PESAN VERIFIKASI' : 'PESAN SISTEM'}</small><h1>${esc(message.subject)}</h1></div><span class="mc-status-pill ${message.kind === 'verification' ? 'verify' : message.inboxMode === 'blocked-consent' ? 'blocked' : 'available'}">${esc(messageStatusLabel(message))}</span></header><div class="mc-reader-content" data-message-contact-name="${esc(contact?.name || '')}">${content}</div>`
+    const content = message.kind === 'verification' ? renderVerificationMessage(message)
+      : message.kind === 'mustahik-handshake' ? (window.__SIZISNUR_MUSTAHIK_WA?.renderUserThread?.(message.handshake, contact) || '<div class="alert light">Percakapan Kartu Mustahik belum tersedia.</div>')
+        : renderNotificationMessage(message)
+    const typeLabel = message.kind === 'verification' ? 'PESAN VERIFIKASI' : message.kind === 'mustahik-handshake' ? 'HANDSHAKE KARTU MUSTAHIK' : 'PESAN SISTEM'
+    const verifyClass = message.kind === 'verification' || message.kind === 'mustahik-handshake'
+    return `<header class="mc-reader-head"><div><small>${typeLabel}</small><h1>${esc(message.subject)}</h1></div><span class="mc-status-pill ${verifyClass ? 'verify' : message.inboxMode === 'blocked-consent' ? 'blocked' : 'available'}">${esc(messageStatusLabel(message))}</span></header><div class="mc-reader-content" data-message-contact-name="${esc(contact?.name || '')}">${content}</div>`
   }
   function renderPage() {
     const allContacts = contacts()
@@ -504,15 +589,54 @@
         A.toast('Kode OTP disalin dari kotak pesan demo.', 'success')
         return
       }
-      if (action === 'open-whatsapp') {
+      if (action === 'verify-whatsapp') {
+      if (!message.reverseOtp) throw new Error('Percakapan ini bukan challenge reverse OTP.')
+      const supplied = String(payload.code || '').trim()
+      if (!/^\d{6}$/.test(supplied)) throw new Error('Masukkan kode reverse OTP enam digit dari halaman verifikasi.')
+      const contact = selectedContact()
+      const expectedDestination = normalize(message.challenge?.destination || message.transient?.destination || '', 'whatsapp')
+      const senderDestination = normalize(contact?.phone || '', 'whatsapp')
+      if (!senderDestination || senderDestination !== expectedDestination) throw new Error('Nomor pengirim chat tidak cocok dengan nomor WhatsApp yang sedang diverifikasi.')
+      if (message.challenge && window.__SIZISNUR_AUTH?.completeOtpFlow) {
+        await window.__SIZISNUR_AUTH.completeOtpFlow({ reverseOtp: supplied, senderDestination: contact.phone })
+      } else if (typeof message.onVerify === 'function') {
+        await message.onVerify({ reverseOtp: supplied, code: supplied, senderDestination: contact.phone })
+      } else {
+        throw new Error('State machine reverse OTP asal tidak tersedia.')
+      }
+      const reply = { id: A.id('MR'), senderName: contact?.name || 'Pengguna', body: supplied, sentAt: new Date().toISOString(), direction: 'user-to-system', status: 'diterima-simulasi' }
+      if (message.challenge) {
+        message.challenge.mailboxReplies ||= []
+        message.challenge.mailboxReplies.push(reply)
+        message.challenge.mailboxSystemReplies ||= []
+        message.challenge.mailboxSystemReplies.push({ id: A.id('MR'), senderName: 'SiZisNur · Bot verifikasi', body: 'Nomor pengirim dan kode cocok. Verifikasi akun berhasil.', sentAt: new Date().toISOString(), direction: 'system-to-user' })
+        message.challenge.mailboxVerifiedAt = new Date().toISOString()
+      }
+      if (message.transient) {
+        message.transient.replies ||= []
+        message.transient.replies.push(reply)
+        message.transient.systemReplies ||= []
+        message.transient.systemReplies.push({ id: A.id('MR'), senderName: 'SiZisNur · Bot verifikasi', body: 'Nomor pengirim dan kode cocok. Verifikasi akun berhasil.', sentAt: new Date().toISOString(), direction: 'system-to-user' })
+        message.transient.verifiedAt = new Date().toISOString()
+      }
+      A.persist()
+      return true
+    }
+    if (action === 'open-whatsapp') {
         const result = await actOnVerification(id, 'open-whatsapp')
         if (result === 'confirmation-ready') A.render()
         return
       }
       if (action === 'confirm-whatsapp') {
         await actOnVerification(id, 'confirm-whatsapp')
-        A.toast('Magic Link dikonfirmasi melalui alur verifikasi yang sama.', 'success')
+        A.toast('Verifikasi WhatsApp lama diproses melalui callback kompatibilitas.', 'success')
         A.render()
+      }
+      if (action === 'open-mustahik-link') {
+        const sessionId = button.dataset.sessionId || ''
+        const handshake = (database().mustahikWaHandshakes || []).find((item) => item.id === sessionId)
+        if (!handshake || !handshake.linkToken) throw new Error('Tautan verifikasi sudah tidak tersedia.')
+        navigateTo('mustahik-wa-confirm', { token: handshake.linkToken })
       }
     } catch (error) {
       A.toast(error?.message || String(error), 'error')
@@ -543,6 +667,22 @@
       }
       return
     }
+    const reverseForm = event.target.closest?.('form[data-message-reverse-otp]')
+    if (reverseForm) {
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      const id = reverseForm.dataset.messageReverseOtp || ''
+      const code = new FormData(reverseForm).get('code')
+      try {
+        await actOnVerification(id, 'verify-whatsapp', { code })
+        A.toast('Reverse OTP cocok dengan nomor pengirim. Akun berhasil diverifikasi.', 'success')
+        A.render()
+      } catch (error) {
+        A.toast(error?.message || String(error), 'error')
+        A.render()
+      }
+      return
+    }
     const form = event.target.closest?.('form[data-message-reply]')
     if (!form) return
     event.preventDefault()
@@ -551,7 +691,7 @@
     const body = new FormData(form).get('reply')
     try {
       sendReply(id, body)
-      A.toast('Balasan tersimpan dan tersinkron pada Notifikasi Admin.', 'success')
+      A.toast('Pesan dikirim pada simulasi percakapan WhatsApp.', 'success')
       A.render()
     } catch (error) {
       A.toast(error?.message || String(error), 'error')

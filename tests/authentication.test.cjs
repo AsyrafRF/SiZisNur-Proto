@@ -76,12 +76,10 @@ async function completeOtpFlow(preferredChannel = 'email') {
   const challenge = challenges[0]
   let data
   if (challenge.channel === 'whatsapp') {
-    await auth.sendWhatsAppMagicLink(challenge, Number(challenge.linkRequests || 0) > 0)
-    const preview = window.__SIZISNUR_WA_MAGIC_LINK.getSimulationMessage(challenge.id)
-    assert.ok(preview?.token, 'the local GOWA simulation creates a one-time Magic Link token')
-    const confirmation = await window.__SIZISNUR_WA_MAGIC_LINK.confirmMagicLink({ token: preview.token, challengeId: challenge.id })
-    assert.equal(confirmation.status, 200, 'Magic Link confirmation is a separate POST-equivalent action')
-    data = { magicLinkConfirmed: true }
+    assert.match(challenge.verificationMode, /reverse-otp-oob/)
+    assert.match(challenge.reverseCode, /^\d{6}$/)
+    await assertRejected(auth.completeOtpFlow({ reverseOtp: challenge.reverseCode, senderDestination: '081200000000' }), /Nomor pengirim WhatsApp tidak cocok/)
+    data = { reverseOtp: challenge.reverseCode, senderDestination: challenge.destination }
   } else data = { otp: challenge.code }
   await submitAuthForm('verify-otp', data)
 }
@@ -522,24 +520,26 @@ async function completeOtpFlow(preferredChannel = 'email') {
   assert.ok(auth.accountSettingsMarkup().includes('Keamanan password'), 'root account uses the shared security settings component')
   assert.ok(auth.accountSettingsMarkup().includes('Lupa password?'), 'root account has password recovery in its settings')
 
-  // A WhatsApp HTTP 429 must feed retry_after into the real authentication cooldown.
+  // Reverse OTP is user-initiated: resend only regenerates the page code and never calls GOWA outbound.
   const waClient = window.__SIZISNUR_WA_MAGIC_LINK
   const originalRequestMagicLink = waClient.requestMagicLink
-  const originalStartCountdown = waClient.startCountdown
-  let observedCountdown = null
-  waClient.requestMagicLink = async () => ({ status: 429, data: { retry_after: 43, message: 'Rate limited' } })
-  waClient.startCountdown = (seconds) => { observedCountdown = seconds }
+  let outboundRequests = 0
+  waClient.requestMagicLink = async () => { outboundRequests += 1; throw new Error('outbound request must not be called') }
   bridge.state.page = 'login'
   bridge.state.authView = 'login-muzakki'
   auth.startOtpFlow({ purpose: 'account-verify', user: seedMuzakki, channels: [{ channel: 'whatsapp', destination: seedMuzakki.phone }], origin: 'account' })
   const waChallenge = auth.getOtpChallenges()[0]
-  const waLimited = await auth.sendWhatsAppMagicLink(waChallenge, false)
-  assert.equal(waLimited.status, 429)
-  assert.equal(observedCountdown, 43, 'authentication forwards the 429 retry_after value to the countdown')
-  assert.equal(waChallenge.linkRequests, 0, 'a rate-limited request is not counted as a sent Magic Link')
-  assert.ok(waChallenge.retryAfterUntil > Date.now())
+  const firstReverseCode = waChallenge.reverseCode
+  waChallenge.lastSentAt = new Date(Date.now() - 31_000).toISOString()
+  await auth.resendOtpFlow()
+  assert.match(waChallenge.reverseCode, /^\d{6}$/)
+  assert.notEqual(waChallenge.reverseCode, firstReverseCode, 'resend rotates the session-bound reverse code')
+  assert.equal(waChallenge.resends, 1)
+  assert.equal(outboundRequests, 0, 'reverse OTP never calls outbound GOWA Magic Link request')
+  await assertRejected(auth.completeOtpFlow({ reverseOtp: '000000', senderDestination: waChallenge.destination }), /Kode reverse OTP tidak sesuai/)
+  await auth.completeOtpFlow({ reverseOtp: waChallenge.reverseCode, senderDestination: waChallenge.destination })
+  assert.equal(waChallenge.status, 'verified', 'matching code and originating WhatsApp number verify the account')
   waClient.requestMagicLink = originalRequestMagicLink
-  waClient.startCountdown = originalStartCountdown
 
   // A 200 response without the explicit verified:true marker must not pass the confirmation screen.
   const originalConfirmMagicLink = waClient.confirmMagicLink
@@ -566,5 +566,5 @@ async function completeOtpFlow(preferredChannel = 'email') {
   const appSource = fs.readFileSync(path.join(root, 'js/app.js'), 'utf8')
   assert.doesNotMatch(appSource, /data-form=[\"']notification[\"']|Kirim notifikasi manual|Tambah notifikasi demo/i, 'the core UI must not provide a manual notification composer')
 
-  console.log('PASS — login Muzakki/Panitia terpisah, hash password, OTP pada kontak terisi dan registrasi email-only/phone-only, lupa password, halaman Akun & Keamanan seluruh role dan root, profil dan ubah password akun, pengajuan lembaga, OTP lockout/kedaluwarsa/cooldown/batas kirim ulang, GOWA 429 countdown, verifikasi Magic Link explicit-verified, adapter Magic Link tanpa fungsi pengiriman notifikasi umum, akun Panitia oleh Admin, Admin awal setelah persetujuan, penggantian password awal, dan Akses Demo terpisah tervalidasi')
+  console.log('PASS — login Muzakki/Panitia terpisah, hash password, OTP pada kontak terisi dan registrasi email-only/phone-only, lupa password, halaman Akun & Keamanan seluruh role dan root, profil dan ubah password akun, pengajuan lembaga, OTP lockout/kedaluwarsa/cooldown/batas kirim ulang, Reverse OTP user-initiated, pencocokan nomor pengirim, batas percobaan dan penerbitan ulang tanpa outbound GOWA, kompatibilitas route Magic Link lama, akun Panitia oleh Admin, Admin awal setelah persetujuan, penggantian password awal, dan Akses Demo terpisah tervalidasi')
 })().catch((error) => { console.error(error); process.exitCode = 1 })

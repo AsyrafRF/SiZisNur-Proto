@@ -40,12 +40,12 @@ Login sosial dan bagian **Akun tertaut & login cepat** menggunakan provider Goog
 
 ## 4. Batas keamanan prototype
 
-Akun, hash PBKDF2, dan state challenge prototype masih diproses di browser/perangkat lokal. Belum ada backend autentikasi maupun GOWA gateway yang dikonfigurasi; Magic Link WhatsApp hanya simulasi. Produksi memerlukan backend yang memanggil GOWA, bukan kredensial GOWA pada PWA, serta rate limit server-side, pengiriman email terkelola, OAuth2 PocketBase aktual, dan manajemen sesi server. Kebijakan ini meningkatkan konsistensi validasi UX dan proses lokal, tetapi tidak menjadikan prototype siap produksi. Akun demo bawaan yang sudah ada dipertahankan untuk kompatibilitas skenario demonstrasi; jangan gunakan kredensial demo sebagai standar password akun nyata.
+Akun, hash PBKDF2, dan state challenge prototype masih diproses di browser/perangkat lokal. Belum ada backend autentikasi, webhook, maupun GOWA gateway yang dikonfigurasi; Reverse OTP WhatsApp hanya simulasi lokal. Produksi memerlukan backend yang memanggil GOWA, bukan kredensial GOWA pada PWA, serta rate limit server-side, pengiriman email terkelola, OAuth2 PocketBase aktual, dan manajemen sesi server. Kebijakan ini meningkatkan konsistensi validasi UX dan proses lokal, tetapi tidak menjadikan prototype siap produksi. Akun demo bawaan yang sudah ada dipertahankan untuk kompatibilitas skenario demonstrasi; jangan gunakan kredensial demo sebagai standar password akun nyata.
 
 ## 5. Berkas terkait
 
 - `js/authentication.js` — validasi password, pilihan kanal verifikasi tunggal, dan simulasi OAuth2 provider.
-- `js/verification-simulation.js` — pop-up pesan email sementara dengan salin OTP sekali klik dan pesan WhatsApp Magic Link simulasi.
+- `js/verification-simulation.js` — pop-up pesan Email OTP; kanal WhatsApp memakai Reverse OTP melalui Kanal Pesan Demo.
 - `js/password-strength.js` — interaksi progresif dan konfirmasi password.
 - `css/password-strength.css` — styling tema SiZisNur.
 - `index.html` — pemuatan aset baru.
@@ -54,7 +54,7 @@ Akun, hash PBKDF2, dan state challenge prototype masih diproses di browser/peran
 
 ## 6. Verifikasi kontak pada semua jalur — 14 Desember 2026
 
-Setiap proses verifikasi hanya memakai **satu kanal pilihan**. Jika email dan WhatsApp tersedia, aplikasi menampilkan modal pemilihan sebelum challenge dibuat. Email memakai kode enam digit pada pop-up pesan sementara yang tertutup otomatis setelah 20 detik dan menyediakan tombol salin satu klik. WhatsApp memakai GOWA Magic Link dua tahap tanpa kode manual. Klik **Kirim Link WA**, buka link, kemudian tekan **Konfirmasi** untuk memicu POST. Respons request 200 maupun 429 wajib menyediakan `retry_after` detik yang dipakai untuk cooldown frontend. Nomor yang diverifikasi harus benar-benar terdaftar di WhatsApp; SMS tidak didukung.
+Setiap proses verifikasi hanya memakai **satu kanal pilihan**. Jika email dan WhatsApp tersedia, aplikasi menampilkan modal pemilihan sebelum challenge dibuat. Email memakai kode enam digit pada pop-up pesan sementara dengan tombol salin. WhatsApp memakai Reverse OTP: kode ditampilkan pada halaman verifikasi, lalu pengguna mengirim kode melalui chat dari nomor yang sama. Challenge berlaku lima menit, maksimal lima percobaan, maksimal tiga kali penerbitan ulang, dan cooldown penerbitan ulang 30 detik. Prototype memeriksa nomor kontak lokal; produksi harus memvalidasi sender ID dari webhook GOWA. SMS tidak didukung.
 
 Batas simulasi: challenge berlaku 5 menit, maksimal 5 percobaan, maksimal 3 kali kirim ulang, dan jeda kirim ulang 30 detik. Setelah minimal satu kontak akun terverifikasi, login berikutnya tidak memaksa verifikasi kontak kedua. Kontak kedua tetap dapat diverifikasi terpisah melalui **Akun & Keamanan**.
 

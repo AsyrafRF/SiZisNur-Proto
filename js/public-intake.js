@@ -218,116 +218,35 @@
   }
   function showPublicOtpMessage(session) {
     const challenge = session?.otpChallenges?.[0]
-    if (!challenge || challenge.channel !== 'email') return
-    window.__SIZISNUR_VERIFICATION_SIMULATION?.showEmailMessage?.({
-      destination: maskContact(challenge.destination, 'email'),
-      inboxDestination: challenge.destination,
-      challengeId: challenge.id,
-      purpose: 'public-identity-verification',
-      recipientName: session.identity?.name || '',
-      code: challenge.code,
-      onVerify: async ({ code }) => verifyIdentityOtp({ data: { otp: code } }, session, currentPublicContext()),
-    })
-  }
-
-  function publicMagicLinkClient() {
-    const client = window.__SIZISNUR_WA_MAGIC_LINK
-    if (!client) throw new Error('Modul WhatsApp Magic Link belum dimuat. Muat ulang aplikasi.')
-    return client
-  }
-
-  async function sendPublicMagicLink(session, challenge, isResend = false) {
-    if (!session?.identity || !challenge || challenge.channel !== 'whatsapp') throw new Error('Sesi Magic Link Portal Publik tidak tersedia.')
-    if (challenge.requestPending) throw new Error('Permintaan Magic Link sedang diproses.')
-    const remaining = Math.max(0, Math.ceil((Number(challenge.retryAfterUntil || 0) - Date.now()) / 1000))
-    if (remaining > 0) throw new Error(`Tunggu ${remaining} detik sebelum meminta Link WA baru.`)
-    if (isResend && Number(challenge.resends || 0) >= 3) throw new Error('Batas kirim ulang Link WA tercapai. Mulai ulang verifikasi untuk melanjutkan.')
-    const client = publicMagicLinkClient()
-    challenge.requestPending = true
-    A.render()
-    try {
-      const result = await Promise.resolve(client.requestMagicLink({
+    if (!challenge) return
+    if (challenge.channel === 'email') {
+      window.__SIZISNUR_VERIFICATION_SIMULATION?.showEmailMessage?.({
+        destination: maskContact(challenge.destination, 'email'),
+        inboxDestination: challenge.destination,
         challengeId: challenge.id,
-        destination: challenge.destination,
         purpose: 'public-identity-verification',
-        tenantId: currentPublicContext().link?.tenantId || null,
-      }))
-      const retryAfter = client.retryAfterSeconds(result)
-      if (retryAfter === null) throw new Error('Respons API Magic Link tidak menyertakan retry_after (detik).')
-      challenge.requestPending = false
-      challenge.retryAfterSeconds = retryAfter
-      challenge.retryAfterUntil = Date.now() + retryAfter * 1000
-      challenge.lastSentAt = Date.now()
-      if (result.status === 200) {
-        challenge.linkRequests = Number(challenge.linkRequests || 0) + 1
-        if (isResend) challenge.resends = Number(challenge.resends || 0) + 1
-        challenge.createdAt = Date.now()
-        challenge.expiresAt = Date.now() + 5 * 60 * 1000
-        challenge.attempts = 0
-        challenge.status = 'active'
-        session.otpLastSentAt = challenge.lastSentAt
-        session.otpResends = challenge.resends
-        A.render()
-        client.startCountdown(retryAfter)
-        const preview = result.data?.simulation
-        if (preview?.magic_link && preview?.token) {
-          window.__SIZISNUR_VERIFICATION_SIMULATION?.showWhatsAppMagicLinkMessage?.({
-            destination: maskContact(challenge.destination, 'whatsapp'),
-            inboxDestination: challenge.destination,
-            challengeId: challenge.id,
-            purpose: 'public-identity-verification',
-            recipientName: session.identity?.name || '',
-            magicLink: preview.magic_link,
-            token: preview.token,
-            onConfirm: async ({ token }) => {
-              const confirmation = await client.confirmMagicLink({ token, challengeId: challenge.id })
-              if (confirmation.status !== 200 || confirmation.data?.verified !== true) {
-                throw new Error(confirmation.data?.message || 'Konfirmasi Magic Link gagal.')
-              }
-              verifyIdentityOtp({ data: { magicLinkConfirmed: true } }, session, currentPublicContext())
-            },
-          })
-        }
-        A.toast(result.data?.message || 'Link verifikasi WhatsApp berhasil diminta.', 'success')
-        return result
-      }
-      if (result.status === 429) {
-        A.render()
-        client.startCountdown(retryAfter)
-        A.toast(result.data?.message || `Tunggu ${retryAfter} detik sebelum mengirim ulang Link WA.`, 'warning')
-        return result
-      }
-      throw new Error(result.data?.message || `Permintaan Magic Link gagal (HTTP ${result.status || 'tidak diketahui'}).`)
-    } catch (error) {
-      challenge.requestPending = false
-      A.render()
-      throw error
-    }
-  }
-
-  function openPublicMagicLinkMessage(session, challenge) {
-    const preview = publicMagicLinkClient().getSimulationMessage?.(challenge?.id)
-    if (!challenge || !preview?.magic_link || !preview?.token) {
-      A.toast('Pesan simulasi tidak lagi tersedia. Kirim ulang Link WA setelah cooldown berakhir.', 'warning')
+        recipientName: session.identity?.name || '',
+        code: challenge.code,
+        onVerify: async ({ code }) => verifyIdentityOtp({ data: { otp: code } }, session, currentPublicContext()),
+      })
       return
     }
-    window.__SIZISNUR_VERIFICATION_SIMULATION?.showWhatsAppMagicLinkMessage?.({
-      destination: maskContact(challenge.destination, 'whatsapp'),
-      inboxDestination: challenge.destination,
+    // Reverse OTP is intentionally not sent outbound. The code stays on this
+    // verification page; the user starts the WhatsApp conversation and sends it.
+    window.__SIZISNUR_MESSAGE_CENTER?.recordVerificationMessage?.({
+      channel: 'whatsapp',
+      destination: challenge.destination,
       challengeId: challenge.id,
       purpose: 'public-identity-verification',
       recipientName: session.identity?.name || '',
-      magicLink: preview.magic_link,
-      token: preview.token,
-      onConfirm: async ({ token }) => {
-        const confirmation = await publicMagicLinkClient().confirmMagicLink({ token, challengeId: challenge.id })
-        if (confirmation.status !== 200 || confirmation.data?.verified !== true) {
-          throw new Error(confirmation.data?.message || 'Konfirmasi Magic Link gagal.')
-        }
-        verifyIdentityOtp({ data: { magicLinkConfirmed: true } }, session, currentPublicContext())
-      },
+      reverseOtp: true,
+      expiresAt: new Date(challenge.expiresAt).toISOString(),
+      onVerify: async ({ reverseOtp, senderDestination }) => verifyIdentityOtp({
+        data: { reverseOtp, senderDestination },
+      }, session, currentPublicContext()),
     })
   }
+
   function startPublicOtp(session, channel) {
     if (!session?.identity || !['email', 'whatsapp'].includes(channel)) throw new Error('Pilihan kanal verifikasi tidak tersedia.')
     const destination = channel === 'email' ? session.identity.email : session.identity.phone
@@ -335,8 +254,9 @@
     const nowMs = Date.now()
     const challenge = {
       id: A.id('PWA'), channel, destination, code: channel === 'email' ? createOtp() : null,
-      verificationMode: channel === 'whatsapp' ? 'gowa-magic-link-simulation' : 'email-otp-simulation',
-      requestPending: false, retryAfterSeconds: 0, retryAfterUntil: 0, linkRequests: 0,
+      reverseCode: channel === 'whatsapp' ? createOtp() : null,
+      verificationMode: channel === 'whatsapp' ? 'reverse-otp-oob-simulation' : 'email-otp-simulation',
+      requestPending: false, retryAfterSeconds: 0, retryAfterUntil: 0,
       createdAt: nowMs, expiresAt: nowMs + 5 * 60 * 1000, attempts: 0, resends: 0,
       lastSentAt: nowMs, status: 'active', verifiedAt: null,
     }
@@ -360,18 +280,19 @@
     const contact = maskContact(challenge.destination, challenge.channel)
     const input = isEmail
       ? `<div class="field pi-otp-single-field"><label for="pi-otp-code">Kode verifikasi · ${esc(contact)}</label><input id="pi-otp-code" name="otp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required autofocus></div>`
-      : `<div class="pi-magic-link-card">
-          <span class="channel-icon">🦫</span>
-          <h3>GOWA · WhatsApp Magic Link</h3>
-          <p>Link sekali pakai akan disiapkan untuk <b>${esc(contact)}</b>. Membuka tautan hanya menampilkan halaman konfirmasi; verifikasi baru dilakukan setelah tombol Konfirmasi ditekan.</p>
-          <div class="pi-magic-link-actions">
-            ${challenge.requestPending 
-              ? '<button class="btn primary" type="button" disabled>Mengirim Link WA…</button>' 
-              : `<button class="btn primary" type="button" data-public-intake-action="send-wa-link" data-wa-magic-resend ${Math.max(0, Math.ceil((Number(challenge.retryAfterUntil || 0) - Date.now()) / 1000)) > 0 ? 'disabled' : ''}>${Math.max(0, Math.ceil((Number(challenge.retryAfterUntil || 0) - Date.now()) / 1000)) > 0 ? `Kirim ulang dalam ${Math.max(0, Math.ceil((Number(challenge.retryAfterUntil || 0) - Date.now()) / 1000))} detik` : 'Kirim Link WA'}</button>`}
-            ${publicMagicLinkClient().simulationMode ? '<button class="btn" type="button" data-public-intake-action="open-magic-link-message">Lihat pesan simulasi</button>' : ''}
-          </div>
+      : `<div class="pi-magic-link-card pi-reverse-otp-card">
+          <span class="channel-icon">◉</span>
+          <h3>GOWA · Reverse OTP / Out-of-Band</h3>
+          <p>Mulai percakapan dari nomor WhatsApp <b>${esc(contact)}</b>, lalu kirim kode sesi berikut melalui kanal pesan demo yang sudah tersedia.</p>
+          <div class="mc-otp-code"><small>KODE REVERSE OTP · RAHASIA SESI</small><strong>${esc(challenge.reverseCode || '••••••')}</strong></div>
+          <ol><li>Buka kanal pesan WhatsApp demo.</li><li>Pilih percakapan untuk nomor yang sedang diverifikasi.</li><li>Kirim tepat enam digit kode di atas sebagai pesan masuk.</li></ol>
+          <div class="pi-magic-link-actions"><button class="btn primary" type="button" data-open-message-center>Buka kanal pesan WhatsApp demo</button><button class="btn" type="button" data-public-intake-action="resend-otp" ${Number(challenge.resends || 0) >= 3 || Date.now() - Number(challenge.lastSentAt || 0) < 30000 ? 'disabled' : ''}>Kirim ulang kode</button></div>
+          <p class="caption">Kode tidak dikirim oleh bot. Tidak ada outbound GOWA untuk memulai verifikasi; ini simulasi pesan masuk dari pengguna.</p>
         </div>`
-    return `<section class="card pi-form-card pi-otp-focus"><div class="pi-step-label">LANGKAH 2 DARI 3 · VERIFIKASI KONTAK</div><h2>${isEmail ? 'Masukkan kode verifikasi' : 'Konfirmasi WhatsApp'}</h2>${isEmail ? '<p>Masukkan kode 6 digit dari pesan email simulasi yang muncul sementara. Kode dapat disalin dari pesan tersebut.</p>' : '<p>Kirim Magic Link lewat WhatsApp, buka tautan, lalu tekan Konfirmasi. Permintaan verifikasi hanya dikirim sebagai POST setelah tindakan pengguna.</p>'}<form data-public-intake-form="otp">${input}${isEmail ? `<div class="form-actions"><button type="submit" class="btn primary">Verifikasi</button><button type="button" class="btn" data-public-intake-action="resend-otp">Kirim ulang OTP</button>` : '<div class="form-actions">'}<button type="button" class="btn ghost" data-public-intake-action="back-identity">Batalkan proses</button></div></form><p class="caption">Link berlaku 5 menit · maksimal 5 percobaan · maksimal 3 kali kirim ulang.</p><p class="caption">Email menggunakan OTP simulasi; WhatsApp menggunakan GOWA Magic Link. Tanpa backend aktif, tidak ada pesan sungguhan yang dikirim. SMS tidak didukung.</p>${session.otpAttempts ? `<p class="caption">Percobaan gagal: ${session.otpAttempts}/5.</p>` : ''}</section>`
+    const helper = isEmail
+      ? '<p>Masukkan kode 6 digit dari pesan email simulasi yang muncul sementara.</p>'
+      : '<p>Verifikasi dimulai oleh pengguna melalui pesan WhatsApp pertama. Sistem mencocokkan kode, nomor pengirim, masa berlaku, dan batas percobaan.</p>'
+    return `<section class="card pi-form-card pi-otp-focus"><div class="pi-step-label">LANGKAH 2 DARI 3 · VERIFIKASI KONTAK</div><h2>${isEmail ? 'Masukkan kode verifikasi' : 'Verifikasi melalui WhatsApp'}</h2>${helper}<form data-public-intake-form="otp">${input}${isEmail ? '<div class="form-actions"><button type="submit" class="btn primary">Verifikasi</button><button type="button" class="btn" data-public-intake-action="resend-otp">Kirim ulang OTP</button>' : '<div class="form-actions">'}<button type="button" class="btn ghost" data-public-intake-action="back-identity">Batalkan proses</button></div></form><p class="caption">Kode berlaku 5 menit · maksimal 5 percobaan · maksimal 3 kali kirim ulang dengan cooldown 30 detik.</p><p class="caption">Email menggunakan OTP simulasi; WhatsApp menggunakan Reverse OTP. Tanpa backend GOWA aktif, tidak ada pesan sungguhan yang dikirim. SMS tidak didukung.</p>${session.otpAttempts ? `<p class="caption">Percobaan gagal: ${session.otpAttempts}/5.</p>` : ''}</section>`
   }
   function validPhoneInput(value) {
     const raw = String(value || '').trim()
@@ -704,7 +625,7 @@
     const options = channels.map((channel) => {
       const destination = channel === 'email' ? email : phone
       const label = channel === 'email' ? 'Gunakan email' : 'Gunakan WhatsApp'
-      const helper = channel === 'email' ? 'Kode 6 digit melalui pesan email simulasi.' : 'GOWA · Magic Link sekali pakai dengan Konfirmasi.'
+      const helper = channel === 'email' ? 'Kode 6 digit melalui pesan email simulasi.' : 'Reverse OTP · pengguna memulai chat dan mengirim kode sesi.'
       return `<button type="button" class="otp-channel-option" data-public-intake-action="choose-otp-channel" data-channel="${channel}"><span class="channel-icon">${channel === 'email' ? '✉' : '📞'}</span><span><b>${label}</b><small>${esc(maskContact(destination, channel))} · ${helper}</small></span></button>`
     }).join('')
     A.modal('Pilih satu kanal verifikasi', `<div class="auth-oauth-sim"><p>Email dan WhatsApp sama-sama tersedia. Pilih <b>satu saja</b> untuk verifikasi identitas ini. Kanal yang tidak dipilih tidak akan menerima kode atau permintaan.</p><div class="otp-channel-choice">${options}</div><div class="form-actions"><button type="button" class="btn ghost" data-public-intake-action="cancel-otp-choice">Batalkan proses</button></div></div>`)
@@ -718,27 +639,41 @@
     if (!challenge || !session.identity) throw new Error('Sesi verifikasi tidak ditemukan. Ulangi pengisian identitas.')
     if (challenge.status !== 'active') throw new Error(challenge.status === 'locked' ? 'Batas percobaan verifikasi tercapai. Silakan mulai ulang formulir.' : 'Sesi verifikasi tidak lagi aktif. Kirim ulang atau mulai ulang formulir.')
     if (Date.now() > Number(challenge.expiresAt || 0)) {
-      challenge.status = 'expired'; challenge.code = null
+      challenge.status = 'expired'; challenge.code = null; challenge.reverseCode = null
       window.__SIZISNUR_VERIFICATION_SIMULATION?.close?.()
+      window.__SIZISNUR_MESSAGE_CENTER?.markVerificationCompleted?.(challenge.id)
       A.render()
       throw new Error('Sesi verifikasi sudah kedaluwarsa. Kirim ulang permintaan untuk melanjutkan.')
     }
+    const normalizeSender = (value) => {
+      let digits = String(value || '').replace(/\D/g, '')
+      if (digits.startsWith('62')) digits = `0${digits.slice(2)}`
+      else if (digits.startsWith('8')) digits = `0${digits}`
+      return digits
+    }
+    const senderMatches = challenge.channel !== 'whatsapp' || normalizeSender(data.senderDestination) === normalizeSender(challenge.destination)
     const verified = challenge.channel === 'whatsapp'
-      ? data.magicLinkConfirmed === true
+      ? senderMatches && /^\d{6}$/.test(String(data.reverseOtp || '').trim()) && String(data.reverseOtp).trim() === String(challenge.reverseCode || '')
       : String(data.otp || '').trim() === String(challenge.code || '')
     if (!verified) {
       challenge.attempts = Number(challenge.attempts || 0) + 1
       session.otpAttempts = challenge.attempts
-      if (challenge.attempts >= 5) { challenge.status = 'locked'; challenge.code = null }
+      if (challenge.attempts >= 5) { challenge.status = 'locked'; challenge.code = null; challenge.reverseCode = null }
       A.render()
-      throw new Error(challenge.channel === 'email'
-        ? (challenge.status === 'locked' ? 'Batas 5 percobaan verifikasi tercapai. Mulai ulang formulir.' : 'Kode verifikasi email tidak sesuai. Periksa kembali pesan demo.')
-        : 'Konfirmasikan Magic Link melalui tombol Konfirmasi pada halaman tautan WhatsApp.')
+      throw new Error(challenge.status === 'locked'
+        ? 'Batas 5 percobaan verifikasi tercapai. Mulai ulang formulir.'
+        : challenge.channel === 'email'
+          ? 'Kode verifikasi email tidak sesuai. Periksa kembali pesan demo.'
+          : !senderMatches
+            ? 'Nomor pengirim chat tidak cocok dengan nomor WhatsApp yang didaftarkan.'
+            : 'Kode Reverse OTP tidak sesuai. Kirim kode enam digit yang tampil pada halaman verifikasi.')
     }
     challenge.status = 'verified'
     challenge.verifiedAt = A.now()
     challenge.code = null
+    challenge.reverseCode = null
     window.__SIZISNUR_VERIFICATION_SIMULATION?.close?.()
+    window.__SIZISNUR_MESSAGE_CENTER?.markVerificationCompleted?.(challenge.id)
     const lookup = identityLookup(ctx.link.tenantId, session.identity)
     if (lookup.ambiguous) { session.stage = 'match'; session.lookupError = lookup.reason; session.personId = null; session.verifiedUntil = Date.now() + 10 * 60 * 1000; A.render(); return }
     if (session.scannedCardPersonId && lookup.person?.id !== session.scannedCardPersonId) {
@@ -899,34 +834,21 @@
       if (session) { session.otpChallenges = []; session.otp = null; session.stage = 'identity' }
       A.render(); return
     }
-    if (action === 'open-magic-link-message') {
-      openPublicMagicLinkMessage(session, session?.otpChallenges?.[0])
-      return
-    }
-    if (action === 'send-wa-link') {
-      const challenge = session?.otpChallenges?.[0]
-      const isResend = Number(challenge?.linkRequests || 0) > 0
-      await sendPublicMagicLink(session, challenge, isResend)
-      return
-    }
     if (action === 'resend-otp') {
       if (!session?.identity || !session.otpChallenges?.length) throw new Error('Isi identitas dan pilih kanal verifikasi terlebih dahulu.')
       const challenge = session.otpChallenges[0]
-      if (challenge.channel === 'whatsapp') {
-        await sendPublicMagicLink(session, challenge, Number(challenge.linkRequests || 0) > 0)
-        return
-      }
       const nowMs = Date.now()
       if (Number(challenge.resends || session.otpResends || 0) >= 3) throw new Error('Batas kirim ulang tercapai. Mulai ulang formulir untuk meminta verifikasi baru.')
-      if (nowMs - Number(challenge.lastSentAt || session.otpLastSentAt || 0) < 30 * 1000) throw new Error('Tunggu 30 detik sebelum meminta OTP baru.')
-      challenge.code = createOtp()
+      if (nowMs - Number(challenge.lastSentAt || session.otpLastSentAt || 0) < 30 * 1000) throw new Error('Tunggu 30 detik sebelum meminta kode baru.')
+      challenge.code = challenge.channel === 'email' ? createOtp() : null
+      challenge.reverseCode = challenge.channel === 'whatsapp' ? createOtp() : null
       challenge.createdAt = nowMs; challenge.expiresAt = nowMs + 5 * 60 * 1000
       challenge.attempts = 0; challenge.resends = Number(challenge.resends || 0) + 1
       challenge.lastSentAt = nowMs; challenge.status = 'active'; challenge.verifiedAt = null
       session.otp = challenge.code; session.otpExpiresAt = challenge.expiresAt
       session.otpAttempts = 0; session.otpResends = challenge.resends; session.otpLastSentAt = nowMs
       A.render(); showPublicOtpMessage(session)
-      A.toast('Pesan email simulasi baru ditampilkan.', 'success')
+      A.toast(challenge.channel === 'email' ? 'Pesan email simulasi baru ditampilkan.' : 'Kode Reverse OTP baru dibuat. Kirim melalui kanal WhatsApp demo.', 'success')
       return
     }
     if (action === 'restart') { if (ctx.link) resetIntake(ctx.token); A.render(); return }
@@ -1013,7 +935,7 @@
   window.__SIZISNUR_PUBLIC_INTAKE_MANAGER_VIEW = managerView
   window.__SIZISNUR_PUBLIC_INTAKE = {
     createLink, revokeLink, findLink, portalUrl, currentPublicContext, identityLookup,
-    activeTransactionsFor, canCancelPublic, createOtp, stopCamera: stopPublicCardCamera, getSession: () => intakeSession, sendPublicMagicLink, openPublicMagicLinkMessage,
+    activeTransactionsFor, canCancelPublic, createOtp, stopCamera: stopPublicCardCamera, getSession: () => intakeSession, showPublicOtpMessage,
     createPublicTransaction, cancelPublicTransaction, applyPublicCardToken, verifyIdentityOtp, beginIdentity, startPublicOtp, selectPublicNameMatch, createPublicDistinctPerson,
   }
   document.addEventListener('click', onClick)
@@ -1029,10 +951,6 @@
         root.innerHTML = renderIntake()
         const sharedForm = root.querySelector?.('[data-shared-transaction="yes"]')
         if (sharedForm) window.__SIZISNUR_UPDATE_TRANSACTION_FORM?.(sharedForm)
-      }
-      const challenge = intakeSession?.otpChallenges?.[0]
-      if (challenge?.channel === 'whatsapp' && Number(challenge.retryAfterUntil) > Date.now()) {
-        window.__SIZISNUR_WA_MAGIC_LINK?.startCountdown?.(Math.ceil((Number(challenge.retryAfterUntil) - Date.now()) / 1000))
       }
       const modalRoot = $('modal-root')
       if (modalRoot) modalRoot.innerHTML = ''

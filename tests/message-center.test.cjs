@@ -105,7 +105,35 @@ test('Email OTP accepts the user-entered code through the original verification 
   assert.ok(harness.api.getMessages(harness.api.contacts()[0], 'email').find((item) => item.id === `transient:${messageId}`).transient.verifiedAt)
 })
 
-test('WhatsApp Magic Link requires open then an explicit POST confirmation', async () => {
+test('WhatsApp Reverse OTP is received as a user message and validated against the sender contact', async () => {
+  const challenge = {
+    id: 'CH-WA-REVERSE', userId: 'U-01', tenantId: 'T-01', channel: 'whatsapp',
+    destination: '+6281234567890', purpose: 'login', verificationMode: 'reverse-otp-oob-simulation',
+    status: 'active', createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 300000).toISOString(),
+    reverseCode: '654321', attempts: 0, maxAttempts: 5,
+  }
+  const harness = createHarness({ challenges: [challenge] })
+  const calls = []
+  harness.window.__SIZISNUR_AUTH = {
+    async completeOtpFlow(input) { calls.push(input); if (input.reverseOtp !== challenge.reverseCode) throw new Error('Kode reverse OTP tidak sesuai') },
+  }
+  harness.state.authFlow = { challengeIds: [challenge.id] }
+  harness.api.setChannel('whatsapp')
+  const contact = harness.api.contacts().find((item) => item.id === 'user:U-01')
+  harness.api.setContact(contact.id)
+  const message = harness.api.getMessages(contact, 'whatsapp').find((item) => item.id === `challenge:${challenge.id}`)
+  assert.ok(message?.reverseOtp)
+  assert.equal(message.code, '', 'the six-digit secret is not exposed in the inbox')
+  assert.match(message.body, /Kirim kode dari halaman verifikasi akun/)
+  await assert.rejects(harness.api.actOnVerification(message.id, 'verify-whatsapp', { code: '000000' }), /Kode reverse OTP tidak sesuai/)
+  await harness.api.actOnVerification(message.id, 'verify-whatsapp', { code: '654321' })
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)), [{ reverseOtp: '000000', senderDestination: contact.phone }, { reverseOtp: '654321', senderDestination: contact.phone }])
+  assert.equal(challenge.mailboxReplies.length, 1)
+  assert.equal(challenge.mailboxReplies[0].body, '654321')
+  assert.match(challenge.mailboxSystemReplies[0].body, /Verifikasi akun berhasil/)
+})
+
+test('legacy WhatsApp Magic Link adapter requires explicit confirmation and is not used by new Reverse OTP flow', async () => {
   const harness = createHarness()
   const calls = []
   const messageId = harness.api.recordVerificationMessage({
@@ -139,9 +167,11 @@ test('verification replies are stored on the challenge record used by Admin prev
 
 test('service worker caches the new channel assets under a versioned shell', () => {
   const worker = fs.readFileSync(path.join(root, 'service-worker.js'), 'utf8')
-  assert.match(worker, /sizisnur-shell-20261220-deposit-modules-v1/)
+  assert.match(worker, /sizisnur-shell-20261220-wa-handshake-v2/)
   assert.match(worker, /\.\/css\/message-center\.css/)
   assert.match(worker, /\.\/js\/features\/message-center\.js/)
+  assert.match(worker, /\.\/js\/features\/mustahik-whatsapp-handshake\.js/)
+  assert.match(worker, /mustahik_wa_token/)
 })
 
 test('user inbox renders the original system card attachment from the notification job', () => {

@@ -231,7 +231,7 @@ UAT ini perlu dijalankan bersama perwakilan Admin, Operator, Amil, Bendahara, Re
 
 1. Reset dataset ke An-Nur atau gunakan akun sintetis yang sudah disiapkan. Buka **Login sebagai Muzakki**, lalu periksa tautan **Lupa password?**. Pastikan form menerima email atau nomor WhatsApp yang aktif.
 2. Buka **Login sebagai Panitia** dan pilih setiap role yang akan diuji. Pastikan tautan pemulihan tersedia dan form lupa password mewajibkan pilihan role agar akun dengan kontak sama tidak tertukar.
-3. Jalankan lupa password untuk satu akun Muzakki. Pastikan jika email dan WhatsApp tersedia, modal pemilihan kanal tampil dan hanya satu challenge dibuat. Uji email dengan salin satu klik dan input kode; uji WhatsApp dengan Magic Link dua tahap (Kirim Link WA → Buka tautan → Konfirmasi/POST). Jangan membuat atau meminta challenge untuk kanal yang tidak dipilih.
+3. Jalankan lupa password untuk satu akun Muzakki. Pastikan jika email dan WhatsApp tersedia, modal pemilihan kanal tampil dan hanya satu challenge dibuat. Uji email dengan salin satu klik dan input kode; uji WhatsApp dengan Reverse OTP: lihat kode pada halaman verifikasi lalu kirim enam digit melalui chat demo dari kontak yang sama. Jangan membuat atau meminta challenge untuk kanal yang tidak dipilih.
 4. Uji kode salah hingga lima kali pada challenge terpisah; percobaan kelima harus mengunci challenge. Uji kode kedaluwarsa setelah 5 menit dan pastikan kode tersebut ditolak. Uji kirim ulang: permintaan sebelum 30 detik ditolak, maksimum tiga kirim ulang diterapkan, dan kode lama tidak lagi berlaku setelah kode baru dibuat.
 5. Setelah satu kanal pemulihan yang dipilih benar, masukkan password baru minimal 12 karakter dengan huruf besar, huruf kecil, angka, dan simbol serta konfirmasi. Pastikan hash password berubah, password baru dapat dipakai untuk login, dan password lama tidak lagi diterima. Pastikan audit keamanan tercatat.
 6. Ulangi pemulihan untuk akun Admin lembaga, Pengurus, Operator, Amil, Bendahara, dan Relawan dengan memilih role yang sesuai. Pastikan pencarian akun terikat pada tenant/role yang benar. Uji pula akun root dari pengaturan Profil Akun Root; root tidak boleh muncul sebagai pilihan Login Panitia.
@@ -332,11 +332,23 @@ UAT ini perlu dijalankan bersama perwakilan Admin, Operator, Amil, Bendahara, Re
 1. Sebagai Operator/Amil, buat identitas walk-in dan transaksi dengan email serta nomor HP kosong. Pastikan penyimpanan tetap berhasil.
 2. Isi nomor dengan huruf di tengah digit pada formulir konter, akun, dan formulir publik. Pastikan karakter huruf ditolak/dihilangkan saat input dan submit tidak menerima nilai yang tidak valid; field akun/formulir publik berlabel Nomor WhatsApp, sedangkan konter tetap Nomor HP / WhatsApp.
 3. Isi hanya email valid pada registrasi mandiri dan formulir publik. Pastikan satu challenge email dibuat; kode muncul pada pop-up pesan simulasi sementara dengan tombol salin satu klik dan akun/person tidak disimpan sebelum OTP terverifikasi.
-4. Isi hanya nomor WhatsApp valid pada registrasi mandiri dan formulir publik. Pastikan nomor ditegaskan harus aktif/terdaftar di WhatsApp; satu challenge Magic Link dibuat tanpa kode manual, countdown `retry_after` berjalan pada HTTP 200/429, GET tautan tidak mengonsumsi token, dan akun/person tidak disimpan sebelum POST Konfirmasi berhasil.
+4. Isi hanya nomor WhatsApp valid pada registrasi mandiri dan formulir publik. Pastikan nomor ditegaskan harus aktif/terdaftar di WhatsApp; satu challenge Reverse OTP dibuat; kode enam digit tampil di halaman, tidak ada job OTP outbound, dan akun/person tidak disimpan sebelum pengguna mengirim kode yang benar dari kontak WhatsApp yang sama.
 5. Isi email dan nomor WhatsApp sekaligus pada kedua jalur mandiri. Pastikan modal pilihan kanal tampil sebelum challenge dibuat; pilih satu kanal saja dan pastikan kanal lain tidak membuat challenge atau menjadi prasyarat proses tersebut.
 6. Pada input transaksi konter, pilih Muzakki terdaftar lalu ubah nama/kontak/alamat/wilayah/tanggungan. Batalkan konfirmasi tambahan dan pastikan tidak ada perubahan identitas maupun transaksi. Ulangi dan setujui; pastikan keduanya tersimpan.
 7. Ulangi transaksi tanpa perubahan identitas atau dengan person baru. Pastikan tidak muncul konfirmasi perubahan person terdaftar.
 
+
+### Uji WhatsApp Kartu Mustahik — Consent-Based Delivery dan Two-Factor Handshake
+
+1. Sebagai Admin lembaga, buka satu Mustahik sintetis dengan status survei `terverifikasi`, nomor berformat valid, dan kartu belum diterbitkan. Tekan **Mulai handshake WA**.
+2. Pastikan panel Admin menyatakan sesi menunggu interaksi dan belum ada job antrean WhatsApp, belum ada kartu terbit, serta belum ada `sentAt`.
+3. Buka Kanal Pesan Demo → WhatsApp pada kontak tersebut. Kirim `START`/`MULAI`; pastikan sistem meminta `YA`/`TIDAK`.
+4. Kirim `TIDAK`; pastikan sesi ditolak dan kartu/job WhatsApp tidak dibuat. Buat sesi baru untuk uji positif.
+5. Kirim `START`, lalu `YA`. Pastikan consent khusus kartu tercatat, tautan satu kali muncul pada chat, dan kode Admin hanya tersedia di panel Admin.
+6. Salin/lihat kode melalui panel Admin dan sampaikan secara terpisah ke penguji. Buka tautan pada halaman konfirmasi dan masukkan kode. Pastikan kartu baru terbit setelah validasi berhasil dan job Email/WhatsApp dibuat.
+7. Pastikan job WhatsApp mengikuti jadwal queue, batas 50/hari, jeda tetap 30 menit/penerima dan status due hanya menjadi `simulasi-terkirim`, bukan `terkirim` provider.
+8. Uji kode salah lima kali, kode/tautan kedaluwarsa, nomor person berubah, status survei berubah, `STOP`, serta token replay; semua harus menolak penerbitan kartu.
+9. Uji fallback **Terbitkan Email/lokal** pada Mustahik lain dan pastikan tidak ada job WhatsApp.
 
 ## R. Validasi nama tenant-scoped dan penautan akun sosial — 4 Desember 2026
 

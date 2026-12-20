@@ -112,13 +112,15 @@ const unverified = { ...mustahik, id: 'MS-UNVERIFIED', status: 'calon', registra
 db.mustahiks.push(unverified);
 assert.throws(() => cards.lookup(unverified.id), /hanya dapat diterbitkan setelah survei terverifikasi/i);
 db.mustahiks.pop();
+const auditBeforePreview = db.audit.filter((item) => item.type === 'MUSTAHIK_KARTU').length;
 cards.show(mustahik.id);
 assert.ok(app.modalHtml().includes('Unduh kartu PNG'));
 assert.ok(app.modalHtml().includes('Cetak / Simpan PDF'));
-assert.ok(db.audit.some((item) => item.type === 'MUSTAHIK_KARTU' && item.detail.includes(mustahik.registrationId)), 'first card issuance is audited');
+assert.equal(mustahik.cardIssuedAt || null, null, 'opening or downloading a preview does not issue the card');
+assert.equal(db.audit.filter((item) => item.type === 'MUSTAHIK_KARTU').length, auditBeforePreview, 'preview does not create a card-issuance audit');
 
-// Card issuance is event-driven at verification, not dependent on an Admin opening the card preview.
-const autoCardPerson = { ...person, id: 'P-MUSTAHIK-AUTO-CARD', tenantId: 'TN-ANNUR' };
+// Survey verification remains independent from card issuance and any notification queue.
+const autoCardPerson = { ...person, id: 'P-MUSTAHIK-AUTO-CARD', tenantId: 'TN-ANNUR', phone: '081299998877' };
 db.persons.push(autoCardPerson);
 const autoCardMustahik = {
   ...mustahik,
@@ -131,15 +133,19 @@ const autoCardMustahik = {
 };
 db.mustahiks.push(autoCardMustahik);
 const queuedMustahikNotifications = [];
-window.__SIZISNUR_NOTIFICATION_CENTER = { enqueue: (item) => queuedMustahikNotifications.push(item) };
+window.__SIZISNUR_NOTIFICATION_CENTER = { enqueue: (item) => { queuedMustahikNotifications.push(item); return [item] } };
 clickV5Action('mustahik-verify-v5', autoCardMustahik.id);
 assert.equal(autoCardMustahik.status, 'terverifikasi');
-assert.ok(autoCardMustahik.cardIssuedAt, 'card metadata is created at the verification event');
-assert.equal(queuedMustahikNotifications.length, 1, 'verification queues the card notification automatically');
+assert.equal(autoCardMustahik.cardIssuedAt || null, null, 'survey verification must not issue a card automatically');
+assert.equal(queuedMustahikNotifications.length, 0, 'survey verification must not enqueue email or WhatsApp notification');
+cards.show(autoCardMustahik.id);
+assert.equal(queuedMustahikNotifications.length, 0, 'opening the preview must remain side-effect free');
+clickV5Action('mustahik-card-issue-v5', autoCardMustahik.id);
+assert.ok(autoCardMustahik.cardIssuedAt, 'explicit Email/local issuance creates card metadata');
+assert.equal(queuedMustahikNotifications.length, 1, 'explicit Email/local issuance creates one notification event');
 assert.equal(queuedMustahikNotifications[0].type, 'mustahik_card');
 assert.equal(queuedMustahikNotifications[0].sourceRef, autoCardMustahik.id);
-cards.show(autoCardMustahik.id);
-assert.equal(queuedMustahikNotifications.length, 1, 'opening the preview must not duplicate an already queued card event');
+assert.deepEqual(JSON.parse(JSON.stringify(queuedMustahikNotifications[0].channels)), ['email'], 'the fallback issuance route is explicitly Email-only and does not create a blocked WhatsApp job');
 delete window.__SIZISNUR_NOTIFICATION_CENTER;
 
 // Relawan scanning is still constrained to tenant + assigned batch and never auto-confirms receipt.

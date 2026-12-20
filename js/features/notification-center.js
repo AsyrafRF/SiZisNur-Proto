@@ -27,7 +27,7 @@
   const TYPE_CONFIG = {
     transaction_receipt: { label: 'Struk transaksi zakat', whatsapp: true },
     muzakki_card: { label: 'Kartu Muzakki', whatsapp: true },
-    mustahik_card: { label: 'Kartu Mustahik', whatsapp: false },
+    mustahik_card: { label: 'Kartu Mustahik', whatsapp: true },
     fitrah_reminder: { label: 'Pengingat zakat fitrah tahunan', whatsapp: true },
   }
 
@@ -108,7 +108,9 @@
         || Boolean(person.whatsappTransactionalConsentAt)
         || linked.account?.whatsappTransactionalConsent === true
         || Boolean(linked.account?.whatsappTransactionalConsentAt))
-    return { email, phone, whatsappConsent, ...linked }
+    const mustahikCardWhatsappConsent = Boolean(person.mustahikCardWhatsappConsentAt)
+      && !person.mustahikCardWhatsappConsentRevokedAt
+    return { email, phone, whatsappConsent, mustahikCardWhatsappConsent, ...linked }
   }
   function datePartsJakarta(date) {
     const parts = new Intl.DateTimeFormat('en-CA', {
@@ -126,7 +128,7 @@
     return new Date(Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day) + 1, 1, 0, 0, 0))
   }
   function isCountedWhatsAppJob(item) {
-    return item.channel === 'whatsapp' && ['menunggu', 'terjadwal', 'sedang-mengirim', 'terkirim'].includes(item.status)
+    return item.channel === 'whatsapp' && ['menunggu', 'terjadwal', 'sedang-mengirim', 'terkirim', 'simulasi-terkirim'].includes(item.status)
   }
   function computeWhatsAppSchedule(tenantId, personId, createdAt = currentIso()) {
     const tenantJobs = database().notifications.filter((item) => item.tenantId === tenantId && isCountedWhatsAppJob(item) && item.scheduledAt)
@@ -161,7 +163,9 @@
     const config = TYPE_CONFIG[type] || { whatsapp: false }
     if (channel === 'whatsapp' && !config.whatsapp) return null
     const timestamp = createdAt || currentIso()
-    const consentReady = channel !== 'whatsapp' || contacts.whatsappConsent
+    const consentReady = channel !== 'whatsapp' || (type === 'mustahik_card'
+      ? contacts.mustahikCardWhatsappConsent
+      : contacts.whatsappConsent)
     const scheduledAt = channel === 'whatsapp' && consentReady
       ? computeWhatsAppSchedule(tenantId, person.id, timestamp)
       : null
@@ -190,7 +194,9 @@
       date: timestamp,
       updatedAt: timestamp,
       deliveryNote: channel === 'whatsapp' && !consentReady
-        ? 'Belum ada persetujuan khusus untuk notifikasi transaksional WhatsApp. Persetujuan penggunaan data umum tidak dianggap sebagai izin ini.'
+        ? (type === 'mustahik_card'
+          ? 'Belum ada persetujuan WhatsApp khusus untuk pengiriman Kartu Mustahik. Persetujuan data umum atau kategori pesan lain tidak dianggap sebagai izin ini.'
+          : 'Belum ada persetujuan khusus untuk notifikasi transaksional WhatsApp. Persetujuan penggunaan data umum tidak dianggap sebagai izin ini.')
         : 'Antrean lokal prototype. Belum ada worker backend atau provider email/WhatsApp aktif.',
       metadata: metadata || {},
       cardImageMarkup: metadata?.cardImageMarkup || null,
@@ -213,7 +219,10 @@
     const subject = String(input.subject || config.label)
     const message = String(input.message || `${A.displayName(person)}, informasi dari ${tenantName(tenantId)} tersedia melalui layanan SiZisNur.`)
     const jobs = []
-    for (const channel of ['email', 'whatsapp']) {
+    const selectedChannels = Array.isArray(input.channels) && input.channels.length
+      ? [...new Set(input.channels.filter((channel) => ['email', 'whatsapp'].includes(channel)))]
+      : ['email', 'whatsapp']
+    for (const channel of selectedChannels) {
       if (channel === 'whatsapp' && !config.whatsapp) continue
       const duplicate = database().notifications.some((item) => item.tenantId === tenantId
         && item.personId === person.id && item.channel === channel
@@ -243,7 +252,10 @@
     let changed = false
     for (const item of candidates) {
       const person = getPerson(item.tenantId, item.personId)
-      const consentReady = Boolean(person && recipientContacts(item.tenantId, person).whatsappConsent)
+      const contacts = person ? recipientContacts(item.tenantId, person) : null
+      const consentReady = Boolean(contacts && (item.eventType === 'mustahik_card'
+        ? contacts.mustahikCardWhatsappConsent
+        : contacts.whatsappConsent))
       const originalSchedule = isoTime(previousSchedules.get(item.id))
       const baseSchedule = new Date(Math.max(currentTime(), originalSchedule, isoTime(item.createdAt || item.date))).toISOString()
       const nextSchedule = consentReady ? computeWhatsAppSchedule(item.tenantId, item.personId, baseSchedule) : null
@@ -264,6 +276,25 @@
         changed = true
       }
     }
+    if (changed) A.persist()
+    return changed
+  }
+  function processScheduledWhatsApp() {
+    ensureCollections()
+    const now = currentTime()
+    let changed = false
+    database().notifications.forEach((item) => {
+      if (item.channel !== 'whatsapp' || !['menunggu', 'terjadwal'].includes(item.status)) return
+      if (item.consent !== true || !item.scheduledAt || isoTime(item.scheduledAt) > now) return
+      item.status = 'simulasi-terkirim'
+      item.simulation ||= { inboxMode: 'available', receivedAt: item.createdAt || currentIso(), readAt: null, replies: [] }
+      item.simulation.inboxMode = 'available'
+      item.simulation.receivedAt = currentIso()
+      item.simulation.availableAt = currentIso()
+      item.updatedAt = currentIso()
+      item.deliveryNote = 'Jadwal antrean tercapai pada simulator lokal. Ini bukan konfirmasi provider dan tidak berarti pesan benar-benar terkirim melalui GOWA.'
+      changed = true
+    })
     if (changed) A.persist()
     return changed
   }
@@ -386,13 +417,13 @@
     if (!item) return
     const channel = item.channel === 'whatsapp' ? 'WhatsApp' : 'Email'
     const template = item.channel === 'whatsapp'
-      ? 'SiZisNur: permintaan tautan verifikasi akun. Buka tautan verifikasi, lalu tekan tombol Konfirmasi untuk melanjutkan.\n\n[TAUTAN MAGIC LINK DISEMBUNYIKAN]'
+      ? 'SiZisNur: verifikasi WhatsApp menggunakan Reverse OTP. Buka halaman verifikasi akun, lalu kirim kode enam digit dari halaman tersebut melalui chat ini.\n\n[KODE REVERSE OTP DISEMBUNYIKAN]'
       : 'SiZisNur: gunakan kode verifikasi sekali pakai untuk menyelesaikan proses akun Anda.\n\n[KODE OTP DISEMBUNYIKAN]'
     const user = (database().users || []).find((record) => record.id === item.userId && record.tenantId === currentTenantId())
     const mailboxState = item.mailboxReadAt ? `Dibaca ${prettyTime(item.mailboxReadAt)}` : 'Belum dibuka pengguna'
     const replies = Array.isArray(item.mailboxReplies) ? item.mailboxReplies : []
     const replyMarkup = replies.length ? `<section class="notification-message-preview"><div class="card-top"><h4>Balasan pengguna dari kanal demo</h4><span class="tag">${replies.length} balasan</span></div>${replies.map((reply) => `<p><b>${esc(reply.senderName || 'Pengguna')}</b> · ${esc(prettyTime(reply.sentAt))}<br>${esc(reply.body || '')}</p>`).join('')}</section>` : ''
-    A.modal(`Pratinjau verifikasi · ${channel}`, `<div class="notification-preview-meta"><div class="mini-item"><span>Pengguna</span><b>${esc(user?.name || 'Pengguna akun lembaga')}</b></div><div class="mini-item"><span>Tujuan tersamarkan</span><b>${esc(maskedDestination(item.destination, item.channel))}</b></div><div class="mini-item"><span>Tujuan proses</span><b>${esc(item.purpose || 'Verifikasi akun')}</b></div><div class="mini-item"><span>Status challenge</span><b>${esc(verificationStatusLabel(item.status))}</b></div><div class="mini-item"><span>Kanal pesan demo</span><b>${esc(mailboxState)}</b></div><div class="mini-item"><span>Balasan pengguna</span><b>${replies.length}</b></div></div><section class="notification-message-preview"><div class="card-top"><h4>Template pesan (rahasia disamarkan)</h4><span class="tag info">${channel}</span></div><pre>${esc(template)}</pre></section>${replyMarkup}<div class="alert light">Kode OTP, token, tautan Magic Link, dan data rahasia autentikasi tidak ditampilkan kepada Admin. Status di atas adalah status challenge verifikasi, bukan bukti delivery provider.</div><div class="form-actions"><button type="button" class="btn" data-modal-close>Tutup</button></div>`)
+    A.modal(`Pratinjau verifikasi · ${channel}`, `<div class="notification-preview-meta"><div class="mini-item"><span>Pengguna</span><b>${esc(user?.name || 'Pengguna akun lembaga')}</b></div><div class="mini-item"><span>Tujuan tersamarkan</span><b>${esc(maskedDestination(item.destination, item.channel))}</b></div><div class="mini-item"><span>Tujuan proses</span><b>${esc(item.purpose || 'Verifikasi akun')}</b></div><div class="mini-item"><span>Status challenge</span><b>${esc(verificationStatusLabel(item.status))}</b></div><div class="mini-item"><span>Kanal pesan demo</span><b>${esc(mailboxState)}</b></div><div class="mini-item"><span>Balasan pengguna</span><b>${replies.length}</b></div></div><section class="notification-message-preview"><div class="card-top"><h4>Template pesan (rahasia disamarkan)</h4><span class="tag info">${channel}</span></div><pre>${esc(template)}</pre></section>${replyMarkup}<div class="alert light">Kode OTP, kode Reverse OTP, token sesi, dan data rahasia autentikasi tidak ditampilkan kepada Admin. Status di atas adalah status challenge verifikasi, bukan bukti delivery provider.</div><div class="form-actions"><button type="button" class="btn" data-modal-close>Tutup</button></div>`)
   }
   function verificationRows() {
     return verificationChallenges().map((item) => {
@@ -506,6 +537,7 @@
   function renderPage() {
     ensureCollections()
     reconcileConsentQueues(currentTenantId())
+    processScheduledWhatsApp()
     cleanupExpiredNotifications()
     runAutomaticReminderCheck()
     const actor = A.user()
@@ -535,11 +567,11 @@
         ${A.stat('Gagal', count('gagal'), 'Dihapus setelah 7 hari', '!')}
       </div>
       <section class="card notification-policy-card"><div class="card-top"><div><h3>Aturan kanal dan antrean</h3><p class="caption">Aturan operasional antrean yang diterapkan pada prototype.</p></div><span class="tag info">2 kanal</span></div>
-        <div class="notification-policy-grid"><div><b>Email</b><p>Antrean email mengikuti urutan normal. Status terkirim hanya boleh dicatat setelah provider mengonfirmasi delivery.</p></div><div><b>WhatsApp</b><p>Hanya struk/ucapan terima kasih, kartu Muzakki, dan pengingat tahunan. Persetujuan khusus penerima wajib tercatat.</p><p class="caption">Pembatasan tetap: maksimal ${WHATSAPP_DAILY_LIMIT} pesan per hari per lembaga dan jeda minimal ${WHATSAPP_RECIPIENT_GAP_MS / 60000} menit untuk penerima yang sama. Jadwal bersifat tetap/deterministik; tidak memakai jeda acak atau rotasi isi untuk menyamarkan otomasi.</p></div></div>
-        <div class="alert light">OTP email dan WhatsApp Magic Link tetap dikelola alur autentikasi yang sudah ada. Kode OTP, token Magic Link, dan rahasia verifikasi tidak disalin ke pratinjau Admin.</div>
+        <div class="notification-policy-grid"><div><b>Email</b><p>Antrean email mengikuti urutan normal. Status terkirim hanya boleh dicatat setelah provider mengonfirmasi delivery.</p></div><div><b>WhatsApp</b><p>Struk/ucapan terima kasih, kartu Muzakki, kartu Mustahik setelah persetujuan spesifik, dan pengingat tahunan. Persetujuan per tujuan wajib tercatat.</p><p class="caption">Pembatasan tetap: maksimal ${WHATSAPP_DAILY_LIMIT} pesan per hari per lembaga dan jeda minimal ${WHATSAPP_RECIPIENT_GAP_MS / 60000} menit untuk penerima yang sama. Jadwal bersifat tetap/deterministik; tidak memakai jeda acak atau rotasi isi untuk menyamarkan otomasi.</p></div></div>
+        <div class="alert light">OTP email dan reverse OTP WhatsApp dikelola state machine autentikasi yang terpisah dari antrean transaksi. Pengiriman Kartu Mustahik membutuhkan persetujuan khusus kartu setelah percakapan dimulai oleh penerima. Kode Admin dan rahasia verifikasi tidak disalin ke antrean notifikasi.</div>
       </section>
       <section class="card"><div class="card-top"><div><h3>Antrean notifikasi</h3><p class="caption">Setiap baris mewakili satu pesan pada satu kanal. Pilih Preview untuk melihat isi pesan lengkap.</p></div><span class="tag">${items.length} pesan</span></div><div class="notification-filters">${filterButtons}</div><div class="table-wrap">${A.table(['Dibuat', 'Penerima', 'Jenis & subjek', 'Kanal', 'Status', 'Tindakan'], rows, 'Belum ada pesan pada filter ini.')}</div></section>
-      <section class="card"><div class="card-top"><div><h3>Status verifikasi akun (OTP / Magic Link)</h3><p class="caption">Ringkasan challenge akun yang terkait dengan lembaga aktif. Preview hanya menampilkan template; kode dan token selalu disamarkan.</p></div></div>${A.table(['Dibuat', 'Pengguna & tujuan', 'Proses', 'Kanal', 'Status challenge', 'Pratinjau'], verificationDataRows, 'Belum ada challenge verifikasi akun untuk lembaga ini.')}</section>
+      <section class="card"><div class="card-top"><div><h3>Status verifikasi akun (Email OTP / WhatsApp Reverse OTP)</h3><p class="caption">Ringkasan challenge akun yang terkait dengan lembaga aktif. Preview hanya menampilkan template; kode Reverse OTP dan token selalu disamarkan.</p></div></div>${A.table(['Dibuat', 'Pengguna & tujuan', 'Proses', 'Kanal', 'Status challenge', 'Pratinjau'], verificationDataRows, 'Belum ada challenge verifikasi akun untuk lembaga ini.')}</section>
       <section class="card"><div class="card-top"><div><h3>Riwayat pemicu pengingat Ramadhan</h3><p class="caption">Pemicu manual maupun otomatis hanya dapat dibuat sekali per periode aktif.</p></div></div>${A.table(['Waktu pemicu', 'ID periode', 'Sumber', 'Penerima', 'Antrean'], campaignRows, 'Belum ada pemicu pengingat Ramadhan.')}</section>
       <div class="alert warn">Batas prototype: data tersimpan di browser lokal. Worker server, provider email, GOWA, webhook delivery, dan scheduler backend belum tersedia, sehingga status antrean tidak boleh dianggap sebagai pesan yang benar-benar terkirim. Pemicu tanggal 15 Ramadhan berjalan saat aplikasi aktif; penjadwalan yang tetap berjalan ketika browser ditutup memerlukan backend/cron.</div>`
   }
@@ -556,7 +588,7 @@
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') { cleanupExpiredNotifications(); runAutomaticReminderCheck() }
   })
-  window.setInterval?.(() => { cleanupExpiredNotifications(); runAutomaticReminderCheck() }, 60 * 1000)
+  window.setInterval?.(() => { processScheduledWhatsApp(); cleanupExpiredNotifications(); runAutomaticReminderCheck() }, 60 * 1000)
 
   ensureCollections()
   cleanupExpiredNotifications()
@@ -567,6 +599,7 @@
     runAutomaticReminderCheck,
     cleanupExpiredNotifications,
     scheduleWhatsApp: computeWhatsAppSchedule,
+    processScheduledWhatsApp,
     reconcileConsentQueues,
     whatsappPolicy: { dailyLimit: WHATSAPP_DAILY_LIMIT, recipientGapMinutes: WHATSAPP_RECIPIENT_GAP_MS / 60000 },
     previewVerification: openVerificationPreview,

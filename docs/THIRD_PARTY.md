@@ -4,12 +4,12 @@
 
 - Situs/proyek: https://gowaoss.dev/
 - Fungsi: gateway WhatsApp yang di-host sendiri dan dipanggil dari backend SiZisNur.
-- Penggunaan: verifikasi kontak Magic Link serta notifikasi transaksional otomatis (struk zakat, kartu Muzakki, dan pengingat fitrah) melalui backend SiZisNur. Admin hanya memantau antrean; pengiriman produksi dipicu event sistem dan wajib memeriksa persetujuan penerima.
+- Penggunaan: verifikasi kontak WhatsApp Reverse OTP (user-initiated) serta notifikasi transaksional terkontrol (struk zakat, kartu Muzakki, dan pengingat fitrah) melalui backend SiZisNur. Admin hanya memantau antrean; pengiriman produksi dipicu event sistem dan wajib memeriksa persetujuan penerima.
 - Jalur integrasi: PWA → API backend SiZisNur → GOWA REST API → WhatsApp.
 - Kredensial API GOWA dan device ID hanya berada di konfigurasi server. Jangan pernah menyimpan Basic Auth, token GOWA, atau secret pada JavaScript, `localStorage`, HTML, atau bundle PWA.
 - Referensi resmi: [Quick Start](https://gowaoss.dev/docs/quickstart) dan [Authentication](https://gowaoss.dev/docs/authentication).
 
-GOWA tidak menggantikan logika verifikasi SiZisNur. Keputusan arsitektur, endpoint internal, kontrak `retry_after`, alur GET/POST Magic Link, dan notifikasi dirinci pada [`WHATSAPP_GOWA_INTEGRATION.md`](WHATSAPP_GOWA_INTEGRATION.md). Backend SiZisNur tetap membuat/menyimpan hash Magic Link, mengatur TTL, retry, cooldown, rate limit, tenant scope, idempotensi, dan one-time use. Preview URL melalui GET harus read-only; konfirmasi token selalu dilakukan melalui POST eksplisit dari tombol pengguna.
+GOWA tidak menggantikan logika verifikasi SiZisNur. Keputusan arsitektur Reverse OTP, webhook pesan masuk, Consent-Based Delivery, Two-Factor Handshake, dan outbox terjadwal dirinci pada [`WHATSAPP_GOWA_INTEGRATION.md`](WHATSAPP_GOWA_INTEGRATION.md). Backend SiZisNur tetap mengelola challenge Reverse OTP, metadata sender webhook, TTL, rate limit, tenant scope, idempotensi, dan invalidasi kode. Verifikasi harus didasarkan pada kode dan sender ID asli dari metadata GOWA. Token link satu kali dan kode Admin khusus Kartu Mustahik harus diikat ke sesi, tenant, tujuan, serta expiry.
 
 ## QR code
 

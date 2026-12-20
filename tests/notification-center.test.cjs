@@ -93,6 +93,45 @@ test('WhatsApp job waits for explicit notification consent and OTP is not a supp
   assert.equal(database.notifications.length, 2)
 })
 
+test('Mustahik card requires card-specific WhatsApp consent even when general transactional consent exists', () => {
+  const { api, database } = createHarness({ consent: true })
+  const jobs = api.enqueue({ tenantId: 'TN-01', personId: 'PS-01', type: 'mustahik_card', sourceRef: 'MST-CARD-01', message: 'Kartu Mustahik tersedia.' })
+  const whatsapp = jobs.find((item) => item.channel === 'whatsapp')
+  assert.equal(whatsapp.status, 'menunggu-persetujuan')
+  assert.equal(whatsapp.consent, false)
+  assert.match(whatsapp.deliveryNote, /persetujuan WhatsApp khusus/)
+
+  database.persons[0].mustahikCardWhatsappConsentAt = '2026-12-18T01:05:00.000Z'
+  api.reconcileConsentQueues('TN-01')
+  assert.equal(whatsapp.consent, true)
+  assert.ok(['menunggu', 'terjadwal'].includes(whatsapp.status))
+
+  database.persons[0].mustahikCardWhatsappConsentRevokedAt = '2026-12-18T01:10:00.000Z'
+  api.reconcileConsentQueues('TN-01')
+  assert.equal(whatsapp.status, 'menunggu-persetujuan')
+  assert.equal(whatsapp.consent, false)
+})
+
+test('explicit Email-only card issuance does not create a WhatsApp job', () => {
+  const { api, database } = createHarness({ consent: true })
+  const jobs = api.enqueue({ tenantId: 'TN-01', personId: 'PS-01', type: 'mustahik_card', sourceRef: 'MST-EMAIL-ONLY', channels: ['email'], message: 'Kartu tersedia melalui Email.' })
+  assert.equal(jobs.length, 1)
+  assert.equal(jobs[0].channel, 'email')
+  assert.equal(database.notifications.some((item) => item.channel === 'whatsapp'), false)
+})
+
+test('scheduled WhatsApp jobs become local simulation messages only when their consented time is due', () => {
+  const { api, database } = createHarness({ consent: true })
+  const jobs = api.enqueue({ tenantId: 'TN-01', personId: 'PS-01', type: 'transaction_receipt', sourceRef: 'TR-DUE', message: 'Struk tersedia.' })
+  const whatsapp = jobs.find((item) => item.channel === 'whatsapp')
+  whatsapp.scheduledAt = '2026-12-18T00:59:00.000Z'
+  assert.equal(api.processScheduledWhatsApp(), true)
+  assert.equal(whatsapp.status, 'simulasi-terkirim')
+  assert.match(whatsapp.deliveryNote, /bukan konfirmasi provider/)
+  assert.equal(api.processScheduledWhatsApp(), false)
+  assert.equal(database.notifications.filter((item) => item.channel === 'whatsapp').length, 1)
+})
+
 test('pending WhatsApp jobs follow explicit tenant membership consent changes', () => {
   const { api, database } = createHarness({ consent: false })
   const jobs = api.enqueue({ tenantId: 'TN-01', personId: 'PS-01', type: 'muzakki_card', sourceRef: 'CARD-CONSENT', message: 'Kartu diterbitkan.' })
@@ -121,7 +160,7 @@ test('pending WhatsApp jobs follow explicit tenant membership consent changes', 
   assert.equal(whatsapp.scheduledAt, null)
 })
 
-test('admin verification monitor previews OTP and Magic Link templates without exposing secrets', () => {
+test('admin verification monitor previews Email OTP and WhatsApp Reverse OTP templates without exposing secrets', () => {
   const { api, database, A } = createHarness()
   database.authOtpChallenges = [{
     id: 'OTP-01', tenantId: 'TN-01', userId: 'US-ADM', purpose: 'account-verification',
@@ -129,19 +168,19 @@ test('admin verification monitor previews OTP and Magic Link templates without e
     status: 'active', createdAt: '2026-12-18T01:00:00.000Z',
   }, {
     id: 'OTP-02', tenantId: 'TN-01', userId: 'US-ADM', purpose: 'account-recovery',
-    channel: 'whatsapp', destination: '628123456789', token: 'magic-secret-token',
+    channel: 'whatsapp', destination: '628123456789', reverseCode: '654321', verificationMode: 'reverse-otp-oob-simulation',
     status: 'verified', createdAt: '2026-12-18T01:01:00.000Z',
   }]
   const html = api.renderPage()
-  assert.match(html, /Status verifikasi akun \(OTP \/ Magic Link\)/)
+  assert.match(html, /Status verifikasi akun \(Email OTP \/ WhatsApp Reverse OTP\)/)
   assert.match(html, /Preview aman/)
-  assert.doesNotMatch(html, /123456|magic-secret-token|private\.user@example\.test|628123456789/)
+  assert.doesNotMatch(html, /123456|654321|magic-secret-token|private\.user@example\.test|628123456789/)
   api.previewVerification('OTP-01')
   assert.match(A.state.modal.body, /KODE OTP DISEMBUNYIKAN/)
   assert.doesNotMatch(A.state.modal.body, /123456|private\.user@example\.test/)
   api.previewVerification('OTP-02')
-  assert.match(A.state.modal.body, /TAUTAN MAGIC LINK DISEMBUNYIKAN/)
-  assert.doesNotMatch(A.state.modal.body, /magic-secret-token|628123456789/)
+  assert.match(A.state.modal.body, /KODE REVERSE OTP DISEMBUNYIKAN/)
+  assert.doesNotMatch(A.state.modal.body, /654321|magic-secret-token|628123456789/)
 })
 
 test('WhatsApp schedule enforces a fixed 30-minute recipient gap and 50-message daily ceiling', () => {

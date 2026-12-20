@@ -42,7 +42,8 @@ class MockFormData {
   entries() { return Object.entries(this.data) }
 }
 const location = { href: 'https://demo.sizisnur.invalid/index.html?welcome=1', origin: 'https://demo.sizisnur.invalid', search: '?welcome=1', protocol: 'https:' }
-const window = { localStorage, sessionStorage, crypto: crypto.webcrypto, location, URL: printMock.URL, addEventListener() {}, scrollTo() {}, open: (...args) => printMock.open(...args), confirm() { return true } }
+const messageCenterRecords = []
+const window = { localStorage, sessionStorage, crypto: crypto.webcrypto, location, URL: printMock.URL, addEventListener() {}, scrollTo() {}, open: (...args) => printMock.open(...args), confirm() { return true }, __SIZISNUR_MESSAGE_CENTER: { recordVerificationMessage(input) { const existing = messageCenterRecords.find((item) => item.challengeId === input.challengeId); if (existing) Object.assign(existing, input); else messageCenterRecords.unshift(input); return input.challengeId }, markVerificationCompleted(id) { const item = messageCenterRecords.find((entry) => entry.challengeId === id); if (item) item.verifiedAt = new Date().toISOString() }, get records() { return messageCenterRecords } } }
 const context = {
   window, document, elements, localStorage, sessionStorage, location, navigator: { clipboard: null },
   console: { ...console, error() {} }, Date, Math, JSON, Map, Set, URL: printMock.URL, Blob: printMock.Blob, FormData: MockFormData,
@@ -74,15 +75,17 @@ function newForm(formName, data, extra = {}) {
 
 async function verifyPublicWhatsApp(session, ctx) {
   const challenge = session.otpChallenges?.[0]
-  assert.ok(challenge && challenge.channel === 'whatsapp', 'a WhatsApp challenge must exist before requesting its Magic Link')
-  const response = await portal.sendPublicMagicLink(session, challenge, Number(challenge.linkRequests || 0) > 0)
-  assert.equal(response.status, 200, 'the Magic Link request is accepted in local simulation')
-  assert.ok(Number.isFinite(response.data.retry_after), 'successful send response includes retry_after seconds')
-  const preview = window.__SIZISNUR_WA_MAGIC_LINK.getSimulationMessage(challenge.id)
-  assert.ok(preview?.token, 'a one-time token exists only for the local simulation')
-  const confirmation = await window.__SIZISNUR_WA_MAGIC_LINK.confirmMagicLink({ token: preview.token, challengeId: challenge.id })
-  assert.equal(confirmation.status, 200, 'the explicit confirm call succeeds')
-  portal.verifyIdentityOtp(newForm('otp', { magicLinkConfirmed: true }), session, ctx)
+  assert.ok(challenge && challenge.channel === 'whatsapp', 'a WhatsApp reverse OTP challenge must exist')
+  assert.match(challenge.reverseCode, /^\d{6}$/, 'reverse OTP is generated and shown on the verification page')
+  const thread = window.__SIZISNUR_MESSAGE_CENTER.records.find((item) => item.challengeId === challenge.id)
+  assert.ok(thread?.reverseOtp, 'the existing WhatsApp message channel receives a reverse OTP thread')
+  assert.equal(thread.code, undefined, 'the reverse OTP secret is not exposed in the message inbox')
+  await assert.rejects(
+    thread.onVerify({ reverseOtp: challenge.reverseCode, senderDestination: '081200000000' }),
+    /Nomor pengirim chat tidak cocok/,
+    'the sender phone must match the phone submitted on the intake form',
+  )
+  await thread.onVerify({ reverseOtp: challenge.reverseCode, senderDestination: challenge.destination })
 }
 
 ;(async () => {
@@ -159,10 +162,12 @@ portal.startPublicOtp(session, 'whatsapp')
 assert.equal(session.stage, 'otp')
 assert.equal(session.otpChallenges.length, 1, 'public intake creates exactly one challenge for the selected contact')
 assert.equal(session.otpChallenges[0].channel, 'whatsapp')
-assert.equal(session.otpChallenges[0].code, null, 'WhatsApp GOWA simulation does not create a manual OTP')
-assert.ok(elements.app.innerHTML.includes('GOWA · WhatsApp Magic Link'))
-assert.ok(elements.app.innerHTML.includes('open-magic-link'))
-assert.ok(!elements.app.innerHTML.includes('name="otp"'), 'WhatsApp verification page does not show a manual code input')
+assert.equal(session.otpChallenges[0].code, null, 'WhatsApp flow does not reuse the email OTP field')
+assert.match(session.otpChallenges[0].verificationMode, /reverse-otp-oob/)
+assert.ok(elements.app.innerHTML.includes('GOWA · Reverse OTP / Out-of-Band'))
+assert.ok(elements.app.innerHTML.includes('data-open-message-center'), 'public intake reuses the existing WhatsApp message-channel simulator')
+assert.ok(elements.app.innerHTML.includes(session.otpChallenges[0].reverseCode), 'reverse OTP is shown on the verification page')
+assert.ok(!elements.app.innerHTML.includes('data-public-intake-action="send-wa-link"'), 'public intake no longer starts outbound Magic Link delivery')
 await verifyPublicWhatsApp(session, publicContext)
 session = portal.getSession()
 assert.equal(session.stage, 'match')
@@ -219,7 +224,8 @@ portal.beginIdentity(newForm('identity', {
 assert.equal(session.identity.otpChannel, 'whatsapp', 'phone-only identity automatically uses WhatsApp OTP')
 assert.equal(session.otpChallenges.length, 1)
 assert.equal(session.otpChallenges[0].channel, 'whatsapp')
-assert.equal(session.otpChallenges[0].code, null, 'WhatsApp uses Magic Link rather than a manual OTP code')
+assert.equal(session.otpChallenges[0].code, null, 'WhatsApp does not use the email OTP field')
+assert.match(session.otpChallenges[0].reverseCode, /^\d{6}$/, 'phone-only identity receives a Reverse OTP challenge')
 await verifyPublicWhatsApp(session, publicContext)
 assert.equal(session.stage, 'match')
 const phoneOnlyPerson = A.db.persons.find((person) => person.id === session.personId)
@@ -440,5 +446,5 @@ A.state.publicIntakeToken = secondLink.token
 assert.match(portal.currentPublicContext().error, /telah dicabut/i)
 
 await Promise.resolve(window.__SIZISNUR_AUTH?.ready)
-console.log('PASS — Portal Zakat Publik: tautan tenant, verifikasi email dan GOWA Magic Link (request + POST confirm), scan QR kartu tanpa melewati verifikasi, kartu otomatis dan simulasi pesan, domisili RW/RT, transaksi multi-jenis/media, konfirmasi kelebihan, struk bersama, privasi, pembatalan, dan pencabutan tautan')
+console.log('PASS — Portal Zakat Publik: tautan tenant, verifikasi email dan WhatsApp Reverse OTP (user-initiated chat simulation), scan QR kartu tanpa melewati verifikasi, kartu otomatis dan simulasi pesan, domisili RW/RT, transaksi multi-jenis/media, konfirmasi kelebihan, struk bersama, privasi, pembatalan, dan pencabutan tautan')
 })().catch((error) => { console.error(error); process.exitCode = 1 })

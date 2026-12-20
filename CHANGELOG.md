@@ -1,5 +1,15 @@
 # Changelog SiZisNur Prototype
 
+## WhatsApp Reverse OTP, consent, dan Two-Factor Handshake Mustahik — 20 Desember 2026
+
+- Meninjau ulang alur autentikasi, Portal Publik, Kanal Pesan Demo, pusat notifikasi, penerbitan Kartu Mustahik, router, Service Worker, dokumentasi, dan test karakterisasi berdasarkan `discussion/wa-flow.md` serta guardrail pusat notifikasi yang sudah berlaku.
+- Mengganti verifikasi WhatsApp aktif untuk akun dan identitas Portal Publik menjadi Reverse OTP / Out-of-Band: kode hanya ditampilkan pada halaman verifikasi, lalu pengguna mengirim kode melalui kanal pesan simulasi. Callback memvalidasi kode, nomor pengirim, TTL, dan batas percobaan; tidak ada OTP yang dikirim keluar melalui WhatsApp.
+- Memisahkan verifikasi survei dari penerbitan kartu. Two-Factor Handshake Kartu Mustahik menggunakan `START` → persetujuan eksplisit `YA`/`TIDAK` → tautan konfirmasi satu kali dan kode Admin yang dibagikan melalui jalur terpisah. Kartu dan antrean notifikasi baru dibuat setelah tautan, kode, identitas, status, dan nomor kontak tervalidasi.
+- Menambahkan pencabutan persetujuan melalui `STOP`, termasuk pembatalan job WhatsApp kartu yang belum diproses tanpa membatalkan job Email. Fallback penerbitan Email-only tetap tersedia secara eksplisit dan tidak membuat job WhatsApp.
+- Mempertahankan antrean outbound terkontrol: maksimal 50 job per hari per lembaga, jarak tetap minimum 30 menit per penerima, jadwal deterministik `Asia/Jakarta`, serta persetujuan khusus Kartu Mustahik. Pesan jatuh tempo hanya menjadi `simulasi-terkirim` lokal, bukan klaim pengiriman GOWA/provider.
+- Menambahkan modul handshake, rute konfirmasi, proteksi token dari shell cache, dokumentasi, dan regresi. Business logic transaksi, pembayaran, membership, survei, role, dan tenant tidak diubah.
+- Batas implementasi: prototype tetap local-first. Backend PocketBase, instance/perangkat GOWA, webhook inbound, worker, provider Email, dan scheduler persisten belum tersedia; tidak ada pesan eksternal yang dikirim.
+
 ## Refactor modular setoran dan rekonsiliasi setelah koreksi — 20 Desember 2026
 
 - Memeriksa ulang roadmap refactoring, arsitektur runtime, schema V5/localStorage, alur koreksi transaksi, serah-terima Bendahara, dua tahap rekonsiliasi, jurnal, audit, batas role/tenant, Service Worker, serta test karakterisasi sebelum ekstraksi.
