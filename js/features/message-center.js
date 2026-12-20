@@ -479,6 +479,23 @@
       : ''
     const blockedMessage = 'Pesan dan lampirannya belum tersedia pada simulasi WhatsApp karena persetujuan transaksional belum tercatat.'
     const replyDisabled = blocked || ['gagal', 'dibatalkan'].includes(message.queueStatus)
+    // Tambahkan percabangan khusus untuk kanal WhatsApp
+    if (message.channel === 'whatsapp') {
+      return `<div class="mc-wa-thread">
+        <div class="mc-wa-day">${esc(messageTimeLabel(message))}</div>
+        <div class="mc-wa-bubble incoming">
+          <small>SiZisNur · ${esc(message.eventLabel)}</small>
+          <p class="mc-message-body" style="white-space: pre-line;">${esc(blocked ? blockedMessage : message.body)}</p>
+          ${attachment}
+          ${cardPreview}
+          ${receipt}
+          <time>${esc(messageTimeLabel(message))}</time>
+        </div>
+        ${renderReplies(message)}
+        ${renderReplyForm(message, replyDisabled)}
+      </div>`
+    }
+    // Tampilan default untuk kanal Email
     return `<div class="mc-mail-message"><div class="mc-sender-line"><span class="mc-sender-avatar">SN</span><div><b>SiZisNur · Sistem</b><small>Kepada: ${esc(message.record.destination || '')}</small></div><time>${esc(messageTimeLabel(message))}</time></div><div class="mc-message-status"><span>${esc(queueStatus)}</span><span>${esc(message.eventLabel)}</span></div><h2>${esc(message.subject)}</h2><p class="mc-message-body">${esc(blocked ? blockedMessage : message.body)}</p>${attachment}${cardPreview}${receipt}${renderReplies(message)}${renderReplyForm(message, replyDisabled)}</div>`
   }
   function renderReader(message, contact) {
