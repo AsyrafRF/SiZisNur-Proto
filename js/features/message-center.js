@@ -45,11 +45,12 @@
       const id = String(input.id || `contact:${result.length}`)
       const contact = byId.get(id) || {
         id, name: input.name || 'Pengguna demo', role: input.role || 'Pengguna',
-        email: '', phone: '', userId: input.userId || null, personIds: [],
+        email: '', phone: '', photoUrl: '', userId: input.userId || null, personIds: [],
         tenantIds: [], scope: input.scope || 'tenant', source: input.source || 'contact',
       }
       contact.email ||= email
       contact.phone ||= phone
+      contact.photoUrl ||= String(input.photoUrl || '').trim()
       contact.name = input.name || contact.name
       contact.role = input.role || contact.role
       contact.userId ||= input.userId || null
@@ -69,6 +70,7 @@
       add({
         id: `user:${user.id}`, userId: user.id, name: accountLabel(user), role: user.role,
         email: user.email || person?.email, phone: user.phone || person?.phone,
+        photoUrl: user.photoUrl || person?.photoUrl || '', // Tambahkan ini
         personId: user.personId || person?.id, tenantId: user.tenantId || person?.tenantId,
       })
       const contact = byId.get(`user:${user.id}`)
@@ -79,7 +81,7 @@
     })
 
     ;(database().platformAdmins || []).filter((item) => item.active !== false).forEach((user) => {
-      add({ id: `platform:${user.id}`, userId: user.id, name: accountLabel(user), role: 'Admin SiZisNur', email: user.email, phone: user.phone, scope: 'platform' })
+      add({ id: `platform:${user.id}`, userId: user.id, name: accountLabel(user), role: 'Admin SiZisNur', email: user.email, phone: user.phone, photoUrl: user.photoUrl || '', scope: 'platform' })
     })
 
     ;(database().persons || []).forEach((person) => {
@@ -97,7 +99,7 @@
         }
         return
       }
-      add({ id: `person:${person.id}`, name: A.displayName?.(person, person.name) || person.name || 'Penerima layanan', role: person.type || 'Kontak lembaga', email: person.email, phone: person.phone, personId: person.id, tenantId: person.tenantId, source: 'person' })
+      add({ id: `person:${person.id}`, name: A.displayName?.(person, person.name) || person.name || 'Penerima layanan', role: person.type || 'Kontak lembaga', email: person.email, phone: person.phone, photoUrl: person.photoUrl || '', personId: person.id, tenantId: person.tenantId, source: 'person' })
     })
 
     transientVerifications.forEach((item) => {
@@ -426,7 +428,7 @@
       </header>
       <div class="mc-layout">
         <aside class="mc-sidebar">
-          <div class="mc-sidebar-title"><span>AKUN PENERIMA</span><span class="mc-avatar">${esc(initials(contact.name))}</span></div>
+          <div class="mc-sidebar-title"><span>AKUN PENERIMA</span> ${A.profileAvatarMarkup ? A.profileAvatarMarkup(contact, 'mc-avatar') : `<span class="mc-avatar">${esc(initials(contact.name))}</span>`}</div>
           <label class="mc-contact-label" for="mc-contact-select">Buka kanal sebagai pengguna</label>
           <select id="mc-contact-select" data-message-contact>${contactOptions}</select>
           <div class="mc-contact-card"><b>${esc(contact.name)}</b><small>${esc(contact.role)}${contact.tenantIds.length ? ` · ${contact.tenantIds.length} lembaga` : ''}</small><span>${esc(destination || 'Kontak tidak tersedia')}</span></div>

@@ -123,3 +123,4 @@ body.dark .mc-reply-bubble time,body.dark .mc-reply-bubble small{color:#9ebbaa}
 .mc-card-preview .muzakki-id-card.compact .muzakki-id-card-head .tenant-brand-name{font-size:12px}
 .mc-card-preview .muzakki-id-card.compact .tenant-brand-tenant-slot{width:30px;height:30px;flex-basis:30px}
 body.dark .mc-card-preview{border-color:var(--line);background:var(--soft)}
+.mc-avatar{position:relative;overflow:hidden}.mc-avatar .avatar-photo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
