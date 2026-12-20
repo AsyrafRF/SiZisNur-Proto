@@ -1,5 +1,13 @@
 # Changelog SiZisNur Prototype
 
+## Refactor modular setoran dan rekonsiliasi setelah koreksi — 20 Desember 2026
+
+- Memeriksa ulang roadmap refactoring, arsitektur runtime, schema V5/localStorage, alur koreksi transaksi, serah-terima Bendahara, dua tahap rekonsiliasi, jurnal, audit, batas role/tenant, Service Worker, serta test karakterisasi sebelum ekstraksi.
+- Memisahkan kebijakan status rekonsiliasi pascakoreksi ke `js/domains/deposits/reconciliation-policy.js`, adapter pembacaan tenant-scoped/dinamis ke `js/infrastructure/repositories/deposit-repository-v5.js`, dan orkestrasi sinkronisasi ke `js/application/deposits/sync-after-correction.js`. Dependency clock, actor, ledger, dan audit diinjeksi dari composition root V5.
+- Mempertahankan ambang pencocokan nominal, nilai status/tahap, urutan transaksi terkait, whitelist status transaksi yang dapat diselaraskan, histori koreksi, bukti fisik/rekening, posting jurnal, serta audit sesuai implementasi V5 sebelumnya. Tidak mengganti UI, form/action key, route, schema V5, storage key, atau desain.
+- Menambahkan unit test policy/repository/application serta memperbarui test arsitektur dan seluruh harness V5 yang memuat script secara langsung. Cache Service Worker dinaikkan ke `sizisnur-shell-20261220-deposit-modules-v1` dan tiga aset baru dimasukkan ke shell offline.
+- Ekstraksi ini belum menyelesaikan seluruh bounded context setoran: renderer dan form Tahap 1/2, workflow persetujuan koreksi, serta posting jurnal tetap di V5. Alokasi, distribusi, dan reporting juga belum diekstrak; benchmark performa browser belum dilakukan.
+
 ## Kanal pesan simulasi pengguna — 19 Desember 2026
 
 - Menambahkan halaman publik `/pesan-demo` yang dapat dibuka langsung melalui **Login → Akses Demo Langsung → Buka kanal pesan demo**, dengan dua kanal pengguna: Email bergaya Gmail dan WhatsApp bergaya WhatsApp yang mengikuti identitas warna SiZisNur.

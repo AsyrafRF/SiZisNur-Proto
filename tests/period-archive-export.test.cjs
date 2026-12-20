@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict')
 const { createClassList } = require('./helpers/dom.cjs')
+const { loadV5DepositModules } = require('./helpers/v5-deposit-modules.cjs')
 const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
@@ -61,6 +62,7 @@ const context = {
   RegExp, Error, Promise, setTimeout() { return 0 }, clearTimeout() {},
 }
 vm.createContext(context)
+loadV5DepositModules(context, typeof root !== 'undefined' ? root : undefined)
 vm.runInContext(source, context, { timeout: 12000 })
 
 const bridge = window.__SiZisNurBridge

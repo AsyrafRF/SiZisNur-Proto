@@ -139,7 +139,7 @@ test('verification replies are stored on the challenge record used by Admin prev
 
 test('service worker caches the new channel assets under a versioned shell', () => {
   const worker = fs.readFileSync(path.join(root, 'service-worker.js'), 'utf8')
-  assert.match(worker, /sizisnur-shell-20261219-message-center-v1/)
+  assert.match(worker, /sizisnur-shell-20261220-deposit-modules-v1/)
   assert.match(worker, /\.\/css\/message-center\.css/)
   assert.match(worker, /\.\/js\/features\/message-center\.js/)
 })

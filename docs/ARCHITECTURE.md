@@ -15,12 +15,15 @@ Refactor menjaga UI/UX, kontrak DOM/CSS, route, role, schema V5, format data, ke
 3. `js/domains/tenant-territories.js` — domain Master Wilayah dan Domisili.
 4. `js/domains/transaction-calculator.js` — domain kalkulasi dan validasi rincian transaksi.
 5. `js/presentation/territory-forms.js` — adapter markup/form domain wilayah.
-6. `js/revision-v5.js` — komposisi, migrasi V5, dan renderer operasional.
-7. `js/features/notification-center.js` — monitor antrean notifikasi event-driven; dimuat setelah host V5 agar hook penerbitan kartu dan verifikasi transaksi dapat mendaftarkan event.
-8. modul fitur lain (platform admin, kontak, portal publik, pengaturan, adapter GOWA Magic Link, auth, intake, halaman, error, UI enhancements, simulasi).
-8. `js/router.js` — navigasi client-side; sengaja dimuat terakhir.
+6. `js/domains/deposits/reconciliation-policy.js` — kebijakan status rekonsiliasi setelah koreksi.
+7. `js/infrastructure/repositories/deposit-repository-v5.js` — adapter baca data setoran/transaksi untuk schema V5.
+8. `js/application/deposits/sync-after-correction.js` — orkestrasi sinkronisasi berita acara setelah koreksi.
+9. `js/revision-v5.js` — composition root operasional, migrasi V5, compatibility host, dan renderer.
+10. `js/features/notification-center.js` — monitor antrean notifikasi event-driven; dimuat setelah host V5 agar hook penerbitan kartu dan verifikasi transaksi dapat mendaftarkan event.
+11. modul fitur lain (platform admin, kontak, portal publik, pengaturan, adapter GOWA Magic Link, auth, intake, halaman, error, UI enhancements, simulasi).
+12. `js/router.js` — navigasi client-side; sengaja dimuat terakhir.
 
-Urutan di atas adalah kontrak runtime, bukan urutan alfabetis. Modul yang membutuhkan factory harus dimuat setelah pemilik factory dan sebelum composition root menggunakannya.
+Urutan di atas adalah kontrak runtime, bukan urutan alfabetis. Factory harus tersedia sebelum composition root membuat service; repository dan application service tidak boleh mendahului domain yang menjadi dependency-nya.
 
 ## Lapisan dan tanggung jawab
 
@@ -34,9 +37,19 @@ Urutan di atas adalah kontrak runtime, bukan urutan alfabetis. Modul yang membut
 
 Domain tidak membuat markup, mengakses `document`, memanggil selector form, atau memiliki renderer.
 
+`js/domains/deposits/reconciliation-policy.js` memuat keputusan murni untuk menghitung status dan tahap berita acara setelah nominal harapan berubah akibat koreksi. Kebijakan mempertahankan ambang pencocokan uang/beras `0.001` dan status yang sudah digunakan V5 (`menunggu`, `selisih`, `kas_diterima`, `selisih_bank`, `terverifikasi`). Modul tidak mengakses DOM, storage, database, atau audit.
+
 ### Transaction domain
 
 `js/domains/transaction-calculator.js` memiliki kalkulasi zakat, estimasi form, normalisasi input multi-rincian, validasi kewajiban minimum, dan pembagian kelebihan pembayaran. Formatter nominal, parser angka/beras, periode aktif, daftar kategori, batas jumlah rincian, serta getter kebijakan diinjeksi oleh composition root. Domain tidak mengakses DOM atau koleksi database; penyimpanan transaksi dan orkestrasi submit tetap dikelola V5.
+
+### Repository adapter
+
+`js/infrastructure/repositories/deposit-repository-v5.js` adalah adapter baca terhadap koleksi `deposits` dan `transactions` schema V5. Tenant filter dan urutan `transactionIds` mengikuti perilaku asal. Referensi database di-resolve setiap pemanggilan agar repository tidak tertahan pada object database lama setelah penggantian data lintas-tab. Adapter tidak menyimpan state, memutuskan status rekonsiliasi, menulis schema baru, atau melakukan mutasi bisnis.
+
+### Application service
+
+`js/application/deposits/sync-after-correction.js` mengorkestrasi sinkronisasi berita acara yang terkait dengan transaksi yang dikoreksi. Service menerima repository, policy, clock, actor resolver, ledger writer, serta audit callback melalui dependency injection. Service memperbarui nilai harapan dan metadata koreksi, menambahkan histori sebelum/sesudah, mempertahankan bukti kas fisik dan rekening, menerapkan status domain, menyelaraskan status transaksi terkait sesuai whitelist lama, lalu memanggil jurnal/audit melalui port yang diberikan. Ia tidak membuat UI atau mengetahui detail bridge V5.
 
 ### Presentation adapter
 
@@ -66,12 +79,14 @@ Alur wilayah: `form event → V5 presentation entry point → territory-forms ad
 
 Alur kalkulator: `form event → V5 application orchestration → transaction-calculator domain (estimasi/normalisasi/validasi) → V5 transaction workflow → core bridge / localStorage → render ulang`. Domain kalkulator menerima dependensi eksplisit dan tidak menangani persistence.
 
+Alur koreksi → rekonsiliasi: `V5 correction workflow → DepositCorrectionSync application service → DepositRepositoryV5 → V5 deposits/transactions → reconciliation policy → update evidence metadata/status + transaction status → injected ledger/audit ports`. Form Tahap 1 dan Tahap 2, renderer setoran, action/form key, dan workflow persetujuan koreksi tetap berada pada entry point V5 yang sama; ekstraksi ini hanya memindahkan sinkronisasi setelah koreksi.
+
 Migrasi wilayah awal mengambil jalur `app bootstrap → V5 composition → domain.initialize()` pada posisi yang sama seperti implementasi sebelumnya. Adapter presentasi baru dibuat setelah domain terinisialisasi; dengan demikian tidak melakukan migrasi atau mutasi seed.
 
 ## Performa dan cache
 
 - Tidak ada framework, bundler, atau runtime library tambahan.
-- Pemisahan domain menjadi file tersendiri menambah request script; Service Worker memasukkan modul wilayah, kalkulator transaksi, dan adapter presentasi pada shell offline, dengan versi cache dinaikkan agar shell lama dihapus ketika aktivasi.
+- Pemisahan domain menjadi file tersendiri menambah request script; Service Worker memasukkan modul wilayah, kalkulator transaksi, adapter presentasi, serta tiga modul setoran/rekonsiliasi baru pada shell offline, dengan versi cache dinaikkan agar shell lama dihapus ketika aktivasi.
 - Tidak ada benchmark browser, memory profile, atau load test pada refactor ini. Karena itu tidak dinyatakan ada peningkatan angka performa; manfaat terukur tahap ini adalah pemeriksaan sintaks seluruh runtime, batas dependency, dan regresi yang berjalan otomatis.
 - Optimasi lanjutan harus berbasis profiling, bukan mengubah kalkulasi atau menghapus render yang mungkin dibutuhkan.
 
@@ -86,7 +101,7 @@ npm test                  # seluruh tes regresi
 npm run verify            # semua pemeriksaan di atas
 ```
 
-`tests/architecture-cleanup.test.cjs` memeriksa pemuatan script, ketersediaan aset shell, batas domain/presentation, urutan factory, serta sinkronisasi lintas-tab. `tests/tenant-territories.test.cjs` mengunci aturan wilayah/domisili, sedangkan `tests/transaction-calculator.test.cjs`, `tests/transaction-line-adaptivity.test.cjs`, dan `tests/transaction-rejection.test.cjs` mengunci kalkulasi dan validasi transaksi. Test fungsional lain tetap dijalankan menggunakan urutan script baru agar karakterisasi alur tetap identik.
+`tests/architecture-cleanup.test.cjs` memeriksa pemuatan script, ketersediaan aset shell, batas domain/repository/application/presentation, urutan factory, serta sinkronisasi lintas-tab. `tests/deposit-reconciliation-modules.test.cjs` menguji policy status, toleransi nominal, scope/urutan repository, database replacement, preservasi bukti, histori, status transaksi, dan port ledger/audit. `tests/correction-reconciliation.test.cjs` tetap menjadi regression test integrasi alur koreksi dan setoran. `tests/tenant-territories.test.cjs` mengunci aturan wilayah/domisili, sedangkan `tests/transaction-calculator.test.cjs`, `tests/transaction-line-adaptivity.test.cjs`, dan `tests/transaction-rejection.test.cjs` mengunci kalkulasi dan validasi transaksi. Test fungsional lain tetap dijalankan menggunakan urutan script baru agar karakterisasi alur tetap identik.
 
 ## Arah refactoring selanjutnya
 
@@ -94,7 +109,7 @@ Roadmap ekstraksi setoran/rekonsiliasi, koreksi/buku sumber dana, alokasi, distr
 
 ## Batas tahap ini / tindak lanjut
 
-V5 masih besar; tidak tepat mengklaim semua fungsi operasional sudah dipindahkan menjadi bounded context mandiri. Domain wilayah/domisili dan kalkulator transaksi telah diekstrak, tetapi orkestrasi transaksi, persistensi, renderer, rekonsiliasi/setoran, alokasi/penyaluran, dan laporan masih memiliki host di V5 atau modul fitur yang sudah ada. Tahap berikutnya yang aman adalah mengekstrak per konteks dengan port dependency eksplisit dan characterization tests sebelum file lama dipangkas. Setiap tahap harus menjaga output HTML, urutan migrasi, efek persistensi, role/tenant scope, dan event yang terlihat UI.
+V5 masih besar; tidak tepat mengklaim semua fungsi operasional sudah dipindahkan menjadi bounded context mandiri. Domain wilayah/domisili dan kalkulator transaksi telah diekstrak. Pada ekstraksi setoran tahap ini, hanya kebijakan status rekonsiliasi dan sinkronisasi berita acara setelah koreksi yang telah dipisahkan; handler/form Tahap 1/2, workflow persetujuan koreksi, posting jurnal V5, renderer, alokasi/penyaluran, dan laporan masih memiliki host di V5 atau modul fitur yang sudah ada. Tahap berikutnya yang aman adalah melanjutkan bounded context setoran secara bertahap (use case dan adapter pembacaan/penyimpanan berikutnya) lalu koreksi/buku sumber dana, memakai port dependency eksplisit dan characterization tests sebelum file lama dipangkas. Setiap tahap harus menjaga output HTML, urutan migrasi, efek persistensi, role/tenant scope, dan event yang terlihat UI.
 
 ## Integrasi WhatsApp: GOWA gateway dan Magic Link
 

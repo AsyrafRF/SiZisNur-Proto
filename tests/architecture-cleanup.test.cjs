@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict')
 const { createClassList } = require('./helpers/dom.cjs')
+const { loadV5DepositModules } = require('./helpers/v5-deposit-modules.cjs')
 const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
@@ -11,6 +12,9 @@ const appSource = read('js/app.js')
 const territoryDomainSource = read('js/domains/tenant-territories.js')
 const transactionCalculatorSource = read('js/domains/transaction-calculator.js')
 const territoryFormsSource = read('js/presentation/territory-forms.js')
+const depositReconciliationPolicySource = read('js/domains/deposits/reconciliation-policy.js')
+const depositRepositorySource = read('js/infrastructure/repositories/deposit-repository-v5.js')
+const depositCorrectionSyncSource = read('js/application/deposits/sync-after-correction.js')
 const revisionSource = read('js/revision-v5.js')
 const settingsSource = read('js/prototype-settings.js')
 const platformAdminSource = read('js/platform-admin.js')
@@ -35,6 +39,16 @@ assert.match(territoryDomainSource, /A\.onDatabaseReplace\(/, 'territory domain 
 assert.doesNotMatch(territoryDomainSource, /A\.sel\(|querySelector(All)?\(|innerHTML/, 'territory domain must not depend on presentation or DOM APIs')
 assert.match(transactionCalculatorSource, /function createTransactionCalculatorDomain\(/, 'transaction calculations must be provided by a dedicated domain service')
 assert.doesNotMatch(transactionCalculatorSource, /document\.|querySelector(All)?\(|innerHTML|\bdb\.|\bA\./, 'transaction calculator domain must not depend on DOM, database internals, or the global core bridge')
+assert.match(depositReconciliationPolicySource, /function resolveAfterCorrection\(/, 'deposit reconciliation decisions must live in a domain policy')
+assert.doesNotMatch(depositReconciliationPolicySource, /document\.|querySelector(All)?\(|innerHTML|localStorage|sessionStorage|\bdb\.|\bA\./, 'deposit domain policy must stay pure and independent from browser/persistence adapters')
+assert.match(depositRepositorySource, /function createDepositRepositoryV5\(/, 'V5 persistence access must be isolated behind a repository adapter')
+assert.match(depositRepositorySource, /getDatabase\(\)/, 'V5 repository must resolve the replaceable database dynamically')
+assert.doesNotMatch(depositRepositorySource, /document\.|querySelector(All)?\(|innerHTML/, 'deposit repository must not own presentation or DOM behavior')
+assert.match(depositCorrectionSyncSource, /function createDepositCorrectionSync\(/, 'deposit correction synchronization must be an application service')
+assert.doesNotMatch(depositCorrectionSyncSource, /document\.|querySelector(All)?\(|innerHTML|localStorage|sessionStorage/, 'deposit application service must not access UI or browser storage')
+assert.match(revisionSource, /__SIZISNUR_DEPOSIT_RECONCILIATION_POLICY_FACTORY/)
+assert.match(revisionSource, /__SIZISNUR_DEPOSIT_REPOSITORY_V5_FACTORY/)
+assert.match(revisionSource, /__SIZISNUR_DEPOSIT_CORRECTION_SYNC_FACTORY/)
 assert.match(transactionCalculatorSource, /getRules,/, 'transaction calculator must receive a narrow policy getter port rather than the entire core bridge')
 assert.match(territoryFormsSource, /function mustahikRegionField\(/, 'presentation adapter must own the mustahik region form')
 assert.match(territoryFormsSource, /function domicileFieldMarkup\(/, 'presentation adapter must own domicile markup')
@@ -90,7 +104,7 @@ const indexSource = read('index.html')
 const indexScripts = [...indexSource.matchAll(/<script[^>]+src=["']([^"']+)["']/g)].map((match) => match[1])
 assert.match(indexSource, /<base href="\/">/, 'deep links must resolve first-party assets from the application root')
 assert.equal(indexScripts.at(-1), 'js/router.js', 'client router must load after all existing SPA modules')
-const orderedTerritoryModules = ['js/app.js', 'js/domains/tenant-territories.js', 'js/domains/transaction-calculator.js', 'js/presentation/territory-forms.js', 'js/revision-v5.js']
+const orderedTerritoryModules = ['js/app.js', 'js/domains/tenant-territories.js', 'js/domains/transaction-calculator.js', 'js/presentation/territory-forms.js', 'js/domains/deposits/reconciliation-policy.js', 'js/infrastructure/repositories/deposit-repository-v5.js', 'js/application/deposits/sync-after-correction.js', 'js/revision-v5.js']
 const orderedTerritoryIndexes = orderedTerritoryModules.map((script) => indexScripts.indexOf(script))
 assert.ok(orderedTerritoryIndexes.every((index) => index >= 0), 'all territory modules must be declared by the shell')
 assert.deepEqual(orderedTerritoryIndexes, orderedTerritoryIndexes.map((_, index) => orderedTerritoryIndexes[0] + index), 'territory domain and presentation adapter must load between core and V5 in dependency order')
@@ -102,7 +116,7 @@ for (const href of stylesheets) assert.ok(fs.existsSync(path.join(root, href)), 
 const shellBlock = serviceWorkerSource.match(/const SHELL = \[([\s\S]*?)\n\]/)?.[1] || ''
 const shellAssets = [...shellBlock.matchAll(/[\"'](\.\/[^\"']+)[\"']/g)].map((match) => match[1])
 assert.ok(shellAssets.length > 0, 'service worker shell should have cached resources')
-for (const asset of ['./js/domains/tenant-territories.js', './js/domains/transaction-calculator.js', './js/presentation/territory-forms.js', './js/whatsapp-magic-link.js']) assert.ok(shellAssets.includes(asset), `offline shell must cache runtime asset ${asset}`)
+for (const asset of ['./js/domains/tenant-territories.js', './js/domains/transaction-calculator.js', './js/presentation/territory-forms.js', './js/domains/deposits/reconciliation-policy.js', './js/infrastructure/repositories/deposit-repository-v5.js', './js/application/deposits/sync-after-correction.js', './js/whatsapp-magic-link.js']) assert.ok(shellAssets.includes(asset), `offline shell must cache runtime asset ${asset}`)
 assert.match(serviceWorkerSource, /searchParams\.has\('wa_magic_token'\)/, 'Magic Link query URLs must bypass the service worker cache')
 for (const asset of shellAssets) assert.ok(fs.existsSync(path.join(root, asset.slice(2))), `service worker resource ${asset} must exist`)
 const manifest = JSON.parse(read('manifest.webmanifest'))
@@ -148,6 +162,7 @@ const context = {
   setTimeout() { return 0 }, clearTimeout() {}, navigator: { onLine: true, userAgent: 'architecture-cleanup-test' },
 }
 vm.createContext(context)
+loadV5DepositModules(context, typeof root !== 'undefined' ? root : undefined)
 vm.runInContext(`${appSource}\n;\n${territoryDomainSource}\n;\n${transactionCalculatorSource}\n;\n${territoryFormsSource}\n;\n${revisionSource}`, context, { timeout: 12000 })
 
 const A = window.__SiZisNurBridge
@@ -184,4 +199,4 @@ assert.equal(A.db.tenants[0].name, 'Nama Lembaga dari Tab Lain', 'legacy schema 
 assert.equal(observedReplacement, acceptedDatabaseReference, 'legacy schema V4 must not notify database subscribers')
 stopObserving()
 
-console.log('PASS — kode mati dibersihkan, renderer aktif V5 dipertahankan, aset QR fallback terverifikasi, dan sinkronisasi antar-tab menerima schema V5 serta menolak V4')
+console.log('PASS — domain setoran, repository V5, application service, renderer aktif V5, aset shell offline, dan sinkronisasi antar-tab terverifikasi')

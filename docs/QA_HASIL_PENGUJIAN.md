@@ -1,5 +1,14 @@
 # Hasil QA SiZisNur Prototype
 
+## Ekstraksi modular setoran dan rekonsiliasi setelah koreksi — 20 Desember 2026
+
+- Menelusuri roadmap, urutan script, schema V5, koreksi transaksi, relasi berita acara, status Tahap 1/Tahap 2, posting jurnal, audit, serta tenant scope. Perbandingan dilakukan terhadap implementasi awal di arsip sebelum perubahan; ekstraksi dibatasi pada sinkronisasi berita acara setelah koreksi.
+- `js/domains/deposits/reconciliation-policy.js` diuji untuk lima hasil status/tahap (belum ada bukti fisik, selisih fisik, kas diterima, selisih rekening, dan terverifikasi) beserta toleransi nominal `0.001`.
+- `js/infrastructure/repositories/deposit-repository-v5.js` diuji untuk isolasi tenant, urutan transaksi sesuai `transactionIds`, agregasi nilai efektif, dan penggantian object database agar adapter tidak memakai referensi usang.
+- `js/application/deposits/sync-after-correction.js` diuji untuk pembaruan nominal harapan, histori koreksi, metadata actor/waktu, preservasi bukti kas/rekening, sinkronisasi status transaksi yang diizinkan, dan pemanggilan port jurnal/audit. `tests/correction-reconciliation.test.cjs` tetap menjadi uji regresi integrasi.
+- `npm run verify` — syntax check **28 file JavaScript runtime lulus**, tes arsitektur **1/1 lulus**, dan regresi penuh **102/102 test lulus dari 51 file test, 0 gagal**. Cache Service Worker: `sizisnur-shell-20261220-deposit-modules-v1`.
+- Batas verifikasi: tidak ada browser/device smoke test, UAT stakeholder, benchmark performa, memory profile, atau audit keamanan production. Handler dan renderer Tahap 1/2, workflow persetujuan koreksi, dan posting jurnal tetap bagian V5; tidak ada perubahan desain maupun schema.
+
 ## Kanal pesan simulasi pengguna — 19 Desember 2026
 
 - Meninjau kembali source ZIP, komposisi `index.html`, urutan modul, schema V5/localStorage, router SPA, state machine OTP dan Magic Link, event notifikasi transaksi/kartu/pengingat, consent WhatsApp, scope tenant, preview Admin, serta regression suite sebelum mengubah alur. Perubahan dibatasi pada lapisan inbox, metadata status baca/balasan simulasi, route publik, dokumentasi, cache shell, dan pengujian; tidak mengubah kalkulasi/transaksi, status pembayaran, membership, role, atau lifecycle kartu.
@@ -15,7 +24,7 @@
 - Mengimplementasikan dua tahap Magic Link: request link, lalu GET read-only untuk membuka halaman konfirmasi. Token baru dibawa pada URL fragment dan disimpan sementara di memori; GET/preview tidak menghabiskan token. Hanya klik **Konfirmasi** yang mengirim POST ke endpoint confirm, dengan token sekali pakai pada kontrak backend.
 - Memastikan respons HTTP 200 dan 429 sama-sama dibaca melalui `retry_after` (detik). Tombol **Kirim Link WA** dikunci dan countdown berjalan mengikuti nilai server; simulasi lokal menyediakan respons demonstrasi. Cooldown UI bukan pengganti rate limit backend.
 - Memisahkan state machine autentikasi OTP/Magic Link dari pusat notifikasi umum. Admin hanya memantau antrean event, preview, dan pembatalan sebelum proses kirim. Event transaksi zakat Paid serta penerbitan/permintaan kartu membentuk job per kanal; Mustahik Email-only. Persetujuan WhatsApp transaksional diberikan secara opsional oleh pengguna dan disimpan pada membership/person.
-- Menambahkan/memperbarui dokumentasi arsitektur, keputusan pihak ketiga, verifikasi akun, cakupan fitur, UAT, README, Changelog, serta batas integrasi produksi. Cache Service Worker aktif: `sizisnur-shell-20261219-message-center-v1` (pembaruan kanal pesan simulasi pengguna).
+- Menambahkan/memperbarui dokumentasi arsitektur, keputusan pihak ketiga, verifikasi akun, cakupan fitur, UAT, README, Changelog, serta batas integrasi produksi. Cache Service Worker aktif pada saat perubahan: `sizisnur-shell-20261219-message-center-v1` (pembaruan kanal pesan simulasi pengguna).
 - Verifikasi akhir: `npm run verify` — pemeriksaan sintaks **23 file runtime JavaScript lulus**, tes arsitektur **1/1 lulus**, dan regresi penuh `npm test` **81/81 test lulus dari 48 file test, 0 gagal**.
 - Batas verifikasi: arsip ini tetap frontend prototype tanpa backend SiZisNur, GOWA instance/perangkat pairing, atau kredensial provider. Pengiriman WhatsApp aktual dan implementasi endpoint backend belum dilakukan. Pusat notifikasi baru hanya membentuk antrean lokal dan preview; worker, provider Email, backend GOWA, callback delivery, dan scheduler persisten belum tersedia. Tidak ada pengiriman eksternal yang dilakukan oleh Repo ini. Uji perangkat nyata, rate limit server-side, dan pengujian keamanan produksi belum dilakukan.
 

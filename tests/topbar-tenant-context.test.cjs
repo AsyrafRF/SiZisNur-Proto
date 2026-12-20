@@ -2,6 +2,7 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
+const { loadV5DepositModules } = require('./helpers/v5-deposit-modules.cjs')
 const crypto = require('node:crypto')
 
 const root = path.resolve(__dirname, '..')
@@ -42,6 +43,7 @@ const context = {
   setTimeout() { return 0 }, clearTimeout() {},
 }
 vm.createContext(context)
+loadV5DepositModules(context, typeof root !== 'undefined' ? root : undefined)
 vm.runInContext(source, context, { timeout: 8000 })
 
 const bridge = window.__SiZisNurBridge
@@ -98,5 +100,5 @@ assert.match(
   styles,
   /\.account-dropdown\[hidden\]\s*(?:,[^{]*)?\{\s*display\s*:\s*none\s*!important\s*;?\s*\}/
 )
-assert.match(sw, /sizisnur-shell-20261219-message-center-v1/)
+assert.match(sw, /sizisnur-shell-20261220-deposit-modules-v1/)
 console.log('Topbar tenant context, local Hijri clock, compact account menu and membership logo checks passed.')

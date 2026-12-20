@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict')
 const { createClassList } = require('./helpers/dom.cjs')
+const { loadV5DepositModules } = require('./helpers/v5-deposit-modules.cjs')
 const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
@@ -37,6 +38,7 @@ function createRuntime(localValues = new Map()) {
     TextEncoder, setTimeout() { return 0 }, clearTimeout() {}, navigator: { onLine: true, userAgent: 'prototype-test' },
   }
   vm.createContext(context)
+loadV5DepositModules(context, typeof root !== 'undefined' ? root : undefined)
   vm.runInContext(appSource + '\n;\n' + extensionSource, context, { timeout: 12000 })
   return { window, context, localStorage, sessionStorage, elements, listeners, A: window.__SiZisNurBridge, settings: window.__SIZISNUR_PROTOTYPE_SETTINGS, platform: window.__SIZISNUR_PLATFORM_ADMIN }
 }

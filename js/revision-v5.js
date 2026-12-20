@@ -43,6 +43,10 @@
     { category: 'Zakat Fitrah', type: 'uang' }, { category: 'Zakat Fitrah', type: 'beras' },
     ...TRANSACTION_CATEGORIES.filter(([category]) => category !== 'Zakat Fitrah').map(([category]) => ({ category, type: 'uang' })),
   ]
+  const depositReconciliationPolicyFactory = window.__SIZISNUR_DEPOSIT_RECONCILIATION_POLICY_FACTORY
+  if (typeof depositReconciliationPolicyFactory !== 'function') throw new Error('SiZisNur deposit reconciliation domain module is missing')
+  const depositReconciliationPolicy = depositReconciliationPolicyFactory()
+  const amountMatches = depositReconciliationPolicy.amountMatches
   const transactionCalculatorFactory = window.__SIZISNUR_TRANSACTION_CALCULATOR_FACTORY
   if (typeof transactionCalculatorFactory !== 'function') throw new Error('SiZisNur transaction calculator domain module is missing')
   const transactionCalculator = transactionCalculatorFactory({
@@ -3034,69 +3038,30 @@
   function addJournal({ date = timestamp(), code, description, debit, credit, accountDebit, accountCredit, reference, unit = 'IDR', by = activeUser()?.id }) {
     db.journalEntries.push({ id: newId('JU'), tenantId: currentTenantId(), date, code, description, debit: Number(debit || 0), credit: Number(credit || 0), unit, accountDebit, accountCredit, reference, by })
   }
+  const depositRepositoryV5Factory = window.__SIZISNUR_DEPOSIT_REPOSITORY_V5_FACTORY
+  if (typeof depositRepositoryV5Factory !== 'function') throw new Error('SiZisNur V5 deposit repository adapter is missing')
+  const depositRepository = depositRepositoryV5Factory({
+    getDatabase: () => db,
+    getTransactionIds: depositTransactionIds,
+    getEffectiveTotals: effectiveTotals,
+  })
+  const depositCorrectionSyncFactory = window.__SIZISNUR_DEPOSIT_CORRECTION_SYNC_FACTORY
+  if (typeof depositCorrectionSyncFactory !== 'function') throw new Error('SiZisNur deposit application service is missing')
+  const depositCorrectionSync = depositCorrectionSyncFactory({
+    repository: depositRepository,
+    policy: depositReconciliationPolicy,
+    now: timestamp,
+    actorId: () => activeUser()?.id || null,
+    ensureLedgerEntry: (deposit) => ledgerRecordForDeposit(deposit),
+    onStatusChange: ({ deposit, correction, before, next, expected }) => {
+      A.aud('KOREKSI_REKONSILIASI', `Setoran ${deposit.id} dihitung ulang setelah koreksi ${correction.id}: ${before.status} → ${next.status}; nominal harapan ${money(expected.money)} dan ${kilos(expected.rice)}`)
+    },
+  })
   function depositExpectedTotals(deposit) {
-    const txIds = depositTransactionIds(deposit)
-    const transactions = db.transactions.filter((tx) => tx.tenantId === deposit.tenantId && txIds.includes(tx.id))
-    return {
-      money: sum(transactions, (tx) => effectiveTotals(tx).money),
-      rice: sum(transactions, (tx) => effectiveTotals(tx).rice),
-    }
-  }
-  function amountMatches(left, right) {
-    return Math.abs(Number(left || 0) - Number(right || 0)) <= 0.001
+    return depositRepository.expectedTotals(deposit)
   }
   function syncDepositAfterCorrection(tx, correction) {
-    const linkedDeposits = db.deposits.filter((deposit) => deposit.tenantId === tx.tenantId && depositTransactionIds(deposit).includes(tx.id))
-    linkedDeposits.forEach((deposit) => {
-      const expected = depositExpectedTotals(deposit)
-      const before = {
-        status: deposit.status, stage: deposit.stage,
-        declaredMoney: deposit.declaredMoney, declaredRice: deposit.declaredRice,
-        actualMoney: deposit.actualMoney, actualRice: deposit.actualRice,
-        bankMoney: deposit.bankMoney, bankRice: deposit.bankRice,
-      }
-      deposit.declaredMoney = expected.money
-      deposit.declaredRice = expected.rice
-      deposit.expectedUpdatedAt = timestamp()
-      deposit.expectedUpdatedBy = activeUser()?.id || null
-      deposit.lastCorrectionId = correction.id
-      if (!Array.isArray(deposit.correctionHistory)) deposit.correctionHistory = []
-      deposit.correctionHistory.push({ correctionId: correction.id, at: deposit.expectedUpdatedAt, before, after: { declaredMoney: expected.money, declaredRice: expected.rice } })
-
-      const hasPhysical = deposit.actualMoney !== null && deposit.actualMoney !== undefined
-        && deposit.actualRice !== null && deposit.actualRice !== undefined
-      const hasBank = deposit.bankMoney !== null && deposit.bankMoney !== undefined
-        && deposit.bankRice !== null && deposit.bankRice !== undefined
-      let nextStatus = 'menunggu'
-      let nextStage = 1
-      if (hasPhysical) {
-        const physicalMatches = amountMatches(deposit.actualMoney, expected.money) && amountMatches(deposit.actualRice, expected.rice)
-        if (!physicalMatches) {
-          nextStatus = 'selisih'
-          nextStage = 1
-        } else if (hasBank) {
-          const bankMatches = amountMatches(deposit.bankMoney, deposit.actualMoney) && amountMatches(deposit.bankRice, deposit.actualRice)
-          nextStatus = bankMatches ? 'terverifikasi' : 'selisih_bank'
-          nextStage = 3
-        } else {
-          nextStatus = 'kas_diterima'
-          nextStage = 2
-        }
-      }
-      deposit.status = nextStatus
-      deposit.stage = nextStage
-      const transactionStatus = nextStatus === 'terverifikasi' ? 'terverifikasi'
-        : nextStatus === 'kas_diterima' || nextStatus === 'selisih_bank' ? 'kas_diterima'
-          : 'disetor'
-      depositTransactionIds(deposit).forEach((transactionId) => {
-        const linked = db.transactions.find((item) => item.id === transactionId && item.tenantId === deposit.tenantId)
-        if (linked && ['paid', 'disetor', 'kas_diterima', 'terverifikasi'].includes(linked.status)) linked.status = transactionStatus
-      })
-      if (nextStatus === 'terverifikasi') ledgerRecordForDeposit(deposit)
-      if (before.status !== nextStatus || before.stage !== nextStage) {
-        A.aud('KOREKSI_REKONSILIASI', `Setoran ${deposit.id} dihitung ulang setelah koreksi ${correction.id}: ${before.status} → ${nextStatus}; nominal harapan ${money(expected.money)} dan ${kilos(expected.rice)}`)
-      }
-    })
+    depositCorrectionSync.syncAfterCorrection(tx, correction)
   }
   function ledgerPage() {
     const entries = A.scoped('journalEntries').sort((a, b) => b.date.localeCompare(a.date))
