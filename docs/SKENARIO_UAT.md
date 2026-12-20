@@ -347,6 +347,8 @@ UAT ini perlu dijalankan bersama perwakilan Admin, Operator, Amil, Bendahara, Re
 5. Kirim `START`, lalu `YA`. Pastikan consent khusus kartu tercatat, tautan satu kali muncul pada chat, dan kode Admin hanya tersedia di panel Admin.
 6. Salin/lihat kode melalui panel Admin dan sampaikan secara terpisah ke penguji. Buka tautan pada halaman konfirmasi dan masukkan kode. Pastikan kartu baru terbit setelah validasi berhasil dan job Email/WhatsApp dibuat.
 7. Pastikan job WhatsApp mengikuti jadwal queue, batas 50/hari, jeda tetap 30 menit/penerima dan status due hanya menjadi `simulasi-terkirim`, bukan `terkirim` provider.
+8. Pada transaksi yang berhasil disahkan Amil, pastikan dua job dibuat bila kanal tersedia: Email dan WhatsApp. Buka masing-masing pada Kanal Pesan Demo dan pastikan lampiran menampilkan struk dengan QR yang sama seperti halaman struk transaksi; unduh PNG dan buka cetak/simpan PDF, lalu verifikasi token tetap `SIZISNUR|tenantId|transactionId|serial`.
+9. Uji transaksi `pending`, dibatalkan, atau transaksi tanpa renderer QR. Pastikan job `transaction_receipt` tidak dibuat sebagai pesan teks tanpa lampiran. Cabut consent WhatsApp dan pastikan body serta attachment tidak terlihat di kanal WhatsApp, sementara Email tetap mengikuti job Email-nya sendiri.
 8. Uji kode salah lima kali, kode/tautan kedaluwarsa, nomor person berubah, status survei berubah, `STOP`, serta token replay; semua harus menolak penerbitan kartu.
 9. Uji fallback **Terbitkan Email/lokal** pada Mustahik lain dan pastikan tidak ada job WhatsApp.
 

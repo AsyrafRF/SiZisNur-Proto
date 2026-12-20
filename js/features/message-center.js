@@ -179,6 +179,9 @@
         queueStatus: item.status || 'menunggu', eventLabel: item.eventLabel || item.eventType || 'Notifikasi sistem',
         attachmentLabel: item.metadata?.attachmentLabel || '', referenceLabel: item.metadata?.referenceLabel || item.sourceRef || '',
         cardImageMarkup: item.metadata?.cardImageMarkup || item.cardImageMarkup || '',
+        receiptMarkup: item.metadata?.receiptMarkup || item.receiptMarkup || '',
+        receiptAttachment: item.metadata?.receiptAttachment || item.receiptAttachment || null,
+        attachments: Array.isArray(item.attachments) ? item.attachments : [],
       })
     })
 
@@ -469,10 +472,14 @@
   function renderNotificationMessage(message) {
     const blocked = message.inboxMode === 'blocked-consent'
     const queueStatus = messageStatusLabel(message)
-    const attachment = message.attachmentLabel ? `<div class="mc-attachment"><span>▧</span><div><b>${esc(message.attachmentLabel)}</b><small>${esc(message.referenceLabel || 'Lampiran dari data sistem')}</small></div></div>` : ''
-    const cardPreview = message.cardImageMarkup ? `<div class="mc-card-preview">${message.cardImageMarkup}</div>` : ''
+    const attachment = !blocked && message.attachmentLabel ? `<div class="mc-attachment"><span>▧</span><div><b>${esc(message.attachmentLabel)}</b><small>${esc(message.referenceLabel || 'Lampiran dari data sistem')}</small></div></div>` : ''
+    const cardPreview = !blocked && message.cardImageMarkup ? `<div class="mc-card-preview">${message.cardImageMarkup}</div>` : ''
+    const receipt = !blocked && message.receiptMarkup && message.receiptAttachment
+      ? `<section class="mc-receipt-attachment"><div class="mc-receipt-attachment-head"><div><b>Struk transaksi digital</b><small>Termasuk QR verifikasi yang terikat pada transaksi ${esc(message.receiptAttachment.serial || message.referenceLabel || '')}.</small></div><span class="mc-attachment-badge">PDF / PNG</span></div><div class="mc-receipt-document">${message.receiptMarkup}</div><div class="mc-receipt-actions"><button type="button" class="btn sm primary" data-message-action="download-receipt-png" data-message-id="${esc(message.id)}">Unduh struk + QR (PNG)</button><button type="button" class="btn sm" data-message-action="print-receipt-pdf" data-message-id="${esc(message.id)}">Cetak / Simpan PDF</button></div><small class="mc-receipt-note">QR pada lampiran sama dengan QR transaksi SiZisNur. Jika transaksi dibatalkan atau kedaluwarsa kemudian, sistem verifikasi tetap menolak token tersebut.</small></section>`
+      : ''
+    const blockedMessage = 'Pesan dan lampirannya belum tersedia pada simulasi WhatsApp karena persetujuan transaksional belum tercatat.'
     const replyDisabled = blocked || ['gagal', 'dibatalkan'].includes(message.queueStatus)
-    return `<div class="mc-mail-message"><div class="mc-sender-line"><span class="mc-sender-avatar">SN</span><div><b>SiZisNur · Sistem</b><small>Kepada: ${esc(message.record.destination || '')}</small></div><time>${esc(messageTimeLabel(message))}</div><div class="mc-message-status"><span>${esc(queueStatus)}</span><span>${esc(message.eventLabel)}</span></div><h2>${esc(message.subject)}</h2><p class="mc-message-body">${esc(message.body)}</p>${attachment}${cardPreview}${renderReplies(message)}${renderReplyForm(message, replyDisabled)}</div>`
+    return `<div class="mc-mail-message"><div class="mc-sender-line"><span class="mc-sender-avatar">SN</span><div><b>SiZisNur · Sistem</b><small>Kepada: ${esc(message.record.destination || '')}</small></div><time>${esc(messageTimeLabel(message))}</time></div><div class="mc-message-status"><span>${esc(queueStatus)}</span><span>${esc(message.eventLabel)}</span></div><h2>${esc(message.subject)}</h2><p class="mc-message-body">${esc(blocked ? blockedMessage : message.body)}</p>${attachment}${cardPreview}${receipt}${renderReplies(message)}${renderReplyForm(message, replyDisabled)}</div>`
   }
   function renderReader(message, contact) {
     if (!message) return '<div class="mc-reader-empty"><span>✉</span><b>Pilih pesan untuk dibaca</b><p>Isi pesan dan riwayat balasan akan tampil di sini.</p></div>'
@@ -572,6 +579,22 @@
     const id = button.dataset.messageId || ''
     try {
       if (action === 'back-demo') { navigateTo('login', { view: 'demo' }); return }
+      if (action === 'download-receipt-png' || action === 'print-receipt-pdf') {
+        const message = findMessage(id)
+        const attachment = message?.kind === 'notification' ? message.receiptAttachment : null
+        if (!attachment || message.inboxMode === 'blocked-consent') throw new Error('Lampiran struk belum tersedia pada kanal penerima ini.')
+        const actions = window.__SIZISNUR_RECEIPT_ACTIONS
+        if (!actions) throw new Error('Fungsi unduh struk belum tersedia. Muat ulang aplikasi lalu buka kembali pesan.')
+        const reference = { transactionId: attachment.transactionId, tenantId: attachment.tenantId, personId: attachment.personId }
+        if (action === 'download-receipt-png') {
+          await actions.downloadPng(reference)
+          A.toast('Struk transaksi beserta QR verifikasi diunduh sebagai PNG.', 'success')
+        } else {
+          actions.printPdf(reference)
+          A.toast('Struk transaksi dibuka untuk dicetak atau disimpan sebagai PDF.', 'success')
+        }
+        return
+      }
       if (action === 'channel') {
         ui.channel = button.dataset.channel === 'whatsapp' ? 'whatsapp' : 'email'
         ui.messageId = ''

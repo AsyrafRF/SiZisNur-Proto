@@ -1773,8 +1773,7 @@
         type: 'muzakki_card',
         sourceRef: isRequest ? `${card.id}:request:${newId('CRQ')}` : card.id,
         subject: `Kartu Muzakki ${tenantName}`,
-        message,
-        metadata: { attachmentLabel: 'Kartu Muzakki digital', referenceLabel: card.cardCode, cardCode: card.cardCode, cardImageMarkup: muzakkiCardMarkup(person, card, true) },
+        metadata: { attachmentLabel: 'Kartu Muzakki digital', referenceLabel: card.cardCode, cardCode: card.cardCode, cardReference: card.cardCode, cardImageMarkup: muzakkiCardMarkup(person, card, true) },
       })
       if (isRequest) card.lastDeliveryRequestAt = timestamp()
       else card.deliverySimulationAt = timestamp()
@@ -1890,8 +1889,7 @@
       channels: Array.isArray(options.channels) ? options.channels : undefined,
       sourceRef: mustahik.id,
       subject: `Kartu Mustahik ${mustahik.registrationId || mustahik.id}`,
-      message: `Assalamu'alaikum ${A.displayName(person)}. Kartu Mustahik untuk ${tenantNameFor(mustahik.tenantId)} telah diterbitkan. ID pendaftaran: ${mustahik.registrationId || mustahik.id}. Kartu digunakan untuk pencocokan penerima saat penyaluran zakat dan hanya berlaku pada lembaga penerbit.`,
-      metadata: { attachmentLabel: 'Kartu Mustahik digital', referenceLabel: mustahik.registrationId || mustahik.id, cardImageMarkup: window.__SIZISNUR_MUSTAHIK_CARDS?.markup?.(mustahik, person) || '' },
+      metadata: { attachmentLabel: 'Kartu Mustahik digital', referenceLabel: mustahik.registrationId || mustahik.id, registrationId: mustahik.registrationId || mustahik.id, cardReference: mustahik.registrationId || mustahik.id, cardImageMarkup: window.__SIZISNUR_MUSTAHIK_CARDS?.markup?.(mustahik, person) || '' },
     }) || []
     A.persist()
     return jobs
@@ -5928,23 +5926,25 @@
           A.aud('AMIL_VERIFY', `Amil ${A.displayName(activeUser())} memverifikasi ${tx.serial} dengan scan QR`)
           const person = A.person(tx.personId)
           db.notifications.push({ id: newId('NT'), tenantId: currentTenantId(), personId: tx.personId, accountId: tx.accountId || null, channel: 'app', status: 'lokal', date: dateToday(), subject: 'Pembayaran terverifikasi', message: `Terima kasih ${person ? A.displayName(person) : ''}. Transaksi ${tx.serial} telah diverifikasi oleh ${A.displayName(activeUser())}. ${transactionHasZakat(tx) ? 'Bukti penerimaan zakat' : 'Bukti pembayaran / donasi'} dapat diunduh.` })
-          if (person && transactionHasZakat(tx)) {
+          if (person) {
             const receiptTotals = effectiveTotals(tx)
+            const receiptPeriod = db.periods.find((item) => item.id === tx.periodId && item.tenantId === tx.tenantId)
             window.__SIZISNUR_NOTIFICATION_CENTER?.enqueue?.({
               tenantId: tx.tenantId,
               personId: tx.personId,
               type: 'transaction_receipt',
               sourceRef: tx.id,
               periodId: tx.periodId,
-              subject: `Struk transaksi zakat ${tx.serial}`,
-              message: `Assalamu'alaikum ${A.displayName(person)}.
-
-Terima kasih telah menunaikan zakat melalui ${A.tenant().name}. Pembayaran untuk transaksi ${tx.serial} telah diverifikasi oleh Amil.
-Total uang: ${money(receiptTotals.money)}
-Total beras: ${kilos(receiptTotals.rice)}
-
-Struk transaksi tersedia untuk diunduh melalui riwayat transaksi SiZisNur. Simpan bukti ini sebagai arsip pembayaran Anda.`,
-              metadata: { transactionSerial: tx.serial, periodId: tx.periodId, referenceLabel: tx.serial },
+              subject: `Struk transaksi ${tx.serial}`,
+              metadata: {
+                transactionSerial: tx.serial,
+                transactionStatus: 'PAID',
+                transactionDate: tx.createdAt ? new Date(tx.createdAt).toLocaleString('id-ID') : '—',
+                moneyTotal: money(receiptTotals.money),
+                riceTotal: kilos(receiptTotals.rice),
+                periodId: tx.periodId,
+                periodName: receiptPeriod?.name || '',
+              },
             })
           }
           enqueueSync('transaction.amil_verified', { transactionId: tx.id })
@@ -6345,9 +6345,24 @@ Struk transaksi tersedia untuk diunduh melalui riwayat transaksi SiZisNur. Simpa
   }
   window.__SIZISNUR_FORMAT_INPUT_VALUE = (input) => formatInputValue(input)
   window.__SIZISNUR_MAY_CONFIRM_TRANSACTION_EXCESS = (form, data) => maybeConfirmExcess(form, data)
-  window.__SIZISNUR_RECEIPT_MARKUP = (tx) => receiptMarkupV5(tx)
+  window.__SIZISNUR_TRANSACTION_QR_TOKEN = (tx) => transactionToken(tx)
+  window.__SIZISNUR_RECEIPT_MARKUP = (tx, interactiveSource = false) => receiptMarkupV5(tx, interactiveSource)
   window.__SIZISNUR_RECEIPT_PRINT_HTML = (tx) => receiptPrintHtmlV5(tx)
   window.__SIZISNUR_DOWNLOAD_RECEIPT_PNG = (tx) => downloadReceiptPng(tx)
+  function receiptTransactionForAttachment(input = {}) {
+    const transaction = db.transactions.find((item) => item.id === input.transactionId
+      && item.tenantId === input.tenantId && item.personId === input.personId)
+    if (!transaction) throw new Error('Struk tidak ditemukan atau tidak sesuai dengan penerima pesan ini.')
+    return transaction
+  }
+  window.__SIZISNUR_RECEIPT_ACTIONS = {
+    downloadPng(input) { return downloadReceiptPng(receiptTransactionForAttachment(input)) },
+    printPdf(input) {
+      const transaction = receiptTransactionForAttachment(input)
+      A.printWindow(`SiZisNur ${transaction.serial || transaction.id}`, receiptPrintHtmlV5(transaction), false)
+      return true
+    },
+  }
   A.set('receiptHtml', receiptPrintHtmlV5)
 
   // Local-first storage status and opt-in network synchronization.

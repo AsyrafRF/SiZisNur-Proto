@@ -60,12 +60,13 @@ Prototype hanya memeriksa format nomor, bukan menjalankan pemeriksaan resmi nomo
 
 ## 5. Outbound terkontrol dan pusat notifikasi
 
-Backend menyediakan outbox tersendiri per tenant/kanal. Job WhatsApp hanya dapat dibuat dari event bisnis yang sah dan template terkontrol. Worker harus memeriksa consent per kategori, revoke/opt-out, destination, tenant, idempotency, batas antrean, dan status percakapan/provider sebelum mengirim.
+Backend menyediakan outbox tersendiri per tenant/kanal. Template di-render per penerima/tenant dengan footer layanan sesuai tenant. Notifikasi transaksi membawa struk PDF/PNG sebagai media attachment dengan QR yang menggunakan token transaksi otoritatif; file media dibuat dan disimpan pada backend dengan kontrol akses. Job WhatsApp hanya dapat dibuat dari event bisnis yang sah dan template terkontrol. Worker harus memeriksa consent per kategori, revoke/opt-out, destination, tenant, idempotency, batas antrean, dan status percakapan/provider sebelum mengirim.
 
 Guardrail prototype yang dipertahankan:
 
 - Maksimal 50 job WhatsApp per hari per lembaga.
 - Jeda minimum tetap 30 menit untuk penerima yang sama.
+- Prototype juga mensimulasikan jeda global minimum 60 detik dan batch satu job per siklus; produksi harus menegakkan rate limit/concurrency pada worker server, bukan bergantung browser.
 - Jadwal deterministik di zona waktu `Asia/Jakarta`.
 - Email tidak memakai throttle WhatsApp.
 - Status lokal `simulasi-terkirim` bukan status `terkirim` provider.

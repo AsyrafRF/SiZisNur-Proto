@@ -13,6 +13,8 @@
   const DAY_MS = 24 * 60 * 60 * 1000
   const WHATSAPP_DAILY_LIMIT = 50
   const WHATSAPP_RECIPIENT_GAP_MS = 30 * 60 * 1000
+  const WHATSAPP_GLOBAL_GAP_MS = 60 * 1000
+  const WHATSAPP_WORKER_BATCH_SIZE = 1
   const WHATSAPP_TIME_ZONE = 'Asia/Jakarta'
   const CANCELABLE_STATUSES = new Set(['menunggu', 'menunggu-persetujuan', 'terjadwal'])
   const FILTER_LABELS = [
@@ -25,7 +27,7 @@
     ['menunggu-persetujuan', 'Perlu persetujuan'],
   ]
   const TYPE_CONFIG = {
-    transaction_receipt: { label: 'Struk transaksi zakat', whatsapp: true },
+    transaction_receipt: { label: 'Struk transaksi + QR verifikasi', whatsapp: true },
     muzakki_card: { label: 'Kartu Muzakki', whatsapp: true },
     mustahik_card: { label: 'Kartu Mustahik', whatsapp: true },
     fitrah_reminder: { label: 'Pengingat zakat fitrah tahunan', whatsapp: true },
@@ -33,6 +35,7 @@
 
   let activeFilter = 'all'
   let lastAutomaticCheckKey = ''
+  let processingWhatsApp = false
 
   function database() { return A.db }
   function esc(value) { return A.e(value == null ? '' : String(value)) }
@@ -46,6 +49,7 @@
     let changed = false
     if (!Array.isArray(database().notifications)) { database().notifications = []; changed = true }
     if (!Array.isArray(database().notificationCampaigns)) { database().notificationCampaigns = []; changed = true }
+    if (!database().notificationQueueState || typeof database().notificationQueueState !== 'object') { database().notificationQueueState = {}; changed = true }
     if (changed) A.persist()
   }
   function isoTime(value) {
@@ -131,8 +135,13 @@
     return item.channel === 'whatsapp' && ['menunggu', 'terjadwal', 'sedang-mengirim', 'terkirim', 'simulasi-terkirim'].includes(item.status)
   }
   function computeWhatsAppSchedule(tenantId, personId, createdAt = currentIso()) {
-    const tenantJobs = database().notifications.filter((item) => item.tenantId === tenantId && isCountedWhatsAppJob(item) && item.scheduledAt)
+    const queuedJobs = database().notifications.filter((item) => isCountedWhatsAppJob(item) && item.scheduledAt)
+    const tenantJobs = queuedJobs.filter((item) => item.tenantId === tenantId)
     let scheduled = new Date(createdAt)
+    const globalSchedules = queuedJobs.map((item) => isoTime(item.scheduledAt)).filter(Boolean)
+    if (globalSchedules.length) {
+      scheduled = new Date(Math.max(scheduled.getTime(), Math.max(...globalSchedules) + WHATSAPP_GLOBAL_GAP_MS))
+    }
     const sameRecipient = tenantJobs
       .filter((item) => item.personId === personId)
       .map((item) => isoTime(item.scheduledAt))
@@ -150,11 +159,125 @@
     }
     return scheduled.toISOString()
   }
-  function whatsappFooter(type) {
-    if (type === 'transaction_receipt') return 'Simpan nomor SiZisNur ini agar bukti transaksi berikutnya mudah ditemukan.'
-    if (type === 'muzakki_card') return 'Simpan nomor SiZisNur ini agar kartu Muzakki dapat diminta dan diunduh kembali.'
-    if (type === 'fitrah_reminder') return 'Simpan nomor SiZisNur ini agar pengingat zakat fitrah dari lembaga mudah ditemukan.'
-    return 'Simpan nomor resmi SiZisNur untuk memudahkan akses informasi layanan lembaga.'
+  function tenantServiceProfile(tenantId) {
+    const tenant = database().tenants.find((item) => item.id === tenantId) || {}
+    const address = [tenant.address, tenant.daerah, tenant.city, tenant.province, tenant.postalCode]
+      .map((value) => String(value || '').trim()).filter(Boolean).join(', ')
+    return {
+      name: tenant.name || 'Lembaga',
+      phone: String(tenant.phone || '').trim(),
+      email: String(tenant.email || '').trim(),
+      address,
+    }
+  }
+  function templateContext(tenantId, person, metadata = {}) {
+    const service = tenantServiceProfile(tenantId)
+    const period = (database().periods || []).find((item) => item.id === metadata.periodId && item.tenantId === tenantId)
+    return {
+      recipientName: A.displayName(person),
+      tenantName: service.name,
+      transactionSerial: metadata.transactionSerial || metadata.receiptAttachment?.serial || '—',
+      transactionId: metadata.receiptAttachment?.transactionId || metadata.transactionId || '—',
+      transactionDate: metadata.transactionDate || '—',
+      transactionStatus: metadata.transactionStatus || 'Terverifikasi',
+      moneyTotal: metadata.moneyTotal || 'Rp0',
+      riceTotal: metadata.riceTotal || '0 kg',
+      periodName: metadata.periodName || period?.name || 'periode berjalan',
+      cardCode: metadata.cardCode || metadata.cardReference || '',
+      cardReference: metadata.cardReference || metadata.cardCode || metadata.registrationId || metadata.referenceLabel || '',
+      mustahikReference: metadata.registrationId || metadata.referenceLabel || '',
+      recipientEmail: String(person.email || '').trim(),
+      recipientPhone: String(person.phone || '').trim(),
+      servicePhone: service.phone,
+      serviceEmail: service.email,
+      serviceAddress: service.address,
+      serviceContact: [service.phone, service.email].filter(Boolean).join(' · '),
+    }
+  }
+  function interpolateTemplate(value, context) {
+    return String(value || '').replace(/\{\{\s*([a-zA-Z][\w.]*)\s*\}\}/g, (_match, key) => {
+      const resolved = context[key]
+      return resolved == null ? '' : String(resolved)
+    }).replace(/[ \t]+\n/g, '\n').trim()
+  }
+  function defaultMessageTemplate(type) {
+    const templates = {
+      transaction_receipt: 'Assalamu’alaikum {{recipientName}}.\n\nTerima kasih telah bertransaksi melalui {{tenantName}}. Bukti transaksi {{transactionSerial}} berstatus {{transactionStatus}}.\nTotal uang: {{moneyTotal}}\nTotal beras: {{riceTotal}}\n\nStruk digital beserta QR verifikasi transaksi terlampir pada pesan ini. Tunjukkan QR tersebut kepada Amil bila diperlukan.',
+      muzakki_card: 'Assalamu’alaikum {{recipientName}}.\n\nKartu Muzakki digital Anda dari {{tenantName}} (kode {{cardCode}}) tersedia pada lampiran pesan ini. Simpan kartu dan QR untuk membantu identifikasi layanan di lembaga.',
+      mustahik_card: 'Assalamu’alaikum {{recipientName}}.\n\nKartu Mustahik digital dari {{tenantName}} untuk pendaftaran {{mustahikReference}} tersedia pada lampiran pesan ini setelah proses persetujuan dan verifikasi selesai.',
+      fitrah_reminder: 'Assalamu’alaikum {{recipientName}}.\n\nIni pengingat dari {{tenantName}} bahwa zakat fitrah untuk {{periodName}} dapat mulai dipersiapkan. Silakan periksa ketentuan melalui layanan lembaga.',
+    }
+    return templates[type] || 'Assalamu’alaikum {{recipientName}}. Informasi layanan {{tenantName}} tersedia melalui SiZisNur.'
+  }
+  function tenantTemplateConfig(tenantId, type, channel) {
+    const tenant = database().tenants.find((item) => item.id === tenantId) || {}
+    const allTemplates = tenant.notificationTemplates || {}
+    const typeTemplate = allTemplates[type] || {}
+    const channelTemplate = typeTemplate[channel] || {}
+    return { ...typeTemplate, ...channelTemplate }
+  }
+  function renderServiceFooter(type, channel, service, context, customFooter = '') {
+    const intent = type === 'transaction_receipt'
+      ? 'bukti transaksi dan QR verifikasi'
+      : type === 'muzakki_card' ? 'kartu Muzakki digital'
+        : type === 'mustahik_card' ? 'layanan Kartu Mustahik'
+          : type === 'fitrah_reminder' ? 'informasi zakat fitrah' : 'informasi layanan'
+    const lines = channel === 'whatsapp'
+      ? [`Simpan nomor layanan SiZisNur (${service.name}) agar ${intent} dan informasi layanan berikutnya mudah ditemukan.`]
+      : [`Layanan resmi ${service.name} melalui SiZisNur.`, `Informasi ini berkaitan dengan ${intent}.`]
+    if (service.phone) lines.push(`Telepon layanan: ${service.phone}`)
+    if (service.email) lines.push(`Email layanan: ${service.email}`)
+    if (service.address) lines.push(`Alamat: ${service.address}`)
+    const fallback = `Informasi layanan\n${lines.join('\n')}`
+    return interpolateTemplate(customFooter || fallback, context)
+  }
+  function renderChannelTemplate({ tenantId, person, type, channel, subject, message, metadata }) {
+    const service = tenantServiceProfile(tenantId)
+    const context = templateContext(tenantId, person, metadata)
+    const template = tenantTemplateConfig(tenantId, type, channel)
+    const rawSubject = template.subject || subject || `${TYPE_CONFIG[type]?.label || 'Informasi SiZisNur'} · {{tenantName}}`
+    const rawMessage = template.message || template.body || message || defaultMessageTemplate(type)
+    const renderedMessage = interpolateTemplate(rawMessage, context)
+    const footer = renderServiceFooter(type, channel, service, context, template.footer || '')
+    return {
+      subject: interpolateTemplate(rawSubject, context),
+      message: [renderedMessage, footer].filter(Boolean).join('\n\n'),
+      templateVersion: 'v3',
+      templateContext: context,
+    }
+  }
+  function transactionReceiptAttachment(tenantId, person, sourceRef) {
+    const transaction = (database().transactions || []).find((item) => item.id === sourceRef
+      && item.tenantId === tenantId && item.personId === person.id)
+    if (!transaction || !['paid', 'disetor', 'kas_diterima', 'terverifikasi'].includes(String(transaction.status || '').toLowerCase())) return null
+    const renderer = window.__SIZISNUR_RECEIPT_MARKUP
+    const tokenFactory = window.__SIZISNUR_TRANSACTION_QR_TOKEN
+    const receiptMarkup = typeof renderer === 'function' ? renderer(transaction, false) : ''
+    const token = typeof tokenFactory === 'function' ? tokenFactory(transaction) : ''
+    if (!receiptMarkup || !token || !/receipt-qr[\s\S]*?<svg[\s\S]*?<\/svg>/i.test(receiptMarkup)) return null
+    return {
+      attachmentLabel: 'Struk transaksi digital + QR verifikasi',
+      referenceLabel: transaction.serial || transaction.id,
+      receiptMarkup,
+      receiptAttachment: {
+        kind: 'transaction-receipt',
+        transactionId: transaction.id,
+        tenantId: transaction.tenantId,
+        personId: transaction.personId,
+        serial: transaction.serial || transaction.id,
+        fileName: `SiZisNur-${transaction.serial || transaction.id}-struk`,
+        token,
+        format: 'rendered-receipt-with-qr',
+        previewMimeType: 'text/html',
+        downloadFormats: ['image/png', 'application/pdf'],
+        includesVerificationQr: true,
+        generatedAt: currentIso(),
+        statusAtCreation: transaction.status,
+      },
+      transactionSerial: transaction.serial || transaction.id,
+      transactionDate: transaction.createdAt ? new Date(transaction.createdAt).toLocaleString('id-ID') : '—',
+      transactionStatus: String(transaction.status || '').toUpperCase(),
+    }
   }
   function buildJob({ tenantId, person, type, channel, subject, message, sourceRef, periodId, campaignId, metadata, createdAt }) {
     const contacts = recipientContacts(tenantId, person)
@@ -169,8 +292,11 @@
     const scheduledAt = channel === 'whatsapp' && consentReady
       ? computeWhatsAppSchedule(tenantId, person.id, timestamp)
       : null
-    const body = channel === 'whatsapp' ? `${message}\n\n${whatsappFooter(type)}` : message
-    return {
+    const rendered = renderChannelTemplate({ tenantId, person, type, channel, subject, message, metadata: metadata || {} })
+    const receipt = metadata?.receiptAttachment && metadata?.receiptMarkup
+      ? [{ ...metadata.receiptAttachment, previewMarkup: metadata.receiptMarkup }]
+      : []
+    const returnValue = {
       id: A.id('NT'),
       tenantId,
       personId: person.id,
@@ -181,8 +307,8 @@
       sourceRef: sourceRef || null,
       periodId: periodId || null,
       campaignId: campaignId || null,
-      subject,
-      message: body,
+      subject: rendered.subject,
+      message: rendered.message,
       destination,
       status: channel === 'whatsapp' && !consentReady
         ? 'menunggu-persetujuan'
@@ -198,14 +324,19 @@
           ? 'Belum ada persetujuan WhatsApp khusus untuk pengiriman Kartu Mustahik. Persetujuan data umum atau kategori pesan lain tidak dianggap sebagai izin ini.'
           : 'Belum ada persetujuan khusus untuk notifikasi transaksional WhatsApp. Persetujuan penggunaan data umum tidak dianggap sebagai izin ini.')
         : 'Antrean lokal prototype. Belum ada worker backend atau provider email/WhatsApp aktif.',
-      metadata: metadata || {},
+      metadata: { ...(metadata || {}), templateContext: rendered.templateContext },
+      attachments: receipt,
       cardImageMarkup: metadata?.cardImageMarkup || null,
-      templateVersion: 'v1',
+      receiptMarkup: metadata?.receiptMarkup || null,
+      receiptAttachment: metadata?.receiptAttachment || null,
+      templateKey: type,
+      templateVersion: rendered.templateVersion,
       simulation: {
         inboxMode: channel === 'whatsapp' && !consentReady ? 'blocked-consent' : 'available',
         receivedAt: timestamp, readAt: null, replies: [],
       },
     }
+    return returnValue
   }
   function enqueueEvent(input = {}) {
     ensureCollections()
@@ -217,7 +348,16 @@
     if (!config) return []
     const sourceRef = input.sourceRef || null
     const subject = String(input.subject || config.label)
-    const message = String(input.message || `${A.displayName(person)}, informasi dari ${tenantName(tenantId)} tersedia melalui layanan SiZisNur.`)
+    const metadata = { ...(input.metadata || {}) }
+    if (type === 'transaction_receipt') {
+      const attachment = transactionReceiptAttachment(tenantId, person, sourceRef)
+      // A transaction receipt is never queued as text-only: the user's verification
+      // QR must be part of the same attachment shown by Email and WhatsApp.
+      if (!attachment) return []
+      Object.assign(metadata, attachment)
+    }
+    if (input.periodId && !metadata.periodId) metadata.periodId = input.periodId
+    const message = input.message == null || input.message === '' ? defaultMessageTemplate(type) : String(input.message)
     const jobs = []
     const selectedChannels = Array.isArray(input.channels) && input.channels.length
       ? [...new Set(input.channels.filter((channel) => ['email', 'whatsapp'].includes(channel)))]
@@ -231,7 +371,7 @@
       const job = buildJob({
         tenantId, person, type, channel, subject, message, sourceRef,
         periodId: input.periodId, campaignId: input.campaignId,
-        metadata: input.metadata, createdAt: input.createdAt,
+        metadata, createdAt: input.createdAt,
       })
       if (job) {
         database().notifications.push(job)
@@ -281,22 +421,42 @@
   }
   function processScheduledWhatsApp() {
     ensureCollections()
+    if (processingWhatsApp) return false
     const now = currentTime()
-    let changed = false
-    database().notifications.forEach((item) => {
-      if (item.channel !== 'whatsapp' || !['menunggu', 'terjadwal'].includes(item.status)) return
-      if (item.consent !== true || !item.scheduledAt || isoTime(item.scheduledAt) > now) return
+    const queueState = database().notificationQueueState
+    const lastDispatch = isoTime(queueState.lastWhatsAppDispatchAt)
+    if (lastDispatch && now - lastDispatch < WHATSAPP_GLOBAL_GAP_MS) return false
+    const dueJobs = database().notifications
+      .filter((item) => item.channel === 'whatsapp'
+        && ['menunggu', 'terjadwal'].includes(item.status)
+        && item.consent === true && item.scheduledAt && isoTime(item.scheduledAt) <= now)
+      .sort((left, right) => isoTime(left.scheduledAt) - isoTime(right.scheduledAt)
+        || isoTime(left.createdAt || left.date) - isoTime(right.createdAt || right.date))
+      .slice(0, WHATSAPP_WORKER_BATCH_SIZE)
+    const item = dueJobs[0]
+    if (!item) return false
+    processingWhatsApp = true
+    try {
+      const processedAt = new Date(now).toISOString()
+      item.simulation ||= { inboxMode: 'available', receivedAt: item.createdAt || processedAt, readAt: null, replies: [] }
+      item.simulation.processingStartedAt = processedAt
+      item.simulation.processedBy = 'local-throttled-worker'
       item.status = 'simulasi-terkirim'
-      item.simulation ||= { inboxMode: 'available', receivedAt: item.createdAt || currentIso(), readAt: null, replies: [] }
       item.simulation.inboxMode = 'available'
-      item.simulation.receivedAt = currentIso()
-      item.simulation.availableAt = currentIso()
-      item.updatedAt = currentIso()
-      item.deliveryNote = 'Jadwal antrean tercapai pada simulator lokal. Ini bukan konfirmasi provider dan tidak berarti pesan benar-benar terkirim melalui GOWA.'
-      changed = true
-    })
-    if (changed) A.persist()
-    return changed
+      item.simulation.receivedAt = processedAt
+      item.simulation.availableAt = processedAt
+      item.simulation.completedAt = processedAt
+      item.updatedAt = processedAt
+      item.deliveryNote = `Satu job diproses oleh worker simulasi lokal (batch ${WHATSAPP_WORKER_BATCH_SIZE}) dengan jeda global minimum ${WHATSAPP_GLOBAL_GAP_MS / 1000} detik dan jeda penerima ${WHATSAPP_RECIPIENT_GAP_MS / 60000} menit. Ini bukan konfirmasi provider dan tidak berarti pesan benar-benar terkirim melalui GOWA.`
+      queueState.lastWhatsAppDispatchAt = processedAt
+      queueState.lastWhatsAppDispatchTenantId = item.tenantId
+      queueState.lastWhatsAppDispatchJobId = item.id
+      queueState.lastWhatsAppDispatchMode = 'local-simulation'
+      A.persist()
+      return true
+    } finally {
+      processingWhatsApp = false
+    }
   }
   function cleanupExpiredNotifications() {
     ensureCollections()
@@ -445,7 +605,7 @@
     const person = getPerson(item.tenantId, item.personId)
     const metadata = item.metadata || {}
     const attachment = metadata.attachmentLabel
-      ? `<div class="notification-attachment"><span>📎</span><div><b>${esc(metadata.attachmentLabel)}</b><small>${esc(metadata.referenceLabel || item.sourceRef || 'Lampiran dari data sistem')}</small></div></div>${metadata.cardImageMarkup ? `<div class="notification-card-attachment">${metadata.cardImageMarkup}</div>` : ''}`
+      ? `<div class="notification-attachment"><span>📎</span><div><b>${esc(metadata.attachmentLabel)}</b><small>${esc(metadata.referenceLabel || item.sourceRef || 'Lampiran dari data sistem')}</small></div></div>${metadata.cardImageMarkup ? `<div class="notification-card-attachment">${metadata.cardImageMarkup}</div>` : ''}${metadata.receiptMarkup ? `<div class="notification-card-attachment notification-receipt-attachment">${metadata.receiptMarkup}</div>` : ''}`
       : ''
     const schedule = item.channel === 'whatsapp' && item.scheduledAt
       ? `<div class="mini-item"><span>Jadwal antrean</span><b>${esc(prettyTime(item.scheduledAt))}</b></div>` : ''
@@ -559,7 +719,7 @@
       esc(prettyTime(item.triggeredAt)), esc(item.periodId), esc(item.triggerMode === 'automatic' ? 'Otomatis · 15 Ramadhan' : 'Dipicu Admin'), item.recipientCount || 0, item.jobCount || 0,
     ])
     const rows = notificationRows(items)
-    return `${A.boxhead('Pusat Notifikasi Otomatis', 'Pantau antrean pesan sistem untuk transaksi, kartu Muzakki/Mustahik, dan pengingat fitrah. Admin hanya dapat melihat, membuka pratinjau, serta membatalkan pesan yang belum mulai dikirim.', reminderButton)}
+    return `${A.boxhead('Pusat Notifikasi Otomatis', 'Pantau antrean pesan sistem untuk transaksi, kartu Muzakki/Mustahik, dan pengingat fitrah. Template dirender per penerima dan tenant; struk transaksi dilampirkan beserta QR verifikasi pada Email maupun WhatsApp. Admin hanya dapat melihat, membuka pratinjau, serta membatalkan pesan yang belum mulai dikirim.', reminderButton)}
       <div class="cards notification-stats">
         ${A.stat('Menunggu', count('menunggu'), 'Antrean yang belum diproses', '◷')}
         ${A.stat('Sedang mengirim', count('sedang-mengirim'), 'Proses pengiriman aktif', '↗')}
@@ -567,7 +727,7 @@
         ${A.stat('Gagal', count('gagal'), 'Dihapus setelah 7 hari', '!')}
       </div>
       <section class="card notification-policy-card"><div class="card-top"><div><h3>Aturan kanal dan antrean</h3><p class="caption">Aturan operasional antrean yang diterapkan pada prototype.</p></div><span class="tag info">2 kanal</span></div>
-        <div class="notification-policy-grid"><div><b>Email</b><p>Antrean email mengikuti urutan normal. Status terkirim hanya boleh dicatat setelah provider mengonfirmasi delivery.</p></div><div><b>WhatsApp</b><p>Struk/ucapan terima kasih, kartu Muzakki, kartu Mustahik setelah persetujuan spesifik, dan pengingat tahunan. Persetujuan per tujuan wajib tercatat.</p><p class="caption">Pembatasan tetap: maksimal ${WHATSAPP_DAILY_LIMIT} pesan per hari per lembaga dan jeda minimal ${WHATSAPP_RECIPIENT_GAP_MS / 60000} menit untuk penerima yang sama. Jadwal bersifat tetap/deterministik; tidak memakai jeda acak atau rotasi isi untuk menyamarkan otomasi.</p></div></div>
+        <div class="notification-policy-grid"><div><b>Email</b><p>Antrean email mengikuti urutan normal. Status terkirim hanya boleh dicatat setelah provider mengonfirmasi delivery.</p></div><div><b>WhatsApp</b><p>Struk/ucapan terima kasih, kartu Muzakki, kartu Mustahik setelah persetujuan spesifik, dan pengingat tahunan. Persetujuan per tujuan wajib tercatat.</p><p class="caption">Pembatasan tetap: maksimal ${WHATSAPP_DAILY_LIMIT} pesan per hari per lembaga, jeda minimal ${WHATSAPP_RECIPIENT_GAP_MS / 60000} menit untuk penerima yang sama, dan jeda global minimum ${WHATSAPP_GLOBAL_GAP_MS / 1000} detik antar-job. Worker simulasi memproses maksimal ${WHATSAPP_WORKER_BATCH_SIZE} job per siklus. Jadwal bersifat tetap/deterministik; tidak memakai jeda acak atau rotasi isi untuk menyamarkan otomasi.</p></div></div>
         <div class="alert light">OTP email dan reverse OTP WhatsApp dikelola state machine autentikasi yang terpisah dari antrean transaksi. Pengiriman Kartu Mustahik membutuhkan persetujuan khusus kartu setelah percakapan dimulai oleh penerima. Kode Admin dan rahasia verifikasi tidak disalin ke antrean notifikasi.</div>
       </section>
       <section class="card"><div class="card-top"><div><h3>Antrean notifikasi</h3><p class="caption">Setiap baris mewakili satu pesan pada satu kanal. Pilih Preview untuk melihat isi pesan lengkap.</p></div><span class="tag">${items.length} pesan</span></div><div class="notification-filters">${filterButtons}</div><div class="table-wrap">${A.table(['Dibuat', 'Penerima', 'Jenis & subjek', 'Kanal', 'Status', 'Tindakan'], rows, 'Belum ada pesan pada filter ini.')}</div></section>
@@ -601,7 +761,7 @@
     scheduleWhatsApp: computeWhatsAppSchedule,
     processScheduledWhatsApp,
     reconcileConsentQueues,
-    whatsappPolicy: { dailyLimit: WHATSAPP_DAILY_LIMIT, recipientGapMinutes: WHATSAPP_RECIPIENT_GAP_MS / 60000 },
+    whatsappPolicy: { dailyLimit: WHATSAPP_DAILY_LIMIT, recipientGapMinutes: WHATSAPP_RECIPIENT_GAP_MS / 60000, globalGapSeconds: WHATSAPP_GLOBAL_GAP_MS / 1000, workerBatchSize: WHATSAPP_WORKER_BATCH_SIZE },
     previewVerification: openVerificationPreview,
     hijriDateForTenant,
   }

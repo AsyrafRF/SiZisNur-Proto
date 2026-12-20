@@ -70,6 +70,11 @@ const tx = {
   ],
 }
 bridge.db.transactions.push(tx)
+const authoritativeQrToken = window.__SIZISNUR_TRANSACTION_QR_TOKEN(tx)
+assert.equal(authoritativeQrToken, `SIZISNUR|${tx.tenantId}|${tx.id}|${tx.serial}`, 'notification attachments must reuse the exact transaction QR token')
+const shareableReceipt = window.__SIZISNUR_RECEIPT_MARKUP(tx, false)
+assert.match(shareableReceipt, /receipt-qr[\s\S]*?SIZISNUR\|TN-ANNUR\|TR-THERMAL-80-TEST\|MS-THERMAL-800001/, 'notification receipt attachment uses the same V5 transaction QR section')
+assert.ok(shareableReceipt.includes(authoritativeQrToken), 'the receipt markup carries the canonical QR value')
 
 async function clickAction(action, id) {
   const button = { dataset: { v5Action: action, id } }

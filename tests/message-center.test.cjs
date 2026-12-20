@@ -167,7 +167,7 @@ test('verification replies are stored on the challenge record used by Admin prev
 
 test('service worker caches the new channel assets under a versioned shell', () => {
   const worker = fs.readFileSync(path.join(root, 'service-worker.js'), 'utf8')
-  assert.match(worker, /sizisnur-shell-20261220-wa-handshake-v2/)
+  assert.match(worker, /sizisnur-shell-20261220-wa-receipt-queue-v1/)
   assert.match(worker, /\.\/css\/message-center\.css/)
   assert.match(worker, /\.\/js\/features\/message-center\.js/)
   assert.match(worker, /\.\/js\/features\/mustahik-whatsapp-handshake\.js/)
@@ -186,4 +186,55 @@ test('user inbox renders the original system card attachment from the notificati
   assert.match(html, /Kartu Muzakki digital/)
   assert.match(html, /KZM-001/)
   assert.match(html, /<article class="muzakki-id-card compact">Kartu Muzakki digital<\/article>/)
+})
+
+test('transaction receipt attachments with the authoritative QR are visible in Email and WhatsApp inboxes', () => {
+  const receiptMarkup = '<section class="receipt-preview"><div class="receipt-qr"><svg data-qr-token="SIZISNUR|T-01|TX-01|SR-01"></svg></div></section>'
+  const receiptAttachment = {
+    kind: 'transaction-receipt', transactionId: 'TX-01', tenantId: 'T-01', personId: 'P-01',
+    serial: 'SR-01', token: 'SIZISNUR|T-01|TX-01|SR-01', includesVerificationQr: true,
+    downloadFormats: ['image/png', 'application/pdf'],
+  }
+  const jobs = [
+    { id: 'N-EMAIL', accountId: 'U-01', personId: 'P-01', tenantId: 'T-01', channel: 'email', destination: 'muzakki@example.test', status: 'menunggu', subject: 'Struk transaksi SR-01', message: 'Struk dan QR terlampir.', metadata: { attachmentLabel: 'Struk transaksi digital + QR verifikasi', receiptMarkup, receiptAttachment }, attachments: [{ ...receiptAttachment, previewMarkup: receiptMarkup }], simulation: { inboxMode: 'available', replies: [] } },
+    { id: 'N-WA', accountId: 'U-01', personId: 'P-01', tenantId: 'T-01', channel: 'whatsapp', destination: '+6281234567890', status: 'simulasi-terkirim', consent: true, subject: 'Struk transaksi SR-01', message: 'Struk dan QR terlampir.', metadata: { attachmentLabel: 'Struk transaksi digital + QR verifikasi', receiptMarkup, receiptAttachment }, attachments: [{ ...receiptAttachment, previewMarkup: receiptMarkup }], simulation: { inboxMode: 'available', replies: [] } },
+  ]
+  const harness = createHarness({ notifications: jobs })
+  const contact = harness.api.contacts()[0]
+  harness.api.setContact(contact.id)
+  const email = harness.api.getMessages(contact, 'email').find((item) => item.id === 'notification:N-EMAIL')
+  assert.equal(email.receiptAttachment.token, receiptAttachment.token)
+  assert.equal(email.attachments.length, 1)
+  let html = harness.api.renderPage()
+  assert.match(html, /Unduh struk \+ QR \(PNG\)/)
+  assert.match(html, /Cetak \/ Simpan PDF/)
+  assert.match(html, /data-qr-token="SIZISNUR\|T-01\|TX-01\|SR-01"/)
+
+  harness.api.setChannel('whatsapp')
+  html = harness.api.renderPage()
+  assert.match(html, /Struk transaksi digital/)
+  assert.match(html, /data-qr-token="SIZISNUR\|T-01\|TX-01\|SR-01"/)
+})
+
+test('receipt attachment controls invoke guarded transaction export actions for the correct recipient', async () => {
+  const receiptMarkup = '<div class="receipt-qr"><svg></svg></div>'
+  const receiptAttachment = { kind: 'transaction-receipt', transactionId: 'TX-99', tenantId: 'T-01', personId: 'P-01', serial: 'SR-99', token: 'SIZISNUR|T-01|TX-99|SR-99', includesVerificationQr: true }
+  const job = { id: 'N-99', accountId: 'U-01', personId: 'P-01', tenantId: 'T-01', channel: 'email', destination: 'muzakki@example.test', status: 'menunggu', subject: 'Struk SR-99', message: 'Terlampir.', metadata: { receiptMarkup, receiptAttachment }, simulation: { inboxMode: 'available', replies: [] } }
+  const harness = createHarness({ notifications: [job] })
+  const calls = []
+  harness.window.__SIZISNUR_RECEIPT_ACTIONS = {
+    async downloadPng(reference) { calls.push(['png', reference]) },
+    printPdf(reference) { calls.push(['pdf', reference]) },
+  }
+  const click = (action) => {
+    const button = { dataset: { messageAction: action, messageId: 'notification:N-99' } }
+    const event = { preventDefault() {}, target: { closest(selector) { return selector === '[data-message-action]' ? button : null } } }
+    return harness.listeners.click[0](event)
+  }
+  await click('download-receipt-png')
+  await click('print-receipt-pdf')
+  assert.equal(JSON.stringify(calls), JSON.stringify([
+    ['png', { transactionId: 'TX-99', tenantId: 'T-01', personId: 'P-01' }],
+    ['pdf', { transactionId: 'TX-99', tenantId: 'T-01', personId: 'P-01' }],
+  ]))
 })

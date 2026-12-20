@@ -100,5 +100,5 @@ assert.match(
   styles,
   /\.account-dropdown\[hidden\]\s*(?:,[^{]*)?\{\s*display\s*:\s*none\s*!important\s*;?\s*\}/
 )
-assert.match(sw, /sizisnur-shell-20261220-wa-handshake-v2/)
+assert.match(sw, /sizisnur-shell-20261220-wa-receipt-queue-v1/)
 console.log('Topbar tenant context, local Hijri clock, compact account menu and membership logo checks passed.')

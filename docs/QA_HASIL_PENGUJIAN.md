@@ -1,3 +1,15 @@
+# Lampiran struk transaksi ber-QR, dynamic template, dan throttled queue — 20 Desember 2026
+
+- Memperluas pusat notifikasi agar template pesan dapat dirender per tenant, penerima, jenis event, dan kanal (Email/WhatsApp), termasuk placeholder identitas penerima, referensi transaksi/kartu/periode, serta footer kontak layanan yang diambil dari profil lembaga. Tenant dapat memberi override template per jenis event dan override khusus kanal.
+- Menyertakan lampiran struk untuk event transaksi pada kedua job kanal. Lampiran dirender dari sumber struk V5 yang sama dan memakai token QR transaksi kanonis `SIZISNUR|tenantId|transactionId|serial`; validasi ekspor mengikat transaksi ke tenant dan penerima. Kanal Pesan Demo menampilkan isi struk/QR dan menyediakan ekspor PNG atau cetak/simpan PDF.
+- Pembuatan job struk ditolak bila transaksi belum berstatus dibayar/diterima/terverifikasi, tenant atau penerima tidak cocok, atau renderer/QR tidak tersedia. Job Email dan WhatsApp menggunakan referensi dan token QR yang sama; gerbang consent WhatsApp tetap berlaku.
+- Menambahkan worker simulasi WhatsApp dengan FIFO, batch maksimum satu job per siklus, jeda global tetap 60 detik, maksimum 50 job/hari/tenant, dan jeda minimum 30 menit per penerima. Status yang dicatat tetap `simulasi-terkirim`, bukan konfirmasi delivery GOWA.
+- Uji regresi menambah cakupan untuk template dinamis dan footer tenant, lampiran QR identik pada inbox Email/WhatsApp, ekspor yang terikat ke penerima/transaksi, fail-closed untuk transaksi tidak sah/renderer QR hilang, dan batas batch/jeda global.
+- Verifikasi akhir: `npm run verify` — pemeriksaan sintaks **29 file JavaScript runtime lulus**, tes arsitektur **1/1 lulus**, dan regresi penuh **114/114 test lulus, 0 gagal**.
+- Batas verifikasi: ini adalah lampiran dan worker simulasi browser lokal. Belum ada binary media yang diunggah ke GOWA atau provider Email, MIME attachment, delivery receipt provider, backend worker persisten, retry provider, atau scheduler server-side. Untuk produksi perlu backend membuat/menyimpan file struk secara otoritatif, lalu mengirimnya sebagai media WhatsApp/dokumen Email melalui provider; jangan menyatakan terkirim sebelum provider mengonfirmasi.
+
+---
+
 # Catatan revisi WhatsApp — 20 Desember 2026
 
 Peninjauan ulang terhadap `discussion/wa-flow.md`, pusat notifikasi, state machine autentikasi, Portal Publik, dan Kanal Pesan Demo menghasilkan perubahan berikut:

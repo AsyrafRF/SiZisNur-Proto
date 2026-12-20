@@ -124,3 +124,17 @@ body.dark .mc-reply-bubble time,body.dark .mc-reply-bubble small{color:#9ebbaa}
 .mc-card-preview .muzakki-id-card.compact .tenant-brand-tenant-slot{width:30px;height:30px;flex-basis:30px}
 body.dark .mc-card-preview{border-color:var(--line);background:var(--soft)}
 .mc-avatar{position:relative;overflow:hidden}.mc-avatar .avatar-photo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+/* Transaction receipt attachment: the same tenant-scoped receipt and QR used by the transaction verifier. */
+.mc-receipt-attachment{display:grid;gap:12px;margin:4px 0 14px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--soft)}
+.mc-receipt-attachment-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.mc-receipt-attachment-head>div{display:grid;gap:4px;min-width:0}
+.mc-receipt-attachment-head b{font-size:12px;color:var(--text)}
+.mc-receipt-attachment-head small,.mc-receipt-note{font-size:10px;line-height:1.55;color:var(--muted)}
+.mc-attachment-badge{flex:0 0 auto;padding:5px 8px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--mc-accent);font-size:9px;font-weight:800}
+.mc-receipt-document{max-height:720px;overflow:auto;padding:12px;border:1px solid var(--line);border-radius:10px;background:#fff;color:#183b30}
+.mc-receipt-document .receipt-preview{width:100%;max-width:520px;margin:0 auto;border:0;box-shadow:none}
+.mc-receipt-document .receipt-qr svg{display:inline-block;width:180px;height:180px;max-width:100%}
+.mc-receipt-document .receipt-token{overflow-wrap:anywhere;word-break:break-word}
+.mc-receipt-actions{display:flex;flex-wrap:wrap;gap:8px}
+.mc-receipt-note{display:block}
+@media(max-width:760px){.mc-receipt-document{max-height:560px;padding:8px}.mc-receipt-document .receipt-preview{padding:12px}.mc-receipt-actions>.btn{flex:1 1 100%}}

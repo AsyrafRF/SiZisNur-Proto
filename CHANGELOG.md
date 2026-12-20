@@ -1,5 +1,16 @@
 # Changelog SiZisNur Prototype
 
+## Dynamic notification templates, throttled queue, dan lampiran struk QR — 20 Desember 2026
+
+- Menambahkan renderer template pesan per penerima, tenant, event, dan kanal; mendukung override `tenant.notificationTemplates` untuk subject/body/footer Email maupun WhatsApp, serta footer layanan dari profil tenant.
+- Mengubah pesan Kartu Muzakki, Kartu Mustahik, dan pengingat fitrah ke template dinamis berbasis metadata, tanpa mengubah aturan penerbitan kartu atau alur kampanye.
+- Menambahkan throttle global WhatsApp minimum 60 detik antar-job dan batch worker simulasi satu job per siklus; tetap mempertahankan batas 50 job/hari/tenant, jeda 30 menit/penerima, FIFO, dan jadwal deterministik.
+- Memastikan notifikasi transaksi Email dan WhatsApp membawa lampiran struk dari renderer V5 dengan QR/token transaksi otoritatif yang sama. Job tidak dibuat bila transaksi belum berstatus dibayar/diterima atau render QR tidak tersedia.
+- Menambahkan preview lampiran pada Kanal Pesan Demo, unduh PNG dan cetak/simpan PDF, dengan validasi kepemilikan transaksi berdasarkan transaction ID, tenant ID, dan person ID. Consent WhatsApp yang belum ada tetap menyembunyikan isi pesan dan lampiran.
+- Memperbarui dokumen pusat notifikasi, UAT, arsitektur dan integrasi GOWA. Cache Service Worker dinaikkan ke `sizisnur-shell-20261220-wa-receipt-queue-v1`.
+- Batas prototype: lampiran masih preview lokal HTML/SVG dan ekspor browser, bukan binary yang dikirim provider. Backend worker, media storage, MIME Email attachment, instance GOWA dan upload media tetap diperlukan sebelum produksi.
+
+
 ## WhatsApp Reverse OTP, consent, dan Two-Factor Handshake Mustahik — 20 Desember 2026
 
 - Meninjau ulang alur autentikasi, Portal Publik, Kanal Pesan Demo, pusat notifikasi, penerbitan Kartu Mustahik, router, Service Worker, dokumentasi, dan test karakterisasi berdasarkan `discussion/wa-flow.md` serta guardrail pusat notifikasi yang sudah berlaku.
