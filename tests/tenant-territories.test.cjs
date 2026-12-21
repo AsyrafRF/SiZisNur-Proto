@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const { createClassList } = require('./helpers/dom.cjs')
+const { loadV5DepositModules } = require('./helpers/v5-deposit-modules.cjs')
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
@@ -12,7 +13,7 @@ source = source.replace(
   'render();\n})();',
   'window.__SiZisNurTest={mustahikModal,scoreMustahik,navigateRef:navigate,loginRef:login,html:()=>elements.app.innerHTML,modalHtml:()=>elements["modal-root"].innerHTML};\nrender();\nwindow.__SiZisNurBridge.db = window.__SiZisNurBridge.seedMultiTenant();\nwindow.__SiZisNurBridge.persist();\n})();'
 );
-source += '\n' + fs.readFileSync(revisionPath, 'utf8');
+source += '\n' + fs.readFileSync(path.join(__dirname, '..', 'js', 'domains', 'tenant-territories.js'), 'utf8') + '\n;\n' + fs.readFileSync(path.join(__dirname, '..', 'js', 'domains', 'transaction-calculator.js'), 'utf8') + '\n;\n' + fs.readFileSync(path.join(__dirname, '..', 'js', 'presentation', 'territory-forms.js'), 'utf8') + '\n;\n' + fs.readFileSync(revisionPath, 'utf8');
 
 class MemoryStorage {
   constructor() { this.values = new Map(); }
@@ -36,6 +37,7 @@ const context = {
   Intl, Number, String, Object, Array, RegExp, Error, Promise, setTimeout() { return 0; }, clearTimeout() {},
 };
 vm.createContext(context);
+loadV5DepositModules(context, typeof root !== 'undefined' ? root : undefined)
 vm.runInContext(source, context, { timeout: 5000 });
 const app = window.__SiZisNurTest;
 const bridge = window.__SiZisNurBridge;

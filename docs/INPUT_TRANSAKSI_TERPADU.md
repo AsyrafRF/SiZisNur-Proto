@@ -115,7 +115,7 @@ Struk menampilkan identitas dan nama Lembaga, nomor dan ID transaksi, tanggal, n
 
 Pada transaksi lama tanpa `sourceLabel`, aplikasi berusaha menyimpulkan kanal/pelaku dari enum sumber, nomor seri, dan referensi akun yang tersedia. Jika data lama tidak cukup untuk memastikan asal atau nama pelaku, aplikasi menampilkan `Sumber lama (—)` daripada mengarang atribusi. Data historis tersebut dapat diperbarui melalui mekanisme migrasi data yang tervalidasi setelah sumber aslinya diketahui.
 
-Struk berstatus Pending untuk transaksi yang memuat zakat diberi label **STRUK RENCANA ZAKAT**; transaksi non-zakat memakai label rencana pembayaran/donasi yang sesuai. Keduanya bukan bukti pembayaran resmi. Bukti setor hanya dapat diterbitkan setelah proses penerimaan dan verifikasi Amil yang berlaku.
+Struk berstatus Pending untuk transaksi yang memuat zakat diberi label **STRUK RENCANA ZAKAT**; transaksi non-zakat memakai label rencana pembayaran/donasi yang sesuai. Keduanya bukan bukti pembayaran resmi. Bukti penerimaan hanya dapat diterbitkan setelah proses penerimaan dan verifikasi Amil yang berlaku.
 
 Pada thermal, rincian panjang dapat membungkus ke baris berikutnya tanpa menghilangkan nilai atau satuan. Pratinjau layar dibatasi ke lebar 74 mm dan dipusatkan pada jendela khusus, agar tidak tampak seperti potongan kecil di kiri halaman A4. Aturan halaman cetak diletakkan pada stylesheet di bagian `<head>` (bukan di dalam `<body>`) dan memakai `size: auto`, sehingga ukuran kertas mengikuti media yang dipilih pada driver. CSS tidak dapat menyatakan lebar roll 80 mm dengan tinggi otomatis melalui campuran `80mm auto`; satu nilai `80mm` justru membentuk halaman persegi. Saat mencetak, pilih printer thermal, ukuran kertas/roll 80 mm, skala 100% atau Actual size, dan nonaktifkan header/footer browser bila tersedia. Cetak thermal dijalankan melalui dialog cetak browser dengan CSS yang meniru tata letak POS/ESC-POS; prototype belum mengirim byte/perintah ESC/POS langsung, sehingga pilihan kertas 80 mm, densitas, pemotongan kertas, dan dukungan QR tetap mengikuti driver printer yang digunakan. Jika driver hanya menyediakan A4/Letter, ukuran media perlu ditambahkan pada preferensi printer terlebih dahulu; bila tidak, browser dapat tetap menampilkan area kosong atau mengecilkan struk.
 
@@ -136,7 +136,7 @@ Kalkulator bersama mempertahankan tombol default **Konfirmasi Zakat** agar Layan
 - Satu transaksi gabungan memiliki satu serial dan satu QR; setiap rincian kategori/media berada di array `lines`.
 - Satu orang dibatasi satu transaksi aktif per Lembaga/periode sesuai aturan prototype yang sedang berlaku. Beberapa kategori pembayaran digabung sebagai baris dalam transaksi yang sama, bukan dibuatkan transaksi aktif terpisah.
 - Operator hanya mencatat rencana transaksi; Amil memeriksa QR, akad, uang/beras yang diterima, lalu mengesahkan sesuai alur.
-- Formulir Publik membutuhkan verifikasi satu kanal pilihan: OTP email melalui pop-up pesan sementara atau WhatsApp FlowKirim Tap-to-Verify. Simulasi tidak mengirim pesan sungguhan; SMS tidak didukung dan verifikasi lokal tidak membuktikan kepemilikan kontak produksi.
+- Formulir Publik membutuhkan verifikasi satu kanal pilihan: OTP email melalui pop-up pesan sementara atau WhatsApp Reverse OTP user-initiated melalui kanal pesan simulasi. Kode Reverse OTP ditampilkan di halaman dan dikirim pengguna dari chat; simulasi tidak mengirim pesan sungguhan dan bukan bukti kepemilikan kontak produksi. SMS tidak didukung.
 - Penyimpanan memakai `localStorage`, sehingga transaksi publik tidak muncul otomatis pada HP warga lain atau perangkat petugas yang berbeda.
 - Tidak ada backend, database server, penguncian transaksi atomik, maupun otorisasi server. Manipulasi browser masih mungkin.
 
@@ -147,7 +147,7 @@ Kalkulator bersama mempertahankan tombol default **Konfirmasi Zakat** agar Layan
 3. **Validasi server:** schema, jumlah baris maksimal, jenis/media yang diizinkan, tarif, kuantitas, status domisili, relasi Master Wilayah, nominal, serta formula dihitung ulang di server.
 4. **Idempotensi dan anti-duplikasi:** idempotency key, unique/partial index, transaksi database atomik, dan penguncian saat dua kanal mengirim bersamaan.
 5. **State machine:** server menentukan transisi Pending, diproses, Paid, setoran, batal, dan kedaluwarsa; QR harus ditandatangani atau opaque token yang diperiksa server.
-6. **OTP sungguhan:** provider email dan WhatsApp/FlowKirim Verify yang tervalidasi, verifikasi Tap-to-Verify atau kode sekali pakai yang di-hash server, rate limit, anti-enumeration, cooldown, audit, dan prosedur kontak bersama. SMS bukan kanal verifikasi pada tahap ini.
+6. **Verifikasi kontak produksi:** provider email dan GOWA WhatsApp API Gateway melalui backend. Reverse OTP harus dibuat dan divalidasi server-side, disimpan dalam bentuk terlindungi/hash, terikat ke challenge/purpose/destination/tenant, memiliki TTL, batas percobaan dan invalidasi sekali pakai. Webhook inbound memverifikasi signature/replay serta sender JID/nomor dari metadata provider; jangan percaya nomor dari body pesan. Terapkan rate limit, anti-enumeration, cooldown, audit, dan prosedur kontak bersama. SMS bukan kanal verifikasi pada tahap ini.
 7. **Pembayaran multi-rincian:** keputusan stakeholder tentang tujuh kombinasi unik, larangan duplikasi, larangan kurang bayar atas kewajiban positif, dan pengalihan seluruh kelebihan ke Infak/Sedekah telah dicatat pada `KEPUTUSAN_STAKEHOLDER_RINCIAN_TRANSAKSI.md`. Sebelum produksi, tata buku per kategori/media, proses pengembalian, settlement parsial, dan apakah seluruh rincian harus diselesaikan sekaligus tetap harus dirancang serta disetujui.
 8. **Bukti dan audit:** renderer server mengambil snapshot transaksi immutable; kuitansi resmi berbeda dari struk rencana. Audit append-only merekam perubahan setiap rincian.
 9. **Privasi dan keamanan:** minimisasi data, pemberitahuan privasi, retensi/penghapusan, enkripsi TLS dan at-rest, RBAC server-side, MFA Admin, CSP, monitoring, backup dan pemulihan.
@@ -183,9 +183,9 @@ Admin lembaga dapat membuka kartu dari Data Muzakki dan menerbitkan kartu untuk 
 
 ### Simulasi pesan otomatis
 
-Ketika kartu pertama kali dibuat dan person mempunyai kontak, aplikasi mencatat simulasi notifikasi pada kanal WhatsApp untuk nomor HP dan/atau email untuk alamat email. Modal/popup menampilkan kanal tujuan, pesan, serta pratinjau kartu sebagai gambar dengan QR. Tombol PNG dan Cetak / Simpan PDF tersedia dari tampilan itu. Simulasi juga muncul pada receipt konter atau popup publik sesuai kanal pendaftaran.
+Ketika kartu pertama kali dibuat dan person mempunyai kontak, pusat notifikasi otomatis membuat job lokal Email dan/atau WhatsApp sesuai persetujuan transaksional yang tercatat. Preview job menampilkan isi pesan dan lampiran kartu sebagai gambar dengan QR. Tombol PNG dan Cetak / Simpan PDF tetap tersedia pada modal kartu. Job ini belum mengirim file atau pesan ke perangkat penerima karena worker/provider produksi belum tersedia.
 
-Tidak ada provider, email, WhatsApp, transport attachment, atau pesan yang benar-benar dikirim. Status `simulasi-terkirim` hanya menyatakan alur UI dan record lokal dibuat. Gambar kartu yang disimpan pada notifikasi adalah markup pratinjau lokal, bukan bukti lampiran telah dikirim ke perangkat penerima.
+Tidak ada provider, email, WhatsApp, transport attachment, atau pesan yang benar-benar dikirim pada Repo ini. Pusat notifikasi event-driven sekarang membuat job lokal per kanal; status awal antrean bukan tanda delivery. Gambar kartu yang disimpan pada job adalah markup pratinjau lokal, bukan bukti lampiran telah dikirim ke perangkat penerima.
 
 ### Batas keamanan dan keputusan yang perlu disahkan
 

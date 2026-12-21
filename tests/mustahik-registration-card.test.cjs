@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const { createClassList } = require('./helpers/dom.cjs')
+const { loadV5DepositModules } = require('./helpers/v5-deposit-modules.cjs')
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
@@ -12,7 +13,7 @@ appSource = appSource.replace(
   'render();\n})();',
   'window.__SiZisNurTest={mustahikModal,modalHtml:()=>elements["modal-root"].innerHTML,html:()=>elements.app.innerHTML,loginRef:login,navigateRef:navigate};\nrender();\n})();'
 );
-appSource += '\n' + fs.readFileSync(revisionPath, 'utf8');
+appSource += '\n' + fs.readFileSync(path.join(__dirname, '..', 'js', 'domains', 'tenant-territories.js'), 'utf8') + '\n;\n' + fs.readFileSync(path.join(__dirname, '..', 'js', 'domains', 'transaction-calculator.js'), 'utf8') + '\n;\n' + fs.readFileSync(path.join(__dirname, '..', 'js', 'presentation', 'territory-forms.js'), 'utf8') + '\n;\n' + fs.readFileSync(revisionPath, 'utf8');
 
 class MemoryStorage {
   constructor() { this.values = new Map(); }
@@ -44,6 +45,7 @@ const context = {
   setTimeout() { return 0; }, clearTimeout() {},
 };
 vm.createContext(context);
+loadV5DepositModules(context, typeof root !== 'undefined' ? root : undefined)
 vm.runInContext(appSource, context, { timeout: 8000 });
 const app = window.__SiZisNurTest;
 const bridge = window.__SiZisNurBridge;
@@ -110,10 +112,41 @@ const unverified = { ...mustahik, id: 'MS-UNVERIFIED', status: 'calon', registra
 db.mustahiks.push(unverified);
 assert.throws(() => cards.lookup(unverified.id), /hanya dapat diterbitkan setelah survei terverifikasi/i);
 db.mustahiks.pop();
+const auditBeforePreview = db.audit.filter((item) => item.type === 'MUSTAHIK_KARTU').length;
 cards.show(mustahik.id);
 assert.ok(app.modalHtml().includes('Unduh kartu PNG'));
 assert.ok(app.modalHtml().includes('Cetak / Simpan PDF'));
-assert.ok(db.audit.some((item) => item.type === 'MUSTAHIK_KARTU' && item.detail.includes(mustahik.registrationId)), 'first card issuance is audited');
+assert.equal(mustahik.cardIssuedAt || null, null, 'opening or downloading a preview does not issue the card');
+assert.equal(db.audit.filter((item) => item.type === 'MUSTAHIK_KARTU').length, auditBeforePreview, 'preview does not create a card-issuance audit');
+
+// Survey verification remains independent from card issuance and any notification queue.
+const autoCardPerson = { ...person, id: 'P-MUSTAHIK-AUTO-CARD', tenantId: 'TN-ANNUR', phone: '081299998877' };
+db.persons.push(autoCardPerson);
+const autoCardMustahik = {
+  ...mustahik,
+  id: 'MS-AUTO-CARD-VERIFY',
+  personId: autoCardPerson.id,
+  registrationId: '0301250199',
+  status: 'calon',
+  cardIssuedAt: null,
+  cardIssuedBy: null,
+};
+db.mustahiks.push(autoCardMustahik);
+const queuedMustahikNotifications = [];
+window.__SIZISNUR_NOTIFICATION_CENTER = { enqueue: (item) => { queuedMustahikNotifications.push(item); return [item] } };
+clickV5Action('mustahik-verify-v5', autoCardMustahik.id);
+assert.equal(autoCardMustahik.status, 'terverifikasi');
+assert.equal(autoCardMustahik.cardIssuedAt || null, null, 'survey verification must not issue a card automatically');
+assert.equal(queuedMustahikNotifications.length, 0, 'survey verification must not enqueue email or WhatsApp notification');
+cards.show(autoCardMustahik.id);
+assert.equal(queuedMustahikNotifications.length, 0, 'opening the preview must remain side-effect free');
+clickV5Action('mustahik-card-issue-v5', autoCardMustahik.id);
+assert.ok(autoCardMustahik.cardIssuedAt, 'explicit Email/local issuance creates card metadata');
+assert.equal(queuedMustahikNotifications.length, 1, 'explicit Email/local issuance creates one notification event');
+assert.equal(queuedMustahikNotifications[0].type, 'mustahik_card');
+assert.equal(queuedMustahikNotifications[0].sourceRef, autoCardMustahik.id);
+assert.deepEqual(JSON.parse(JSON.stringify(queuedMustahikNotifications[0].channels)), ['email'], 'the fallback issuance route is explicitly Email-only and does not create a blocked WhatsApp job');
+delete window.__SIZISNUR_NOTIFICATION_CENTER;
 
 // Relawan scanning is still constrained to tenant + assigned batch and never auto-confirms receipt.
 db.periods.push({ id: 'PR-1448', tenantId: 'TN-ANNUR', name: 'Ramadhan 1448 H', isRamadan: true, status: 'draf' });

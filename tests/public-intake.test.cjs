@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict')
 const { createClassList } = require('./helpers/dom.cjs')
+const { loadV5DepositModules } = require('./helpers/v5-deposit-modules.cjs')
 const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
@@ -12,7 +13,7 @@ const atob = (value) => Buffer.from(value, 'base64').toString('binary')
 const root = path.resolve(__dirname, '..')
 let source = fs.readFileSync(path.join(root, 'js/app.js'), 'utf8')
 source = source.replace('render();\n})();', 'window.__SiZisNurTest={html:()=>elements.app.innerHTML};\nrender();\n})();')
-for (const file of ['js/qrcode.js', 'js/revision-v5.js', 'js/authentication.js', 'js/identity-validation.js', 'js/public-intake.js']) {
+for (const file of ['js/qrcode.js', 'js/domains/tenant-territories.js', 'js/domains/transaction-calculator.js', 'js/presentation/territory-forms.js', 'js/revision-v5.js', 'js/whatsapp-magic-link.js', 'js/authentication.js', 'js/identity-validation.js', 'js/public-intake.js']) {
   source += `\n;\n${fs.readFileSync(path.join(root, file), 'utf8')}`
 }
 
@@ -41,7 +42,8 @@ class MockFormData {
   entries() { return Object.entries(this.data) }
 }
 const location = { href: 'https://demo.sizisnur.invalid/index.html?welcome=1', origin: 'https://demo.sizisnur.invalid', search: '?welcome=1', protocol: 'https:' }
-const window = { localStorage, sessionStorage, crypto: crypto.webcrypto, location, URL: printMock.URL, addEventListener() {}, scrollTo() {}, open: (...args) => printMock.open(...args), confirm() { return true } }
+const messageCenterRecords = []
+const window = { localStorage, sessionStorage, crypto: crypto.webcrypto, location, URL: printMock.URL, addEventListener() {}, scrollTo() {}, open: (...args) => printMock.open(...args), confirm() { return true }, __SIZISNUR_MESSAGE_CENTER: { recordVerificationMessage(input) { const existing = messageCenterRecords.find((item) => item.challengeId === input.challengeId); if (existing) Object.assign(existing, input); else messageCenterRecords.unshift(input); return input.challengeId }, markVerificationCompleted(id) { const item = messageCenterRecords.find((entry) => entry.challengeId === id); if (item) item.verifiedAt = new Date().toISOString() }, get records() { return messageCenterRecords } } }
 const context = {
   window, document, elements, localStorage, sessionStorage, location, navigator: { clipboard: null },
   console: { ...console, error() {} }, Date, Math, JSON, Map, Set, URL: printMock.URL, Blob: printMock.Blob, FormData: MockFormData,
@@ -49,6 +51,7 @@ const context = {
   setTimeout() { return 0 }, clearTimeout() {}, setInterval() {}, clearInterval() {},
 }
 vm.createContext(context)
+loadV5DepositModules(context, typeof root !== 'undefined' ? root : undefined)
 vm.runInContext(source, context, { timeout: 15000 })
 
 const A = window.__SiZisNurBridge
@@ -70,6 +73,22 @@ function newForm(formName, data, extra = {}) {
   return { dataset: { publicIntakeForm: formName, ...extra }, data, elements: {}, querySelector() { return null } }
 }
 
+async function verifyPublicWhatsApp(session, ctx) {
+  const challenge = session.otpChallenges?.[0]
+  assert.ok(challenge && challenge.channel === 'whatsapp', 'a WhatsApp reverse OTP challenge must exist')
+  assert.match(challenge.reverseCode, /^\d{6}$/, 'reverse OTP is generated and shown on the verification page')
+  const thread = window.__SIZISNUR_MESSAGE_CENTER.records.find((item) => item.challengeId === challenge.id)
+  assert.ok(thread?.reverseOtp, 'the existing WhatsApp message channel receives a reverse OTP thread')
+  assert.equal(thread.code, undefined, 'the reverse OTP secret is not exposed in the message inbox')
+  await assert.rejects(
+    thread.onVerify({ reverseOtp: challenge.reverseCode, senderDestination: '081200000000' }),
+    /Nomor pengirim chat tidak cocok/,
+    'the sender phone must match the phone submitted on the intake form',
+  )
+  await thread.onVerify({ reverseOtp: challenge.reverseCode, senderDestination: challenge.destination })
+}
+
+;(async () => {
 // Only the intended tenant roles may manage public form links.
 setUser('US-ADM')
 assert.equal(A.can('public-intake-manager'), true)
@@ -113,10 +132,11 @@ assert.ok(elements.app.innerHTML.includes('Tanggungan keluarga (opsional)'), 'pu
 assert.ok(elements.app.innerHTML.includes('jumlah saja (privasi nama keluarga)'), 'public form should offer count-only input for privacy')
 assert.ok(elements.app.innerHTML.includes('data-require-contact="email-or-phone"'), 'public form enforces one contact as a minimum')
 assert.ok(elements.app.innerHTML.includes('Nomor WhatsApp (opsional)'))
+assert.ok(elements.app.innerHTML.includes('whatsappTransactionalConsent'), 'public intake offers separate optional WhatsApp transactional consent')
 assert.ok(elements.app.innerHTML.includes('Nomor yang dimasukkan di sini harus terdaftar pada WhatsApp'))
 assert.ok(elements.app.innerHTML.includes('Email (opsional)'))
 assert.ok(elements.app.innerHTML.includes('pi-card-token') && elements.app.innerHTML.includes('data-public-intake-action=\"scan-card\"'), 'public identity form offers QR card scan and manual token entry')
-assert.ok(!elements.app.innerHTML.includes('Muzakki Demo 01'), 'private tenant records must not be exposed before OTP')
+assert.ok(!elements.app.innerHTML.includes('Muzakki Pertama'), 'private tenant records must not be exposed before OTP')
 
 // Submit identity using the selected RW/RT from the institution's Master Wilayah.
 const annurArea = A.db.areas.find((item) => item.tenantId === 'TN-ANNUR' && item.active !== false)
@@ -142,11 +162,13 @@ portal.startPublicOtp(session, 'whatsapp')
 assert.equal(session.stage, 'otp')
 assert.equal(session.otpChallenges.length, 1, 'public intake creates exactly one challenge for the selected contact')
 assert.equal(session.otpChallenges[0].channel, 'whatsapp')
-assert.equal(session.otpChallenges[0].code, null, 'WhatsApp FlowKirim simulation does not create a manual OTP')
-assert.ok(elements.app.innerHTML.includes('FlowKirim Verify'))
-assert.ok(elements.app.innerHTML.includes('open-tap-verify'))
-assert.ok(!elements.app.innerHTML.includes('name="otp"'), 'WhatsApp verification page does not show a manual code input')
-portal.verifyIdentityOtp(newForm('otp', { tapVerified: 'yes' }), session, publicContext)
+assert.equal(session.otpChallenges[0].code, null, 'WhatsApp flow does not reuse the email OTP field')
+assert.match(session.otpChallenges[0].verificationMode, /reverse-otp-oob/)
+assert.ok(elements.app.innerHTML.includes('GOWA · Reverse OTP / Out-of-Band'))
+assert.ok(elements.app.innerHTML.includes('data-open-message-center'), 'public intake reuses the existing WhatsApp message-channel simulator')
+assert.ok(elements.app.innerHTML.includes(session.otpChallenges[0].reverseCode), 'reverse OTP is shown on the verification page')
+assert.ok(!elements.app.innerHTML.includes('data-public-intake-action="send-wa-link"'), 'public intake no longer starts outbound Magic Link delivery')
+await verifyPublicWhatsApp(session, publicContext)
 session = portal.getSession()
 assert.equal(session.stage, 'match')
 assert.equal(session.otpChallenges.length, 1)
@@ -202,8 +224,9 @@ portal.beginIdentity(newForm('identity', {
 assert.equal(session.identity.otpChannel, 'whatsapp', 'phone-only identity automatically uses WhatsApp OTP')
 assert.equal(session.otpChallenges.length, 1)
 assert.equal(session.otpChallenges[0].channel, 'whatsapp')
-assert.equal(session.otpChallenges[0].code, null, 'WhatsApp uses Tap-to-Verify instead of an OTP code')
-portal.verifyIdentityOtp(newForm('otp', { tapVerified: 'yes' }), session, publicContext)
+assert.equal(session.otpChallenges[0].code, null, 'WhatsApp does not use the email OTP field')
+assert.match(session.otpChallenges[0].reverseCode, /^\d{6}$/, 'phone-only identity receives a Reverse OTP challenge')
+await verifyPublicWhatsApp(session, publicContext)
 assert.equal(session.stage, 'match')
 const phoneOnlyPerson = A.db.persons.find((person) => person.id === session.personId)
 assert.ok(phoneOnlyPerson && phoneOnlyPerson.phone === '081299997711' && phoneOnlyPerson.email === '')
@@ -225,7 +248,7 @@ assert.equal(session.otpChallenges.length, 0, 'card scan does not issue both con
 portal.startPublicOtp(session, 'whatsapp')
 assert.equal(session.stage, 'otp')
 assert.equal(session.otpChallenges.length, 1)
-portal.verifyIdentityOtp(newForm('otp', { tapVerified: 'yes' }), session, publicContext)
+await verifyPublicWhatsApp(session, publicContext)
 assert.equal(session.stage, 'match')
 assert.equal(session.personId, publicPerson.id, 'verified card holder is matched to the same tenant identity')
 assert.throws(() => window.__SIZISNUR_MUZAKKI_CARDS.lookup(publicCardToken, 'TN-ALHIKMAH'), /lembaga lain/i, 'a card QR is rejected by another institution')
@@ -364,7 +387,7 @@ portal.beginIdentity(newForm('identity', {
 }), session, ctx)
 assert.equal(session.stage, 'identity', 'duplicate-name review still waits for one contact channel to be selected')
 portal.startPublicOtp(session, 'whatsapp')
-portal.verifyIdentityOtp(newForm('otp', { tapVerified: 'yes' }), session, ctx)
+await verifyPublicWhatsApp(session, ctx)
 assert.equal(session.stage, 'duplicate-name', 'same contact with a changed address must still prompt for identity confirmation')
 assert.equal((elements.app.innerHTML.match(/class=\"identity-match-card\"/g) || []).length, 10, 'public identity matching shows only 10 candidates per page')
 assert.ok(elements.app.innerHTML.includes('Halaman <b>1</b> dari <b>2</b>'), 'public identity matching exposes the current page and total pages')
@@ -386,7 +409,7 @@ portal.beginIdentity(newForm('identity', {
 assert.equal(session.stage, 'identity')
 portal.startPublicOtp(session, 'whatsapp')
 assert.equal(session.otpChallenges.length, 1)
-portal.verifyIdentityOtp(newForm('otp', { tapVerified: 'yes' }), session, ctx)
+await verifyPublicWhatsApp(session, ctx)
 assert.equal(session.stage, 'duplicate-name', 'same full name prompts after OTP even when address and contacts do not match any registered person')
 assert.ok(elements.app.innerHTML.includes('Nama terdaftar yang sama atau serupa ditemukan'))
 assert.ok(elements.app.innerHTML.includes(knownDuplicate.name))
@@ -407,7 +430,7 @@ portal.beginIdentity(newForm('identity', {
 assert.equal(session.stage, 'identity')
 portal.startPublicOtp(session, 'whatsapp')
 assert.equal(session.otpChallenges.length, 1)
-portal.verifyIdentityOtp(newForm('otp', { tapVerified: 'yes' }), session, ctx)
+await verifyPublicWhatsApp(session, ctx)
 assert.equal(session.stage, 'duplicate-name')
 portal.selectPublicNameMatch(`p:${knownDuplicate.id}`)
 assert.equal(session.personId, knownDuplicate.id, 'same-person confirmation links to the selected person record rather than creating another one')
@@ -422,6 +445,6 @@ portal.revokeLink(secondLink.id)
 A.state.publicIntakeToken = secondLink.token
 assert.match(portal.currentPublicContext().error, /telah dicabut/i)
 
-Promise.resolve(window.__SIZISNUR_AUTH?.ready).then(() => {
-  console.log('PASS — Portal Zakat Publik: tautan per Lembaga, OTP demo, scan QR kartu tanpa melewati OTP, kartu otomatis dan simulasi pesan, domisili RW/RT, transaksi multi-jenis/media, konfirmasi kelebihan, struk bersama, privasi, pembatalan, dan pencabutan tautan')
-}).catch((error) => { console.error(error); process.exitCode = 1 })
+await Promise.resolve(window.__SIZISNUR_AUTH?.ready)
+console.log('PASS — Portal Zakat Publik: tautan tenant, verifikasi email dan WhatsApp Reverse OTP (user-initiated chat simulation), scan QR kartu tanpa melewati verifikasi, kartu otomatis dan simulasi pesan, domisili RW/RT, transaksi multi-jenis/media, konfirmasi kelebihan, struk bersama, privasi, pembatalan, dan pencabutan tautan')
+})().catch((error) => { console.error(error); process.exitCode = 1 })

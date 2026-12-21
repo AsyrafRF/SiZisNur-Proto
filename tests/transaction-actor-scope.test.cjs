@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict')
 const { createClassList } = require('./helpers/dom.cjs')
+const { loadV5DepositModules } = require('./helpers/v5-deposit-modules.cjs')
 const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
@@ -13,7 +14,7 @@ source = source.replace(
   'render();\n})();',
   'window.__SiZisNurTest = { html: () => elements.app.innerHTML, modalHtml: () => elements["modal-root"].innerHTML };\nrender();\n})();',
 )
-source += '\n' + fs.readFileSync(path.join(root, 'js/revision-v5.js'), 'utf8')
+source += '\n' + fs.readFileSync(path.join(root, 'js/domains/tenant-territories.js'), 'utf8') + '\n;\n' + fs.readFileSync(path.join(__dirname, '..', 'js', 'domains', 'transaction-calculator.js'), 'utf8') + '\n;\n' + fs.readFileSync(path.join(__dirname, '..', 'js', 'presentation', 'territory-forms.js'), 'utf8') + '\n;\n' + fs.readFileSync(path.join(root, 'js/revision-v5.js'), 'utf8')
 
 class MemoryStorage {
   constructor() { this.values = new Map() }
@@ -50,11 +51,24 @@ const context = {
   RegExp, Error, Promise, setTimeout() { return 0 }, clearTimeout() {},
 }
 vm.createContext(context)
+loadV5DepositModules(context, typeof root !== 'undefined' ? root : undefined)
 vm.runInContext(source, context, { timeout: 10000 })
 
 const bridge = window.__SiZisNurBridge
 const app = window.__SiZisNurTest
 const db = bridge.db
+
+// Profile metadata is only used by the presentation preview; actor and transaction IDs stay unchanged.
+const operatorProfile = db.users.find((item) => item.id === 'US-OPR')
+operatorProfile.name = 'Operator Penguji'
+operatorProfile.callName = 'Dika'
+operatorProfile.photoUrl = 'https://example.test/operator.jpg'
+const amilProfile = db.users.find((item) => item.id === 'US-AML')
+amilProfile.name = 'Amil Penguji'
+amilProfile.callName = 'Udin'
+amilProfile.photoUrl = 'https://example.test/amil.jpg'
+const publicPersonProfile = db.persons.find((item) => item.id === 'PS-01' && item.tenantId === 'TN-ANNUR')
+if (publicPersonProfile) { publicPersonProfile.callName = 'Pak Deni'; publicPersonProfile.photoUrl = 'https://example.test/public.jpg' }
 
 function addTransaction(id, fields = {}) {
   const tx = {
@@ -107,6 +121,11 @@ assert.ok(html().includes(operatorInputAmilApproved.serial))
 assert.ok(!html().includes(amilInput.serial))
 assert.ok(!html().includes(publicPending.serial))
 assert.ok(html().includes('Transaksi yang Anda input'))
+assert.match(html(), /data-identity-peek-name="Operator Penguji"/, 'the transaction source preview resolves its exact Operator account')
+assert.match(html(), /data-identity-peek-call-name="Dika"/, 'the preview carries an optional call-name')
+assert.match(html(), /data-identity-peek-role="Operator"/, 'the preview displays the source actor role')
+assert.match(html(), /data-identity-peek-photo="https:\/\/example\.test\/operator\.jpg"/, 'the preview carries the configured profile photo URL')
+assert.equal(bridge.identityPeekUser('US-T2'), '—', 'identity previews must not resolve a user from another tenant')
 
 // Amil: union of own input and own approval, including transactions first entered by another source.
 bridge.login('US-AML')
@@ -117,6 +136,7 @@ assert.ok(html().includes(operatorInputAmilApproved.serial))
 assert.ok(!html().includes(secondAmilInput.serial))
 assert.ok(!html().includes(publicPending.serial))
 assert.ok(html().includes('Transaksi yang Anda input, sahkan, atau tolak'))
+assert.match(html(), /data-identity-peek-name="Amil Penguji"/, 'the Amil source preview resolves the exact Amil account')
 
 // A pending public transaction remains discoverable through explicit QR/serial lookup for Amil verification.
 db.shiftSessions.push({ id: 'SH-AML-OPEN', tenantId: 'TN-ANNUR', amilId: 'US-AML', openedAt: '2026-12-04T02:00:00.000Z', status: 'open' })

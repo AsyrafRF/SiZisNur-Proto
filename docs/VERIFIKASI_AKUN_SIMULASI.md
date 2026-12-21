@@ -1,74 +1,80 @@
-# Alur Verifikasi Akun SiZisNur — Simulasi Prototype
+# Verifikasi Akun SiZisNur — Email OTP dan WhatsApp Reverse OTP
 
-Tanggal pembaruan: 14 Desember 2026
+Tanggal pembaruan: 20 Desember 2026
 
 ## 1. Ruang lingkup dan prinsip
 
-Dokumen ini menjelaskan alur verifikasi yang berjalan pada prototype browser SiZisNur. Seluruh proses masih simulasi lokal. Tidak ada pesan email sungguhan, WhatsApp sungguhan, FlowKirim endpoint, SMS gateway, OAuth provider, SDK, redirect, token OAuth, maupun koneksi PocketBase yang dipanggil. Challenge dan status disimpan pada `localStorage`; ini bukan bukti kepemilikan kontak dan bukan kontrol keamanan produksi.
+Dokumen ini menjelaskan verifikasi kontak pada prototype SiZisNur untuk registrasi Muzakki, login step-up, pemulihan akun, perubahan kontak, pengaturan keamanan akun, pengajuan lembaga, dan verifikasi identitas Portal Publik. Setiap proses hanya menggunakan **satu kanal pilihan**. Bila email dan nomor WhatsApp tersedia, pengguna memilih salah satu; kanal yang tidak dipilih tidak otomatis diverifikasi.
 
-Setiap proses verifikasi kontak hanya memakai **satu kanal**. Jika email dan nomor WhatsApp tersedia sekaligus, pengguna memilih salah satu melalui modal sebelum challenge dibuat. Kontak yang tidak dipilih tidak menerima challenge dan tidak otomatis menjadi terverifikasi. Nomor yang dipakai untuk verifikasi wajib terdaftar pada WhatsApp; SMS tidak didukung untuk OTP.
+Email memakai OTP enam digit pada simulasi lokal. WhatsApp memakai pola **Reverse OTP / Out-of-Band Authentication**: aplikasi menampilkan kode pada halaman verifikasi, lalu pengguna memulai percakapan dan mengirim kode tersebut dari kanal WhatsApp pengguna. Tidak ada pesan OTP outbound yang diprakarsai sistem.
 
-## 2. Kanal yang tersedia
+Repo ini masih frontend browser/local-first. Belum ada backend autentikasi, database server, instance GOWA, perangkat tertaut, kredensial gateway, maupun webhook. Karena itu validasi nomor pengirim di prototype menggunakan kontak simulasi yang dipilih di Kanal Pesan Demo; validasi ini bukan bukti kepemilikan nomor pada perangkat WhatsApp sesungguhnya.
 
-### Email — OTP enam digit
+## 2. Alur Email OTP
 
-Ketika pengguna memilih email, aplikasi membuat satu challenge OTP enam digit. Sebuah pop-up bergaya pesan email sementara muncul di layar dengan alamat tujuan dan kode demo. Tombol **Salin kode** menyalin kode dengan satu klik. Pop-up tertutup otomatis setelah 20 detik, atau dapat ditutup manual. Pengguna kemudian memasukkan kode pada halaman verifikasi yang berfokus pada satu input kode dan aksi **Verifikasi**, **Kirim ulang kode**, serta **Batalkan proses**.
+1. Pengguna memilih Email sebagai satu-satunya kanal verifikasi untuk proses tersebut.
+2. Aplikasi membuat kode numerik enam digit dengan sumber acak kriptografis browser, TTL lima menit, maksimal lima percobaan, maksimal tiga kali penerbitan ulang, dan cooldown penerbitan ulang 30 detik.
+3. Kode tampil pada pesan Email simulasi. Pengguna mengirim kode melalui kontrol verifikasi pada kanal pesan atau callback proses asal.
+4. Jika kode, status challenge, dan TTL cocok, state machine bisnis asal dilanjutkan tanpa mengubah validasi lain.
 
-Jika pop-up tertutup sebelum kode disalin, pengguna dapat memakai aksi kirim ulang setelah cooldown. Challenge baru menggantikan kode sebelumnya dan pop-up pesan baru ditampilkan.
+Email juga belum benar-benar dikirim oleh provider pada prototype.
 
-### WhatsApp — FlowKirim Verify Tap-to-Verify
+## 3. Alur WhatsApp Reverse OTP / Out-of-Band
 
-Ketika pengguna memilih WhatsApp, aplikasi menampilkan pop-up pesan bergaya FlowKirim Verify. Pengguna menyelesaikan simulasi dengan tombol **Tap-to-Verify**. Tidak ada kode yang harus diketik atau disalin. Halaman proses menampilkan status/aksi Tap-to-Verify, **Kirim ulang permintaan WhatsApp**, dan **Batalkan proses**.
+1. Pengguna memilih WhatsApp. State machine membuat challenge dengan kode enam digit, `verificationMode: reverse-otp-oob-simulation`, TTL lima menit, maksimal lima percobaan, maksimal tiga penerbitan ulang, dan cooldown 30 detik.
+2. Kode rahasia ditampilkan pada halaman verifikasi yang sedang dibuka pengguna. Kode tidak dimasukkan ke antrean notifikasi umum dan tidak dikirim lebih dahulu oleh bot.
+3. Pengguna membuka **Kanal Pesan Demo → WhatsApp**, memilih percakapan nomor yang sedang diverifikasi, lalu mengirim enam digit kode dari halaman verifikasi. Pada integrasi riil, langkah ini dilakukan dengan membuka WhatsApp dan mengirim pesan ke nomor layanan SiZisNur.
+4. Penerimaan pesan harus mengikat dua hal: isi kode yang cocok dan nomor pengirim asli yang cocok dengan nomor tujuan challenge. Prototype memeriksa nomor kontak simulasi; backend produksi wajib memakai metadata sender JID/nomor asli yang diberikan webhook GOWA, bukan nomor yang dikirim pengguna di body pesan.
+5. Kode yang salah atau pengirim yang tidak cocok menambah percobaan. Pada lima kegagalan, challenge dikunci. Challenge yang kedaluwarsa atau sukses tidak dapat digunakan ulang.
+6. Setelah berhasil, kode dihapus dari challenge dan state machine asal melanjutkan proses registrasi/login/pemulihan/perubahan kontak/verifikasi identitas. Proses bisnis lanjutan tetap menggunakan pemeriksaan tenant, identitas, akun, dan kartu yang sudah ada.
 
-Ini hanya simulasi pengalaman FlowKirim Verify. Nomor harus terdaftar di WhatsApp, tetapi aplikasi tidak mengirim pesan atau meminta persetujuan kepada WhatsApp sungguhan.
+Penerbitan ulang membuat kode baru dan mengatur ulang TTL/percobaan sesuai batas yang sama. Penerbitan ulang tidak mengirim pesan keluar; pengguna harus mengirim kode terbaru dari percakapan WhatsApp.
 
-### OAuth — Google, Facebook, dan Microsoft
+## 4. Perbedaan Reverse OTP akun dan handshake Kartu Mustahik
 
-Login dan penautan Google, Facebook, serta Microsoft memakai modal simulasi persetujuan OAuth2 melalui PocketBase. Pengguna melihat identitas provider demo dan menyetujui atau membatalkan proses. Tidak ada redirect, callback, SDK, token, endpoint, atau server PocketBase yang dipanggil. OAuth sosial tidak memakai OTP kontak pada flow persetujuan simulasi ini.
+Reverse OTP di atas memverifikasi penguasaan kontak untuk sebuah proses akun/identitas. Pengiriman Kartu Mustahik adalah proses yang berbeda karena Mustahik didata oleh Admin lembaga dan belum tentu memiliki akun mandiri. Proses kartu menggunakan Consent-Based Delivery dan Two-Factor Handshake tersendiri:
 
-## 3. Titik alur
+1. Setelah survei berstatus `terverifikasi`, Admin dapat memulai sesi handshake. Perubahan status survei itu sendiri tidak menerbitkan kartu dan tidak mengirim WhatsApp.
+2. Pengguna memulai percakapan simulasi dengan mengirim `START` atau `MULAI`. Sistem meminta persetujuan spesifik untuk kartu ini; pengguna membalas `YA` atau `TIDAK`.
+3. Setelah `YA`, aplikasi mencatat consent khusus Kartu Mustahik, lalu membuat kode enam digit yang hanya terlihat pada panel Admin. Pengguna menerima tautan satu kali pada chat simulasi dan memasukkan kode Admin pada halaman konfirmasi melalui jalur terpisah.
+4. Kode Admin berlaku 10 menit, maksimal lima percobaan. Sesi awal berlaku 24 jam. `TIDAK` menolak; `STOP` saat menunggu kode membatalkan sesi dan mencatat pencabutan consent. Setelah verifikasi berhasil, `STOP` tetap tersedia dari chat sampai masa sesi habis, mencabut consent dan membatalkan antrean WhatsApp Kartu Mustahik yang belum diproses; job Email terpisah tidak terpengaruh.
+5. Kartu baru diterbitkan setelah token tautan, kode Admin, status survei, relasi identitas, dan nomor tujuan lolos pemeriksaan. Setelah itu Email dan WhatsApp masuk antrean; WhatsApp mengikuti jadwal terkontrol dan bukan dikirim langsung oleh halaman konfirmasi.
 
-| Area | Perilaku verifikasi |
-|---|---|
-| Registrasi Muzakki mandiri | Memerlukan minimal satu kontak valid. Jika email dan WhatsApp tersedia, pilih satu kanal sebelum challenge dibuat. Akun baru disimpan setelah proses pilihan berhasil. |
-| Pendaftaran lembaga | Verifikasi pemohon dilakukan melalui satu kontak pilihan. Nomor penanggung jawab yang dipakai sebagai kontak akun Admin awal harus terdaftar pada WhatsApp. |
-| Login akun Muzakki/Panitia | Jika akun belum memiliki kontak terverifikasi, satu kanal dipilih dan diselesaikan. Jika minimal satu kontak sudah terverifikasi, login berikutnya tidak memaksa verifikasi kontak kedua. |
-| Lupa password / ubah password | Satu kanal kontak dipilih pada proses tersebut; aturan password dan pemeriksaan password lama tetap berlaku sesuai flow. |
-| Akun & Keamanan | Perubahan profil/username dan verifikasi kontak tetap melalui satu kanal pilihan. Kontak baru yang tidak menjadi tujuan challenge tetap belum terverifikasi dan dapat diverifikasi terpisah. |
-| Formulir Publik | Jika email dan WhatsApp diisi, modal pilihan tampil sebelum challenge dibuat. Hanya kanal terpilih yang diverifikasi sebelum identitas dan proses publik dilanjutkan. |
-| Input Transaksi Konter | **Tidak menggunakan OTP.** Nomor HP biasa atau nomor WhatsApp dapat dicatat sebagai kontak operasional; petugas mengonfirmasi identitas/perubahan secara langsung, tatap muka, dengan warga. |
+Jika Admin memilih jalur **Terbitkan Email/lokal**, aplikasi hanya membuat job Email dan tidak membuat job WhatsApp.
 
-## 4. Batas challenge
+## 5. Kontrak backend produksi yang diperlukan
 
-Aturan challenge OTP autentikasi akun dipertahankan:
+Kontrak berikut adalah rancangan integrasi, bukan endpoint yang sudah tersedia pada repo.
 
-- Masa berlaku challenge: **5 menit**.
-- Maksimum percobaan kode: **5 kali**.
-- Maksimum kirim ulang: **3 kali**.
-- Cooldown kirim ulang: **30 detik**.
-- Pop-up pesan simulasi: tampil maksimum **20 detik** sebelum tertutup otomatis.
-- Satu proses: maksimum **satu challenge kontak aktif**, yaitu email atau WhatsApp.
+### Web app membuat challenge
 
-Batas flow publik mengikuti implementasi Portal Publik yang sudah ada: challenge berlaku 5 menit, maksimal 5 percobaan, maksimal 3 kirim ulang, serta jeda 30 detik.
+`POST /api/auth/whatsapp/challenges`
 
-## 5. Dampak pada status akun
+Backend mengikat challenge ke `challenge_id`, akun/identitas, tenant, tujuan yang dinormalisasi, purpose, TTL, dan status. Kode harus dibuat dengan CSPRNG dan disimpan sebagai hash atau bentuk terlindungi yang sesuai sehingga kebocoran database tidak langsung mengungkap kode. Tantangan harus mempunyai batas percobaan, penerbitan ulang, dan throttle server-side.
 
-Hanya kanal yang berhasil diselesaikan yang menerima timestamp verifikasi (`emailVerifiedAt` atau `phoneVerifiedAt`). Kontak kedua tetap belum terverifikasi sampai pengguna menjalankan proses verifikasi terpisah. Untuk login normal, satu kontak akun yang sudah terverifikasi sudah cukup; verifikasi kontak kedua tidak menjadi syarat login.
+### GOWA meneruskan pesan masuk
 
-Pemilihan email tidak otomatis menyetujui nomor WhatsApp, dan pemilihan WhatsApp tidak otomatis menyetujui email. Jika kanal terpilih gagal atau dibatalkan, proses yang membutuhkan verifikasi tidak boleh diselesaikan.
+`POST /api/wa-webhook`
 
-## 6. Implementasi kode
+Webhook harus diverifikasi memakai secret/signature atau kontrol autentikasi yang setara, menerima event pesan masuk yang sah, mengambil nomor pengirim dari metadata provider, lalu memproses kode hanya pada challenge aktif yang sesuai. Backend harus atomik saat mengunci challenge, menaikkan percobaan, mengubah status verified, dan melanjutkan state machine. Respons ke chat (bila dikirim) merupakan balasan atas pesan masuk, bukan OTP outbound yang diprakarsai server.
 
-- `js/verification-simulation.js` — komponen popup pesan simulasi, salin OTP email, Tap-to-Verify WhatsApp, penutupan otomatis, dan tombol tutup.
-- `js/authentication.js` — pemilihan kanal, challenge autentikasi akun, tampilan input OTP, kirim ulang/batal, OAuth sosial simulasi, dan pembaruan status akun.
-- `js/public-intake.js` — pemilihan kanal dan challenge pada Formulir Publik.
-- `js/platform-admin.js` — pendaftaran lembaga dan kontak WhatsApp Admin awal.
-- `css/ui-enhancements.css` — tampilan popup, modal pilihan kanal, dan form verifikasi yang ringkas.
-- `index.html` — memuat simulator sebelum modul yang memakainya.
-- `service-worker.js` — memasukkan simulator ke cache shell offline versi `sizisnur-shell-20261214-verification-simulation-v1`.
+### Pengamanan wajib
 
-## 7. Batas produksi
+- Jangan menerima `sender_phone` dari isi pesan sebagai bukti identitas; gunakan metadata provider yang tervalidasi.
+- Jangan percaya `tenant_id`, role, atau pemilik challenge dari browser tanpa validasi sesi dan relasi server.
+- Gunakan TTL, batas percobaan, rate limit per akun/nomor/IP/perangkat, idempotency, replay protection, audit, dan mekanisme revoke.
+- Simpan secret GOWA dan webhook secret di server/secret manager. PWA tidak boleh memuat credential API, device secret, atau melakukan panggilan langsung ke GOWA.
+- Jangan kirim password, PIN, token akses, nomor identitas penuh, atau isi kartu sensitif di chat. Gunakan URL pendek umur dengan token sekali pakai dan minimalkan data.
+- GET, preview crawler, dan link unfurl harus read-only. Perubahan status autentikasi hanya dilakukan oleh server setelah event masuk yang tervalidasi.
 
-Semua state lokal dapat dibaca atau diubah oleh pemilik perangkat. Prototype belum menyediakan verifikasi provider, validasi challenge server-side, rate limit server, anti-enumeration, pencegahan replay, audit immutable, atau pengelolaan sesi terpusat. Sebelum produksi, challenge harus dibuat dan diverifikasi di backend serta terikat pada akun, tujuan, aksi, dan masa berlaku; email/WhatsApp harus dikirim melalui provider yang tervalidasi; dan semua pembatasan harus ditegakkan server-side. Integrasi PocketBase OAuth2 aktual baru boleh dilakukan setelah konfigurasi callback, validasi token, pengaitan identitas, dan kebijakan akun ditetapkan.
+## 6. File implementasi prototype
 
-Gunakan data sintetis saja. Jangan memasukkan kontak, identitas, alamat, atau transaksi warga sungguhan ke prototype.
+- `js/authentication.js` — challenge email/reverse OTP dan state transition autentikasi akun.
+- `js/public-intake.js` — challenge email/reverse OTP sementara untuk verifikasi identitas Portal Publik.
+- `js/features/message-center.js` — kanal percakapan pengguna yang menerima kode Reverse OTP dan meneruskan validasi ke state machine asal.
+- `js/features/notification-center.js` — monitor challenge Admin dengan kode/rahasia disamarkan.
+- `js/whatsapp-magic-link.js` dan route `/konfirmasi-whatsapp` — kompatibilitas jalur Magic Link lama; tidak digunakan oleh flow WhatsApp baru.
+
+## 7. Batas prototype
+
+Status verified lokal hanya membuktikan bahwa alur simulasi berhasil; ia tidak membuktikan kepemilikan nomor WhatsApp sesungguhnya. Semua data challenge berada di browser dan tidak tersinkron antarperangkat. Sebelum produksi, implementasikan backend otoritatif, webhook GOWA, penyimpanan aman, worker, observability, dan uji keamanan lintas perangkat. Jangan memakai data pribadi warga atau kredensial nyata saat demo.

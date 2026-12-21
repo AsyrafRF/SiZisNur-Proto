@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict')
 const { createClassList } = require('./helpers/dom.cjs')
+const { loadV5DepositModules } = require('./helpers/v5-deposit-modules.cjs')
 const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
@@ -9,7 +10,7 @@ const { createBrowserPrintMock } = require('./helpers/browser-print.cjs')
 const root = path.join(__dirname, '..')
 let source = fs.readFileSync(path.join(root, 'js', 'app.js'), 'utf8').replace(/\r\n/g, '\n')
 source = source.replace('render();\n})();', 'window.__SiZisNurTest={loginRef:login};\nrender();\n})();')
-source += `\n;\n${fs.readFileSync(path.join(root, 'js', 'revision-v5.js'), 'utf8')}`
+source += `\n;\n${fs.readFileSync(path.join(root, 'js', 'domains', 'tenant-territories.js'), 'utf8') + '\n;\n' + fs.readFileSync(path.join(__dirname, '..', 'js', 'domains', 'transaction-calculator.js'), 'utf8') + '\n;\n' + fs.readFileSync(path.join(__dirname, '..', 'js', 'presentation', 'territory-forms.js'), 'utf8')}\n;\n${fs.readFileSync(path.join(root, 'js', 'revision-v5.js'), 'utf8')}`
 
 class MemoryStorage {
   constructor() { this.values = new Map() }
@@ -48,6 +49,7 @@ const context = {
   setTimeout() { return 0 }, clearTimeout() {},
 }
 vm.createContext(context)
+loadV5DepositModules(context, typeof root !== 'undefined' ? root : undefined)
 vm.runInContext(source, context, { timeout: 10000 })
 
 const bridge = window.__SiZisNurBridge
@@ -68,6 +70,11 @@ const tx = {
   ],
 }
 bridge.db.transactions.push(tx)
+const authoritativeQrToken = window.__SIZISNUR_TRANSACTION_QR_TOKEN(tx)
+assert.equal(authoritativeQrToken, `SIZISNUR|${tx.tenantId}|${tx.id}|${tx.serial}`, 'notification attachments must reuse the exact transaction QR token')
+const shareableReceipt = window.__SIZISNUR_RECEIPT_MARKUP(tx, false)
+assert.match(shareableReceipt, /receipt-qr[\s\S]*?SIZISNUR\|TN-ANNUR\|TR-THERMAL-80-TEST\|MS-THERMAL-800001/, 'notification receipt attachment uses the same V5 transaction QR section')
+assert.ok(shareableReceipt.includes(authoritativeQrToken), 'the receipt markup carries the canonical QR value')
 
 async function clickAction(action, id) {
   const button = { dataset: { v5Action: action, id } }

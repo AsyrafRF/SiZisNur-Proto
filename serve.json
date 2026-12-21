@@ -1,6 +1,9 @@
 {
   "cleanUrls": true,
   "rewrites": [
-    { "source": "!/changelog{,/**}", "destination": "/index.html" }
+    {
+      "source": "!/{changelog,coming-soon}{,/**}",
+      "destination": "/index.html"
+    }
   ]
 }

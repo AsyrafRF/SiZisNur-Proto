@@ -58,7 +58,7 @@ Berkas cadangan dapat memuat data pribadi simulasi dan seluruh dataset Mustahik.
 
 Pembaruan dataset akun contoh, Muzakki demo, metadata Lembaga, dan pengosongan workspace tidak mengubah array `mustahiks`. Reset memuat ulang array Mustahik dari seed project yang dipertahankan; ia tidak menghitung ulang skor, mengubah klasifikasi, menghapus kolom `rt`, atau mengganti record dengan data acak. Identitas orang yang terhubung dengan Mustahik dan Muzakki tetap dipertahankan; person yang hanya terkait dengan data workspace yang dikosongkan tidak ikut dibawa ke preset.
 
-**Pembedaan sumber data:** dokumentasi workbook pada project ini menjelaskan bahwa 129 baris record Mustahik individual yang ada pada seed adalah data sintetis non-identifying untuk mereproduksi agregat workbook terverifikasi (21 Fakir, 103 Miskin, 5 Mualaf), bukan salinan identitas warga. Acuan workbook dan temuan formula tetap tersedia pada `docs/IMPLEMENTASI_WORKBOOK_1447H.md`. Tidak ada file workbook Excel yang disertakan di dalam ZIP project ini.
+**Pembedaan sumber data:** dokumentasi workbook pada project ini menjelaskan bahwa 129 baris record Mustahik individual yang ada pada seed adalah data sintetis non-identifying untuk mereproduksi agregat workbook terverifikasi (21 Fakir, 103 Miskin, 5 Mualaf), bukan salinan identitas warga. Acuan workbook dan temuan formula tetap tersedia pada `docs/IMPLEMENTASI_WORKBOOK_1447H.md`. Tidak ada file workbook Excel yang disertakan di dalam Repo project ini.
 
 Penghapusan semua data akan mengosongkan koleksi Mustahik. Impor cadangan menggantinya sesuai isi file yang diimpor. Karena dua tindakan ini memang bersifat destruktif terhadap data Mustahik, tinjau konfirmasi dan pastikan cadangan tersedia sebelum melanjutkan.
 

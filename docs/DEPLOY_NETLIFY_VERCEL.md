@@ -17,6 +17,15 @@ Panduan ini khusus untuk aplikasi web front-end statis yang dijalankan dari fold
 3. Tetapkan output/publish directory ke root project. `vercel.json` menyediakan rewrite URL aplikasi yang tidak berupa file ke `/index.html`.
 4. Deploy melalui HTTPS dan uji direct-open serta refresh pada URL `/app/...`, `/masuk`, `/publik`, dan `/error/404`.
 
+
+## Integrasi WhatsApp GOWA untuk backend produksi
+
+Prototype yang dideploy ke Netlify/Vercel tetap berjalan sebagai simulasi local-first. Jangan menambahkan API key, Basic Auth, device secret, atau URL instance GOWA ke JavaScript/browser. Module `js/whatsapp-magic-link.js` dan route `/konfirmasi-whatsapp` hanya dipertahankan untuk kompatibilitas historis; keduanya bukan jalur autentikasi WhatsApp aktif.
+
+Untuk produksi, backend SiZisNur perlu menyediakan challenge Reverse OTP, webhook inbound GOWA (misalnya `POST /api/wa-webhook`), penyimpanan challenge/consent, outbox, worker terjadwal, idempotensi, audit, dan delivery receipts. Backend mengambil nomor/JID pengirim dari metadata webhook provider yang tervalidasi, bukan dari nomor yang dikirim di body chat. Endpoint final harus ditetapkan bersama implementasi backend; endpoint tersebut belum tersedia pada prototype ini.
+
+GOWA hanya dipanggil backend. Token Reverse OTP, token tautan handshake, kode Admin, TTL, rate limit, tenant authorization, opt-out, dan transisi state harus ditegakkan server-side. Tanpa backend dan instance GOWA yang dipasangkan, halaman deploy tidak mengirim pesan sungguhan. Rancangan lengkap ada pada [`WHATSAPP_GOWA_INTEGRATION.md`](WHATSAPP_GOWA_INTEGRATION.md).
+
 ## Menjalankan di komputer lokal
 
 ```bash

@@ -1,5 +1,90 @@
 # Changelog SiZisNur Prototype
 
+## Dynamic notification templates, throttled queue, dan lampiran struk QR — 20 Desember 2026
+
+- Menambahkan renderer template pesan per penerima, tenant, event, dan kanal; mendukung override `tenant.notificationTemplates` untuk subject/body/footer Email maupun WhatsApp, serta footer layanan dari profil tenant.
+- Mengubah pesan Kartu Muzakki, Kartu Mustahik, dan pengingat fitrah ke template dinamis berbasis metadata, tanpa mengubah aturan penerbitan kartu atau alur kampanye.
+- Menambahkan throttle global WhatsApp minimum 60 detik antar-job dan batch worker simulasi satu job per siklus; tetap mempertahankan batas 50 job/hari/tenant, jeda 30 menit/penerima, FIFO, dan jadwal deterministik.
+- Memastikan notifikasi transaksi Email dan WhatsApp membawa lampiran struk dari renderer V5 dengan QR/token transaksi otoritatif yang sama. Job tidak dibuat bila transaksi belum berstatus dibayar/diterima atau render QR tidak tersedia.
+- Menambahkan preview lampiran pada Kanal Pesan Demo, unduh PNG dan cetak/simpan PDF, dengan validasi kepemilikan transaksi berdasarkan transaction ID, tenant ID, dan person ID. Consent WhatsApp yang belum ada tetap menyembunyikan isi pesan dan lampiran.
+- Memperbarui dokumen pusat notifikasi, UAT, arsitektur dan integrasi GOWA. Cache Service Worker dinaikkan ke `sizisnur-shell-20261220-wa-receipt-queue-v1`.
+- Batas prototype: lampiran masih preview lokal HTML/SVG dan ekspor browser, bukan binary yang dikirim provider. Backend worker, media storage, MIME Email attachment, instance GOWA dan upload media tetap diperlukan sebelum produksi.
+
+
+## WhatsApp Reverse OTP, consent, dan Two-Factor Handshake Mustahik — 20 Desember 2026
+
+- Meninjau ulang alur autentikasi, Portal Publik, Kanal Pesan Demo, pusat notifikasi, penerbitan Kartu Mustahik, router, Service Worker, dokumentasi, dan test karakterisasi berdasarkan `discussion/wa-flow.md` serta guardrail pusat notifikasi yang sudah berlaku.
+- Mengganti verifikasi WhatsApp aktif untuk akun dan identitas Portal Publik menjadi Reverse OTP / Out-of-Band: kode hanya ditampilkan pada halaman verifikasi, lalu pengguna mengirim kode melalui kanal pesan simulasi. Callback memvalidasi kode, nomor pengirim, TTL, dan batas percobaan; tidak ada OTP yang dikirim keluar melalui WhatsApp.
+- Memisahkan verifikasi survei dari penerbitan kartu. Two-Factor Handshake Kartu Mustahik menggunakan `START` → persetujuan eksplisit `YA`/`TIDAK` → tautan konfirmasi satu kali dan kode Admin yang dibagikan melalui jalur terpisah. Kartu dan antrean notifikasi baru dibuat setelah tautan, kode, identitas, status, dan nomor kontak tervalidasi.
+- Menambahkan pencabutan persetujuan melalui `STOP`, termasuk pembatalan job WhatsApp kartu yang belum diproses tanpa membatalkan job Email. Fallback penerbitan Email-only tetap tersedia secara eksplisit dan tidak membuat job WhatsApp.
+- Mempertahankan antrean outbound terkontrol: maksimal 50 job per hari per lembaga, jarak tetap minimum 30 menit per penerima, jadwal deterministik `Asia/Jakarta`, serta persetujuan khusus Kartu Mustahik. Pesan jatuh tempo hanya menjadi `simulasi-terkirim` lokal, bukan klaim pengiriman GOWA/provider.
+- Menambahkan modul handshake, rute konfirmasi, proteksi token dari shell cache, dokumentasi, dan regresi. Business logic transaksi, pembayaran, membership, survei, role, dan tenant tidak diubah.
+- Batas implementasi: prototype tetap local-first. Backend PocketBase, instance/perangkat GOWA, webhook inbound, worker, provider Email, dan scheduler persisten belum tersedia; tidak ada pesan eksternal yang dikirim.
+
+## Refactor modular setoran dan rekonsiliasi setelah koreksi — 20 Desember 2026
+
+- Memeriksa ulang roadmap refactoring, arsitektur runtime, schema V5/localStorage, alur koreksi transaksi, serah-terima Bendahara, dua tahap rekonsiliasi, jurnal, audit, batas role/tenant, Service Worker, serta test karakterisasi sebelum ekstraksi.
+- Memisahkan kebijakan status rekonsiliasi pascakoreksi ke `js/domains/deposits/reconciliation-policy.js`, adapter pembacaan tenant-scoped/dinamis ke `js/infrastructure/repositories/deposit-repository-v5.js`, dan orkestrasi sinkronisasi ke `js/application/deposits/sync-after-correction.js`. Dependency clock, actor, ledger, dan audit diinjeksi dari composition root V5.
+- Mempertahankan ambang pencocokan nominal, nilai status/tahap, urutan transaksi terkait, whitelist status transaksi yang dapat diselaraskan, histori koreksi, bukti fisik/rekening, posting jurnal, serta audit sesuai implementasi V5 sebelumnya. Tidak mengganti UI, form/action key, route, schema V5, storage key, atau desain.
+- Menambahkan unit test policy/repository/application serta memperbarui test arsitektur dan seluruh harness V5 yang memuat script secara langsung. Cache Service Worker dinaikkan ke `sizisnur-shell-20261220-deposit-modules-v1` dan tiga aset baru dimasukkan ke shell offline.
+- Ekstraksi ini belum menyelesaikan seluruh bounded context setoran: renderer dan form Tahap 1/2, workflow persetujuan koreksi, serta posting jurnal tetap di V5. Alokasi, distribusi, dan reporting juga belum diekstrak; benchmark performa browser belum dilakukan.
+
+## Kanal pesan simulasi pengguna — 19 Desember 2026
+
+- Menambahkan halaman publik `/pesan-demo` yang dapat dibuka langsung melalui **Login → Akses Demo Langsung → Buka kanal pesan demo**, dengan dua kanal pengguna: Email bergaya Gmail dan WhatsApp bergaya WhatsApp yang mengikuti identitas warna SiZisNur.
+- Kontak inbox berasal dari penerima yang benar-benar memiliki job notifikasi Email/WhatsApp atau challenge verifikasi pada data prototype; daftar tidak sekadar menampilkan seluruh akun/person. Inbox membaca antrean `db.notifications` dan challenge `db.authOtpChallenges` yang sama.
+- Email OTP pada inbox menyediakan input enam digit yang diteruskan ke `completeOtpFlow`, sehingga kode salah/benar, TTL, batas percobaan, dan status verifikasi tetap mengikuti state machine autentikasi asli. WhatsApp Magic Link tetap membutuhkan tindakan buka dan konfirmasi eksplisit melalui callback verifikasi asal. Pop-up verifikasi cepat pada registrasi/login/Formulir Publik tetap dipertahankan.
+- Menambahkan status dibaca dan balasan pengguna pada record simulasi; data balasan dan status inbox job operasional terlihat pada monitoring/preview Notifikasi Admin. Challenge verifikasi menampilkan status dibaca/balasan tanpa membocorkan kode OTP, token, atau link rahasia pada halaman Admin.
+- Memisahkan status inbox demo dari status antrean provider dan persetujuan WhatsApp. Membuka atau membalas pesan tidak mengubah antrean menjadi `terkirim`; job WhatsApp yang belum memiliki consent tetap tidak tersedia sebagai pesan masuk. Tidak ada email/WhatsApp sungguhan yang dikirim.
+- Menambahkan stylesheet responsif, rute publik, service-worker shell cache, dokumentasi evaluasi, dan tes untuk kontak penerima, OTP, Magic Link, status baca/balasan, routing, serta regresi antrean notifikasi.
+
+## Pusat Notifikasi Otomatis Admin Lembaga — 18 Desember 2026
+
+- Mengganti halaman Notifikasi dari composer/pengiriman manual menjadi monitor event sistem: daftar job per kanal, filter status, preview pesan dan lampiran kartu, dialog pembatalan, ringkasan OTP/Magic Link yang disamarkan, serta riwayat kampanye Ramadhan.
+- Menghubungkan penerbitan/permintaan ulang kartu Muzakki, penerbitan kartu Mustahik (Email-only), dan transaksi zakat yang disahkan Amil menjadi job notifikasi Email/WhatsApp sesuai kebijakan tipe pesan. OTP tetap mengikuti satu kanal pilihan pada state machine autentikasi.
+- Menambahkan persetujuan WhatsApp transaksional opsional di Formulir Publik, pendaftaran membership, dan Layanan Mandiri. Persetujuan data umum tidak dianggap sebagai izin WhatsApp; pencabutan menghentikan job WhatsApp yang belum mulai diproses.
+- Menetapkan guardrail antrean prototype: maksimum 50 pesan WhatsApp per hari per lembaga dan jarak minimum 30 menit untuk penerima yang sama. Tidak memakai jeda acak atau rotasi template untuk menyamarkan otomasi/menghindari pemblokiran.
+- Menambahkan pemicu pengingat fitrah satu kali per periode Ramadhan, auto-check pada 15 Ramadhan ketika aplikasi aktif, preview dan pembatalan job, retensi terminal 24 jam/7 hari, serta mempertahankan job pending/sedang mengirim sampai status berubah.
+- Memperbarui cache Service Worker ke `sizisnur-shell-20261218-notification-center-v1`, dokumentasi pusat notifikasi/arsitektur/privasi/GOWA, dan tes regresi. Semua 90 tes otomatis lulus melalui `npm run verify` (setelah final verification).
+- Batas prototype: tidak ada backend, worker, provider Email, GOWA instance, webhook, atau scheduler server; job tetap antrean lokal dan bukan bukti pesan terkirim.
+
+## Pratinjau identitas pada sumber input dan aktor — 17 Desember 2026
+
+- Menambahkan helper presentasi identitas terpusat pada `js/app.js` untuk menampilkan pratinjau foto profil, nama lengkap, nama panggilan bila tersedia, dan role saat label sumber input atau aktor dipilih. Avatar menggunakan inisial sebagai fallback jika foto profil tidak tersedia; URL foto dibatasi pada protokol `http`/`https`.
+- Mendukung pratinjau melalui hover pada perangkat desktop, tap/klik untuk mempertahankan pratinjau pada perangkat sentuh, serta fokus keyboard dan tombol Escape. Pratinjau dilengkapi atribut aksesibilitas, penutupan saat area di luar dipilih atau viewport bergulir/berubah ukuran, dan styling yang mengikuti tema aplikasi.
+- Mengintegrasikan pratinjau pada sumber dan aktor di daftar transaksi, dashboard dan riwayat Muzakki, detail/verifikasi transaksi, aktivitas shift, setoran dan pemeriksaan rekening, jurnal, koreksi, batch/distribusi, laporan, audit, pengelolaan akun lembaga, permintaan penghapusan akun, serta konsol Admin SiZisNur.
+- Menambahkan resolusi identitas sumber transaksi berdasarkan relasi person/akun dan ID actor yang sudah tersedia. Pencarian akun dibatasi pada tenant transaksi atau lingkup platform yang sesuai; label lama tetap ditampilkan tanpa pratinjau bila relasi aktor tidak tersedia atau tidak dapat dipastikan, sehingga nama yang ambigu tidak dikaitkan secara spekulatif.
+- Mempertahankan label sumber transaksi, ID relasi, status dan alur transaksi, aturan role, serta isolasi tenant yang sudah ada. Pratinjau hanya mengubah lapisan presentasi; struk cetak/PDF dan keluaran cetak tetap menggunakan label teks biasa agar markup interaktif tidak masuk ke dokumen.
+- Memperbarui cache Service Worker ke `sizisnur-shell-20261217-identity-peek-v1` dan menambahkan tes regresi untuk interaksi hover/tap/keyboard, kelengkapan metadata profil, batas tenant pada resolusi actor, serta pemisahan tampilan interaktif dan struk cetak.
+
+## GOWA WhatsApp API Gateway dan Magic Link dua tahap — 16 Desember 2026
+
+- Mengganti seluruh referensi integrasi WhatsApp lama (FlowKirim) menjadi **GOWA** sebagai gateway server-side untuk autentikasi verifikasi dan notifikasi. PWA tidak menyimpan kredensial GOWA dan hanya berkomunikasi dengan endpoint backend SiZisNur.
+- Menambahkan `js/whatsapp-magic-link.js` sebagai adapter frontend untuk `POST /api/auth/whatsapp/magic-link`, `POST /api/auth/whatsapp/magic-link/confirm`, dan `POST /api/notifications/whatsapp`. Antrean manual di menu Notifikasi memanggil endpoint GOWA melalui backend hanya setelah Admin memberi flag persetujuan penerima; endpoint server tetap perlu diimplementasikan sebelum integrasi produksi.
+- Menyamakan parsing `retry_after` pada respons HTTP 200 dan 429; tombol **Kirim Link WA** dinonaktifkan dan countdown mundur ditampilkan sesuai jumlah detik dari respons.
+- Mengubah verifikasi WhatsApp menjadi Magic Link dua tahap: membuka tautan hanya memuat halaman konfirmasi, sedangkan tombol **Konfirmasi** menjalankan POST JavaScript. Token link baru diletakkan pada URL fragment agar tidak dikirim sebagai bagian GET; GET/preview tidak mengonsumsi token.
+- Memakai pola yang sama pada autentikasi akun dan Portal Zakat Publik tanpa mengubah state machine registrasi/login/pemulihan/kontak, pencocokan identitas tenant-scoped, kartu Muzakki, maupun transaksi yang sudah ada.
+- Menambahkan rute `/konfirmasi-whatsapp`, pengecualian cache Service Worker untuk tautan token legacy, serta dokumentasi keputusan arsitektur pada `docs/WHATSAPP_GOWA_INTEGRATION.md`, `docs/VERIFIKASI_AKUN_SIMULASI.md`, `docs/ARCHITECTURE.md`, dan `docs/THIRD_PARTY.md`.
+- Memperbarui tes adapter, countdown, POST one-time token, modal dua tahap, deep-link/router, autentikasi, Portal Publik, dan penguncian boundary server-side GOWA.
+- **Batas prototype:** belum ada backend, GOWA instance/perangkat terpasang, atau kredensial provider. Pesan autentikasi dan antrean otomatis kartu/transaksi tetap simulasi lokal. Antrean manual menu Notifikasi menggunakan endpoint backend GOWA bila dikonfigurasi dan consent eksplisit tersedia; pada Repo ini backend belum disertakan sehingga belum ada pesan eksternal yang dikirim.
+
+## Foto profil dan pengelolaan penghapusan akun — 15 Desember 2026
+
+- Menambahkan **Foto profil** pada Akun & Keamanan untuk akun Muzakki dan Panitia. URL gambar publik `http`/`https` disimpan di `photoUrl` pada database prototype; avatar topbar dan preview menampilkan gambar bila tersedia, sementara URL yang dihapus atau gagal dimuat kembali ke avatar default berbasis inisial. Tidak ada upload file maupun API backend baru.
+- Menambahkan **Hapus akun** dengan verifikasi password saat ini, frasa konfirmasi `HAPUS AKUN`, uraian dampak, dan penonaktifan akun yang mempertahankan transaksi, setoran, distribusi, membership, kartu, person, serta audit. Admin aktif terakhir tidak dapat menghapus akunnya sendiri; akun Admin SiZisNur root tetap mengikuti tata kelola platform terpisah.
+- Permintaan Operator, Amil, Bendahara, Relawan, dan Pengurus masuk antrean persetujuan Admin Lembaga pada tenant yang sama. Akun tetap aktif selama menunggu; pemilik dapat membatalkan, Admin dapat menyetujui/menolak dengan konfirmasi kedua, dan persetujuan menutup shift Amil yang terbuka melalui hook V5 yang sudah ada. Pemeriksaan tenant diterapkan di daftar maupun proses keputusan.
+- Menambahkan koleksi `accountDeletionRequests` melalui inisialisasi kompatibel pada schema V5 tanpa mengganti storage key atau merombak relasi operasional. Memperbarui panduan autentikasi, navigasi akun, README, dan catatan privasi untuk menjelaskan batas penyimpanan lokal serta kebutuhan kebijakan produksi.
+- Menambahkan uji regresi untuk URL foto dan pemulihan avatar default, validasi protokol, autentikasi penghapusan, antrean/isolasi tenant, keputusan Admin, preservasi histori, perlindungan Admin terakhir, serta akun root.
+
+## Halaman Coming Soon dan Maintenance operasional — 14 Desember 2026
+
+- Menambahkan `/coming-soon/index.html` sebagai halaman publik mandiri dengan identitas visual SiZisNur, dukungan tema terang/gelap, serta konten pengembangan yang mengikuti cakupan prototype.
+- Memisahkan dokumen Coming Soon dari SPA dan menyesuaikan `serve.json`, `netlify.toml`, serta `vercel.json` agar `/coming-soon` dan variasi URL-nya dilayani sebagai berkas statis, sementara deep link aplikasi tetap memakai fallback SPA.
+- Mengganti blokir maintenance sederhana menjadi halaman SPA `maintenance` di `/app/pemeliharaan` untuk pengguna operasional Panitia dan Muzakki yang memiliki konteks Lembaga.
+- Mempertahankan `platformSettings.maintenanceMode` dan `maintenanceMessage` sebagai sumber pengaturan yang hanya dikelola Admin SiZisNur root; halaman publik dan konsol root tetap dapat diakses.
+- Menyelaraskan pemeriksaan konteks Muzakki dengan resolver membership/session V5, tanpa mengubah aturan transaksi, role modul, status lembaga ditangguhkan, atau data operasional.
+- Menambahkan stylesheet maintenance SPA, cache offline halaman statis, dokumentasi routing/root, serta pengujian route dan pengecualian akun root.
+
 ## Simulasi verifikasi satu kanal dan kanal autentikasi — 14 Desember 2026
 
 - Meninjau keseluruhan jalur autentikasi dan kontak yang diverifikasi: registrasi akun Muzakki, pengajuan lembaga, login saat kontak belum diverifikasi, pemulihan/penggantian password, Akun & Keamanan, Formulir Publik, akun Admin awal, serta pengecualian Input Konter. Alur transaksi, role/tenant, membership, dan aturan bisnis di luar kebutuhan verifikasi tetap dipertahankan.

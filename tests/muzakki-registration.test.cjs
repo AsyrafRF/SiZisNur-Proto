@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const { createClassList } = require('./helpers/dom.cjs')
+const { loadV5DepositModules } = require('./helpers/v5-deposit-modules.cjs')
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
@@ -12,7 +13,7 @@ source = source.replace(
   'render();\n})();',
   'window.__SiZisNurTest={navigateRef:navigate,loginRef:login,html:()=>elements.app.innerHTML};\nrender();\nwindow.__SiZisNurBridge.db = window.__SiZisNurBridge.seedMultiTenant();\nwindow.__SiZisNurBridge.persist();\n})();'
 );
-source += '\n' + fs.readFileSync(revisionPath, 'utf8');
+source += '\n' + fs.readFileSync(path.join(__dirname, '..', 'js', 'domains', 'tenant-territories.js'), 'utf8') + '\n;\n' + fs.readFileSync(path.join(__dirname, '..', 'js', 'domains', 'transaction-calculator.js'), 'utf8') + '\n;\n' + fs.readFileSync(path.join(__dirname, '..', 'js', 'presentation', 'territory-forms.js'), 'utf8') + '\n;\n' + fs.readFileSync(revisionPath, 'utf8');
 
 class MemoryStorage {
   constructor() { this.values = new Map(); }
@@ -48,6 +49,7 @@ const context = {
   RegExp, Error, Promise, setTimeout() { return 0; }, clearTimeout() {},
 };
 vm.createContext(context);
+loadV5DepositModules(context, typeof root !== 'undefined' ? root : undefined)
 vm.runInContext(source, context, { timeout: 5000 });
 
 const bridge = window.__SiZisNurBridge;
@@ -237,9 +239,9 @@ assert.ok(counterMarkup.includes('muzakki-camera-start'));
 assert.ok(counterMarkup.includes('Input data baru'));
 assert.ok(counterMarkup.includes('Identitas terdaftar (opsional)'));
 fireInput('counter-muzakki-search', '+62 812-0000-0101');
-assert.ok(elements['counter-muzakki-search-results'].innerHTML.includes('Muzakki Demo 01'), 'formatted phone searches resolve to the same registered person');
-fireInput('counter-muzakki-search', 'muzakki02@demo.invalid');
-assert.ok(elements['counter-muzakki-search-results'].innerHTML.includes('Muzakki Demo 02'), 'email search resolves a registered person');
+assert.ok(elements['counter-muzakki-search-results'].innerHTML.includes('Muzakki Pertama'), 'formatted phone searches resolve to the same registered person');
+fireInput('counter-muzakki-search', 'muzakki02@sizisnur.test');
+assert.ok(elements['counter-muzakki-search-results'].innerHTML.includes('Muzakki Kedua'), 'email search resolves a registered person');
 
 // Phone inputs are sanitized while typing/pasting, and final validation remains strict.
 const typedPhone = { id: 'phone-sanitizer-test', type: 'tel', value: '0812ABCD1234', dataset: {}, closest() { return null; }, matches() { return false; } };

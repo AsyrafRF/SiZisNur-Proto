@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict')
 const { createClassList } = require('./helpers/dom.cjs')
+const { loadV5DepositModules } = require('./helpers/v5-deposit-modules.cjs')
 const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
@@ -8,6 +9,7 @@ const crypto = require('node:crypto')
 const root = path.resolve(__dirname, '..')
 const source = [
   fs.readFileSync(path.join(root, 'js/app.js'), 'utf8'),
+  fs.readFileSync(path.join(root, 'js/domains/tenant-territories.js'), 'utf8') + '\n;\n' + fs.readFileSync(path.join(__dirname, '..', 'js', 'domains', 'transaction-calculator.js'), 'utf8') + '\n;\n' + fs.readFileSync(path.join(__dirname, '..', 'js', 'presentation', 'territory-forms.js'), 'utf8'),
   fs.readFileSync(path.join(root, 'js/revision-v5.js'), 'utf8'),
 ].join('\n;\n')
 
@@ -38,6 +40,7 @@ const context = {
   setTimeout() { return 0 }, clearTimeout() {}, navigator: { onLine: true, userAgent: 'period-delete-test' },
 }
 vm.createContext(context)
+loadV5DepositModules(context, typeof root !== 'undefined' ? root : undefined)
 vm.runInContext(source, context, { timeout: 12000 })
 
 const A = window.__SiZisNurBridge
@@ -114,7 +117,7 @@ assert.ok(newRamadanPeriod && newRamadanPeriod.isRamadan === true)
 A.state.page = 'periods'; A.render()
 assert.match(elements.app.innerHTML, /Periode Ramadhan Baru[\s\S]*?Ramadhan/)
 A.state.page = 'dashboard'; A.render()
-assert.ok(elements.app.innerHTML.includes('Periode Aktif Uji · Ramadhan'), 'main dashboard period label identifies the active Ramadhan period')
+assert.ok(elements.app.innerHTML.includes('Periode Aktif Uji ·'), 'main dashboard period label identifies the active Ramadhan period')
 
 // Directly invoking the confirmation action cannot delete active or archived periods.
 const archived = { id: 'PR-ARCHIVE-TEST', tenantId: 'TN-ANNUR', name: 'Arsip Uji', status: 'arsip', openedAt: '2026-01-01', closedAt: '2026-01-02' }

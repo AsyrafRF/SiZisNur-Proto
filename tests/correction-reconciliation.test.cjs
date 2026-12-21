@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict')
 const { createClassList } = require('./helpers/dom.cjs')
+const { loadV5DepositModules } = require('./helpers/v5-deposit-modules.cjs')
 const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
@@ -13,7 +14,7 @@ source = source.replace(
   'render();\n})();',
   'window.__SiZisNurTest = { html: () => elements.app.innerHTML, modalHtml: () => elements["modal-root"].innerHTML, toastHtml: () => elements["toast-host"].innerHTML };\nrender();\n})();'
 )
-source += '\n' + fs.readFileSync(path.join(root, 'js/revision-v5.js'), 'utf8')
+source += '\n' + fs.readFileSync(path.join(root, 'js/domains/tenant-territories.js'), 'utf8') + '\n;\n' + fs.readFileSync(path.join(__dirname, '..', 'js', 'domains', 'transaction-calculator.js'), 'utf8') + '\n;\n' + fs.readFileSync(path.join(__dirname, '..', 'js', 'presentation', 'territory-forms.js'), 'utf8') + '\n;\n' + fs.readFileSync(path.join(root, 'js/revision-v5.js'), 'utf8')
 
 class MemoryStorage {
   constructor() { this.values = new Map() }
@@ -52,6 +53,7 @@ const context = {
   RegExp, Error, Promise, setTimeout() { return 0 }, clearTimeout() {},
 }
 vm.createContext(context)
+loadV5DepositModules(context, typeof root !== 'undefined' ? root : undefined)
 vm.runInContext(source, context, { timeout: 10000 })
 
 const bridge = window.__SiZisNurBridge
@@ -117,7 +119,7 @@ function journalEntries(reference, code) {
   assert.ok(app.toastHtml().includes('masih memiliki pengajuan koreksi'), 'duplicate pending request gives a clear explanation')
 
   bridge.login('US-BEN')
-  await submitForm('correction-review', beforeRequest.id, { decision: 'disetujui', note: 'Bukti setoran dan rincian telah diperiksa' })
+  await submitForm('correction-review', beforeRequest.id, { decision: 'disetujui', note: 'Bukti penerimaan dan rincian telah diperiksa' })
   assert.equal(beforeRequest.status, 'disetujui')
   assert.equal(bridge.transactionTotals(txBefore).money, 120000)
   assert.equal(bridge.transactionTotals(txBefore).rice, 2.5)
@@ -175,7 +177,7 @@ function journalEntries(reference, code) {
   bridge.login('US-BEN')
   await clickV5('correction-category-map-open', txLegacy.id)
   assert.ok(app.modalHtml().includes('Petakan koreksi historis'), 'Treasurer has an explicit legacy category mapping action')
-  await submitForm('correction-category-map', txLegacy.id, fitrahCorrectionData(100000, 1.25, 'Pemetaan berdasarkan bukti setoran lama'))
+  await submitForm('correction-category-map', txLegacy.id, fitrahCorrectionData(100000, 1.25, 'Pemetaan berdasarkan bukti penerimaan lama'))
   assert.ok(txLegacy.categoryLedgerOverride?.mappedAt, 'legacy mapping stores Treasurer and timestamp metadata')
   assert.equal(sourcePolicy.categoryLedger(txLegacy).mapped, true, 'explicit mapping restores a valid category ledger')
   assert.ok(!sourcePolicy.sourceCategoryBalances('PR-1447').unmappedCorrections.some((item) => item.transactionId === txLegacy.id), 'mapped legacy correction is now included in the category book')
@@ -223,7 +225,7 @@ function journalEntries(reference, code) {
   bridge.login('US-AML')
   await submitForm('correction-request', txMix.id, {
     category_0: '0', category_1: '0', category_2: '80000', category_3: '170000', category_4: '0',
-    reason: 'Pemetaan sumber dana dari bukti setoran: Fidyah lebih rendah dan Kafarat lebih tinggi',
+    reason: 'Pemetaan sumber dana dari bukti penerimaan: Fidyah lebih rendah dan Kafarat lebih tinggi',
   })
   const mixRequest = db.corrections.find((item) => item.transactionId === txMix.id && item.status === 'menunggu')
   assert.ok(mixRequest, 'Amil can request a correction with separate Fidyah and Kafarat targets')

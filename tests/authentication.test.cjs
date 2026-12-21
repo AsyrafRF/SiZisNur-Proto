@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict')
 const { createClassList } = require('./helpers/dom.cjs')
+const { loadV5DepositModules } = require('./helpers/v5-deposit-modules.cjs')
 const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
@@ -9,7 +10,8 @@ const { TextEncoder } = require('node:util')
 const root = path.join(__dirname, '..')
 let source = fs.readFileSync(path.join(root, 'js/app.js'), 'utf8')
 source = source.replace('render();\n})();', 'window.__SiZisNurTest = { html: () => elements.app.innerHTML };\nrender();\n})();')
-source += '\n;\n' + fs.readFileSync(path.join(root, 'js/revision-v5.js'), 'utf8')
+source += '\n;\n' + fs.readFileSync(path.join(root, 'js/domains/tenant-territories.js'), 'utf8') + '\n;\n' + fs.readFileSync(path.join(__dirname, '..', 'js', 'domains', 'transaction-calculator.js'), 'utf8') + '\n;\n' + fs.readFileSync(path.join(__dirname, '..', 'js', 'presentation', 'territory-forms.js'), 'utf8') + '\n;\n' + fs.readFileSync(path.join(root, 'js/revision-v5.js'), 'utf8')
+source += '\n;\n' + fs.readFileSync(path.join(root, 'js/whatsapp-magic-link.js'), 'utf8')
 source += '\n;\n' + fs.readFileSync(path.join(root, 'js/authentication.js'), 'utf8')
 source += '\n;\n' + fs.readFileSync(path.join(root, 'js/identity-validation.js'), 'utf8')
 
@@ -42,6 +44,7 @@ const context = {
   RegExp, Error, Promise, Uint8Array, setTimeout() { return 0 }, clearTimeout() {},
 }
 vm.createContext(context)
+loadV5DepositModules(context, typeof root !== 'undefined' ? root : undefined)
 vm.runInContext(source, context, { timeout: 10000 })
 
 const bridge = window.__SiZisNurBridge
@@ -71,7 +74,13 @@ async function completeOtpFlow(preferredChannel = 'email') {
   const challenges = auth.getOtpChallenges()
   assert.equal(challenges.length, 1, 'exactly one channel challenge must exist for an active verification flow')
   const challenge = challenges[0]
-  const data = challenge.channel === 'whatsapp' ? { tapVerified: 'yes' } : { otp: challenge.code }
+  let data
+  if (challenge.channel === 'whatsapp') {
+    assert.match(challenge.verificationMode, /reverse-otp-oob/)
+    assert.match(challenge.reverseCode, /^\d{6}$/)
+    await assertRejected(auth.completeOtpFlow({ reverseOtp: challenge.reverseCode, senderDestination: '081200000000' }), /Nomor pengirim WhatsApp tidak cocok/)
+    data = { reverseOtp: challenge.reverseCode, senderDestination: challenge.destination }
+  } else data = { otp: challenge.code }
   await submitAuthForm('verify-otp', data)
 }
 
@@ -85,8 +94,8 @@ async function completeOtpFlow(preferredChannel = 'email') {
   assert.equal(auth.validateStrongPassword('NoDigitsPassword!'), false)
   assert.equal(auth.validateStrongPassword('NoSymbolPassword2026'), false)
 
-  const seedMuzakki = bridge.db.users.find((user) => user.email === 'muzakki01@demo.invalid')
-  const seedAdmin = bridge.db.users.find((user) => user.email === 'admin.annur@demo.invalid')
+  const seedMuzakki = bridge.db.users.find((user) => user.email === 'muzakki01@sizisnur.test')
+  const seedAdmin = bridge.db.users.find((user) => user.email === 'admin.annur@sizisnur.test')
   assert.equal(await auth.verifyPassword('Muzakki#2026', seedMuzakki.passwordAuth), true)
   assert.ok(seedMuzakki.phone, 'seed accounts expose the required phone contact')
   assert.equal(await auth.verifyPassword('wrong-password', seedMuzakki.passwordAuth), false)
@@ -103,7 +112,7 @@ async function completeOtpFlow(preferredChannel = 'email') {
   bridge.state.authView = 'demo'
   bridge.render()
   assert.ok(elements.app.innerHTML.includes('Admin SiZisNur'), 'the separate demo access screen still includes the root platform account')
-  assert.ok(elements.app.innerHTML.includes('Konsol platform'), 'root demo access is clearly distinguished from tenant accounts')
+  assert.ok(elements.app.innerHTML.includes('Pengelola platform') && elements.app.innerHTML.includes('role-root'), 'root demo access is clearly distinguished from tenant accounts')
   bridge.state.authView = 'choose'
   bridge.state.page = 'landing'
   bridge.render()
@@ -134,8 +143,8 @@ async function completeOtpFlow(preferredChannel = 'email') {
   assert.ok(html.includes('data-auth-social="Facebook"'))
   assert.ok(html.includes('data-auth-social="Microsoft"'))
   assert.ok(!html.includes('data-auth-social="Apple"'))
-  await assertRejected(auth.authenticate('admin.annur@demo.invalid', 'Admin#2026', 'muzakki'), /tidak sesuai/)
-  await assertRejected(auth.authenticate('muzakki01@demo.invalid', 'Muzakki#2026', 'panitia'), /tidak sesuai/)
+  await assertRejected(auth.authenticate('admin.annur@sizisnur.test', 'Admin#2026', 'muzakki'), /tidak sesuai/)
+  await assertRejected(auth.authenticate('muzakki01@sizisnur.test', 'Muzakki#2026', 'panitia'), /tidak sesuai/)
 
   bridge.state.authView = 'register-muzakki'
   bridge.render()
@@ -511,5 +520,51 @@ async function completeOtpFlow(preferredChannel = 'email') {
   assert.ok(auth.accountSettingsMarkup().includes('Keamanan password'), 'root account uses the shared security settings component')
   assert.ok(auth.accountSettingsMarkup().includes('Lupa password?'), 'root account has password recovery in its settings')
 
-  console.log('PASS — login Muzakki/Panitia terpisah, hash password, OTP pada kontak terisi dan registrasi email-only/phone-only, lupa password, halaman Akun & Keamanan seluruh role dan root, profil dan ubah password akun, pengajuan lembaga, OTP lockout/kedaluwarsa/cooldown/batas kirim ulang, akun Panitia oleh Admin, Admin awal setelah persetujuan, penggantian password awal, dan Akses Demo terpisah tervalidasi')
+  // Reverse OTP is user-initiated: resend only regenerates the page code and never calls GOWA outbound.
+  const waClient = window.__SIZISNUR_WA_MAGIC_LINK
+  const originalRequestMagicLink = waClient.requestMagicLink
+  let outboundRequests = 0
+  waClient.requestMagicLink = async () => { outboundRequests += 1; throw new Error('outbound request must not be called') }
+  bridge.state.page = 'login'
+  bridge.state.authView = 'login-muzakki'
+  auth.startOtpFlow({ purpose: 'account-verify', user: seedMuzakki, channels: [{ channel: 'whatsapp', destination: seedMuzakki.phone }], origin: 'account' })
+  const waChallenge = auth.getOtpChallenges()[0]
+  const firstReverseCode = waChallenge.reverseCode
+  waChallenge.lastSentAt = new Date(Date.now() - 31_000).toISOString()
+  await auth.resendOtpFlow()
+  assert.match(waChallenge.reverseCode, /^\d{6}$/)
+  assert.notEqual(waChallenge.reverseCode, firstReverseCode, 'resend rotates the session-bound reverse code')
+  assert.equal(waChallenge.resends, 1)
+  assert.equal(outboundRequests, 0, 'reverse OTP never calls outbound GOWA Magic Link request')
+  await assertRejected(auth.completeOtpFlow({ reverseOtp: '000000', senderDestination: waChallenge.destination }), /Kode reverse OTP tidak sesuai/)
+  await auth.completeOtpFlow({ reverseOtp: waChallenge.reverseCode, senderDestination: waChallenge.destination })
+  assert.equal(waChallenge.status, 'verified', 'matching code and originating WhatsApp number verify the account')
+  waClient.requestMagicLink = originalRequestMagicLink
+
+  // A 200 response without the explicit verified:true marker must not pass the confirmation screen.
+  const originalConfirmMagicLink = waClient.confirmMagicLink
+  const dispatchConfirmMagicLink = async () => {
+    const action = { dataset: { authAction: 'confirm-wa-magic-link' } }
+    const event = { target: { closest(selector) { return selector.includes('data-auth-action') ? action : null } }, preventDefault() {} }
+    await listeners.click[listeners.click.length - 1](event)
+  }
+  bridge.state.page = 'wa-magic-link-confirm'
+  bridge.state.pendingWaMagicLinkToken = 'token-without-verified-flag'
+  bridge.state.waMagicLinkConfirmed = false
+  waClient.confirmMagicLink = async () => ({ status: 200, data: { message: 'accepted but no verification marker' } })
+  await dispatchConfirmMagicLink()
+  assert.equal(bridge.state.waMagicLinkConfirmed, false, 'HTTP 200 without verified:true is not sufficient')
+  assert.equal(bridge.state.pendingWaMagicLinkToken, 'token-without-verified-flag')
+  waClient.confirmMagicLink = async () => ({ status: 200, data: { verified: true } })
+  await dispatchConfirmMagicLink()
+  assert.equal(bridge.state.waMagicLinkConfirmed, true)
+  assert.equal(bridge.state.pendingWaMagicLinkToken, '')
+  waClient.confirmMagicLink = originalConfirmMagicLink
+
+  // The PWA adapter is deliberately limited to authentication Magic Links.
+  assert.equal(waClient.sendWhatsAppNotification, undefined, 'the browser adapter must not expose an Admin-driven notification sender')
+  const appSource = fs.readFileSync(path.join(root, 'js/app.js'), 'utf8')
+  assert.doesNotMatch(appSource, /data-form=[\"']notification[\"']|Kirim notifikasi manual|Tambah notifikasi demo/i, 'the core UI must not provide a manual notification composer')
+
+  console.log('PASS — login Muzakki/Panitia terpisah, hash password, OTP pada kontak terisi dan registrasi email-only/phone-only, lupa password, halaman Akun & Keamanan seluruh role dan root, profil dan ubah password akun, pengajuan lembaga, OTP lockout/kedaluwarsa/cooldown/batas kirim ulang, Reverse OTP user-initiated, pencocokan nomor pengirim, batas percobaan dan penerbitan ulang tanpa outbound GOWA, kompatibilitas route Magic Link lama, akun Panitia oleh Admin, Admin awal setelah persetujuan, penggantian password awal, dan Akses Demo terpisah tervalidasi')
 })().catch((error) => { console.error(error); process.exitCode = 1 })

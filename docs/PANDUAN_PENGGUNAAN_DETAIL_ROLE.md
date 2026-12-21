@@ -58,7 +58,7 @@ Setiap versi berlaku untuk perhitungan baru pada Lembaga terkait. Perubahan tari
 
 ## Batasan prototype
 
-Panduan menjelaskan kemampuan prototype, bukan menjanjikan layanan produksi. Akun dan data masih berjalan pada lingkungan prototype berbasis browser. Pengiriman email dan WhatsApp, autentikasi produksi, isolasi lembaga server-side, sinkronisasi cloud, serta integrasi dengan layanan eksternal tetap memerlukan backend dan konfigurasi tahap rilis. Kamera pemindai memerlukan konteks HTTPS dan izin perangkat. Seluruh titik scan QR yang mendukung kamera juga menyediakan unggah gambar PNG/JPG/WebP/AVIF; file diproses lokal di browser dan hasil decode tetap masuk ke validasi bisnis yang sama. Pembacaan gambar memerlukan dukungan `BarcodeDetector`; input manual tetap tersedia.
+Panduan menjelaskan kemampuan prototype, bukan menjanjikan layanan produksi. Akun dan data masih berjalan pada lingkungan prototype berbasis browser. Pengiriman email dan WhatsApp masih simulasi; backend produksi harus mengirim WhatsApp melalui GOWA dari sisi server, sedangkan PWA hanya memanggil endpoint aplikasi SiZisNur. Autentikasi produksi, isolasi lembaga server-side, sinkronisasi cloud, serta integrasi dengan layanan eksternal tetap memerlukan backend dan konfigurasi tahap rilis. Kamera pemindai memerlukan konteks HTTPS dan izin perangkat. Seluruh titik scan QR yang mendukung kamera juga menyediakan unggah gambar PNG/JPG/WebP/AVIF; file diproses lokal di browser dan hasil decode tetap masuk ke validasi bisnis yang sama. Pembacaan gambar memerlukan dukungan `BarcodeDetector`; input manual tetap tersedia.
 
 ## Pengujian
 

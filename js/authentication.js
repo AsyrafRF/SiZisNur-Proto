@@ -124,6 +124,105 @@
   const OTP_MAX_ATTEMPTS = 5
   const OTP_RESEND_COOLDOWN_MS = 30 * 1000
   const OTP_MAX_RESENDS = 3
+  function waMagicLinkClient() {
+    const client = window.__SIZISNUR_WA_MAGIC_LINK
+    if (!client) throw new Error('Modul WhatsApp Magic Link belum dimuat. Muat ulang aplikasi.')
+    return client
+  }
+  function retryAfterSeconds(challenge) {
+    return Math.max(0, Math.ceil((Number(challenge?.retryAfterUntil || 0) - Date.now()) / 1000))
+  }
+  async function sendWhatsAppMagicLink(challenge, isResend = false) {
+    if (!challenge || challenge.channel !== 'whatsapp') throw new Error('Challenge WhatsApp tidak tersedia.')
+    if (challenge.requestPending) throw new Error('Permintaan Magic Link sedang diproses.')
+    if (retryAfterSeconds(challenge) > 0) throw new Error(`Tunggu ${retryAfterSeconds(challenge)} detik sebelum meminta link WhatsApp baru.`)
+    if (isResend && challenge.resends >= OTP_MAX_RESENDS) throw new Error('Batas kirim ulang link WhatsApp tercapai. Mulai ulang proses atau coba kembali nanti.')
+    const client = waMagicLinkClient()
+    challenge.requestPending = true
+    A.persist()
+    A.render()
+    try {
+      const result = await Promise.resolve(client.requestMagicLink({
+        challengeId: challenge.id,
+        destination: challenge.destination,
+        purpose: challenge.purpose || state.authFlow?.purpose || 'account-verification',
+        tenantId: challenge.tenantId || null,
+      }))
+      const retryAfter = client.retryAfterSeconds(result)
+      if (retryAfter === null) throw new Error('Respons API Magic Link tidak menyertakan retry_after (detik).')
+      challenge.requestPending = false
+      challenge.retryAfterSeconds = retryAfter
+      challenge.retryAfterUntil = Date.now() + retryAfter * 1000
+      challenge.lastSentAt = new Date().toISOString()
+      if (result.status === 200) {
+        challenge.linkRequests = Number(challenge.linkRequests || 0) + 1
+        if (isResend) challenge.resends += 1
+        challenge.createdAt = challenge.createdAt || new Date().toISOString()
+        challenge.expiresAt = new Date(Date.now() + OTP_TTL_MS).toISOString()
+        challenge.attempts = 0
+        challenge.status = 'active'
+        A.persist()
+        A.render()
+        client.startCountdown(retryAfter)
+        const preview = result.data?.simulation
+        if (preview?.magic_link && preview?.token) {
+          window.__SIZISNUR_VERIFICATION_SIMULATION?.showWhatsAppMagicLinkMessage?.({
+            destination: maskContact(challenge.destination, 'whatsapp'),
+            inboxDestination: challenge.destination,
+            challengeId: challenge.id,
+            purpose: challenge.purpose,
+            magicLink: preview.magic_link,
+            token: preview.token,
+            onConfirm: async ({ token }) => {
+              const confirmation = await client.confirmMagicLink({ token, challengeId: challenge.id })
+              if (confirmation.status !== 200 || confirmation.data?.verified !== true) {
+                throw new Error(confirmation.data?.message || 'Konfirmasi Magic Link gagal.')
+              }
+              await completeOtpFlow({ magicLinkConfirmed: true })
+            },
+          })
+        }
+        A.toast(result.data?.message || 'Link verifikasi WhatsApp berhasil diminta.', 'success')
+        return result
+      }
+      if (result.status === 429) {
+        A.persist()
+        A.render()
+        client.startCountdown(retryAfter)
+        A.toast(result.data?.message || `Tunggu ${retryAfter} detik sebelum mengirim ulang Link WA.`, 'warning')
+        return result
+      }
+      throw new Error(result.data?.message || `Permintaan Magic Link gagal (HTTP ${result.status || 'tidak diketahui'}).`)
+    } catch (error) {
+      challenge.requestPending = false
+      A.persist()
+      A.render()
+      throw error
+    }
+  }
+  function openWhatsAppMagicLinkMessage(challenge) {
+    if (!challenge || challenge.channel !== 'whatsapp') return
+    const preview = waMagicLinkClient().getSimulationMessage?.(challenge.id)
+    if (!preview?.magic_link || !preview?.token) {
+      A.toast('Pesan simulasi tidak lagi tersedia. Kirim ulang Link WA setelah cooldown berakhir.', 'warning')
+      return
+    }
+    window.__SIZISNUR_VERIFICATION_SIMULATION?.showWhatsAppMagicLinkMessage?.({
+      destination: maskContact(challenge.destination, 'whatsapp'),
+      inboxDestination: challenge.destination,
+      challengeId: challenge.id,
+      purpose: challenge.purpose,
+      magicLink: preview.magic_link,
+      token: preview.token,
+      onConfirm: async ({ token }) => {
+        const confirmation = await waMagicLinkClient().confirmMagicLink({ token, challengeId: challenge.id })
+        if (confirmation.status !== 200 || confirmation.data?.verified !== true) {
+          throw new Error(confirmation.data?.message || 'Konfirmasi Magic Link gagal.')
+        }
+        await completeOtpFlow({ magicLinkConfirmed: true })
+      },
+    })
+  }
   function createOtpCode() {
     const bytes = new Uint32Array(1)
     cryptoApi().getRandomValues(bytes)
@@ -153,8 +252,8 @@
   function channelLabel(channel) { return channel === 'email' ? 'email' : 'WhatsApp' }
   function channelDescription(channel) {
     return channel === 'email'
-      ? 'Kode 6 digit akan muncul dalam pesan simulasi sementara dan dapat disalin.'
-      : 'Gunakan FlowKirim Verify (simulasi) dengan Tap-to-Verify. Anda tidak perlu mengetik kode.'
+      ? 'Kode 6 digit akan muncul dalam pesan email simulasi.'
+      : 'Reverse OTP · pengguna memulai chat WhatsApp dan mengirim kode dari halaman verifikasi.'
   }
   function otpStore() {
     db.authOtpChallenges ||= []
@@ -167,8 +266,11 @@
     const challenge = {
       id: A.id('OTP'), flowId: flow.id, userId: flow.userId || null, purpose: flow.purpose,
       channel: channelInfo.channel, destination: channelInfo.destination,
+      tenantId: flow.userId ? (allAccounts().find((item) => item.id === flow.userId)?.tenantId || null) : null,
       code: channelInfo.channel === 'email' ? createOtpCode() : null,
-      verificationMode: channelInfo.channel === 'whatsapp' ? 'flowkirim-tap-to-verify-simulation' : 'email-otp-simulation',
+      reverseCode: channelInfo.channel === 'whatsapp' ? createOtpCode() : null,
+      requestPending: false, retryAfterSeconds: 0, retryAfterUntil: 0, linkRequests: 0,
+      verificationMode: channelInfo.channel === 'whatsapp' ? 'reverse-otp-oob-simulation' : 'email-otp-simulation',
       createdAt: new Date(nowMs).toISOString(),
       expiresAt: new Date(nowMs + OTP_TTL_MS).toISOString(), attempts: 0,
       maxAttempts: OTP_MAX_ATTEMPTS, resends: 0, lastSentAt: new Date(nowMs).toISOString(), status: 'active', verifiedAt: null,
@@ -177,15 +279,21 @@
     return challenge
   }
   function showOtpSimulationMessage(challenge) {
-    const simulation = window.__SIZISNUR_VERIFICATION_SIMULATION
-    if (!simulation || !challenge) return
+    if (!challenge) return
     if (challenge.channel === 'email') {
-      simulation.showEmailMessage({ destination: maskContact(challenge.destination, 'email'), code: challenge.code })
+      window.__SIZISNUR_VERIFICATION_SIMULATION?.showEmailMessage?.({
+        destination: maskContact(challenge.destination, 'email'), inboxDestination: challenge.destination,
+        challengeId: challenge.id, purpose: challenge.purpose, code: challenge.code,
+        onVerify: async ({ code }) => completeOtpFlow({ otp: code }),
+      })
       return
     }
-    simulation.showWhatsAppMessage({
-      destination: maskContact(challenge.destination, 'whatsapp'),
-      onVerify: () => completeOtpFlow({ tapVerified: 'yes' }).catch((error) => A.toast(error.message || String(error), 'error')),
+    // WhatsApp reverse-OTP is inbound: do not create an outbound WA job.
+    // The same user-side chat simulator receives the user's VERIF message.
+    window.__SIZISNUR_MESSAGE_CENTER?.recordVerificationMessage?.({
+      channel: 'whatsapp', destination: challenge.destination, challengeId: challenge.id,
+      purpose: challenge.purpose, recipientName: allAccounts().find((item) => item.id === challenge.userId)?.name || '',
+      reverseOtp: true, expiresAt: challenge.expiresAt,
     })
   }
   function activateOtpFlow(options, selectedChannel) {
@@ -212,7 +320,7 @@
     state.authPendingOtpFlow = { ...options, channels: normalizedChannels }
     const choices = normalizedChannels.map((item) => {
       const channel = item.channel
-      const icon = channel === 'email' ? '✉' : '◉'
+      const icon = channel === 'email' ? '✉' : '📞'
       const destination = maskContact(item.destination, channel)
       return `<button type="button" class="otp-channel-option" data-auth-action="otp-channel-${channel}"><span class="channel-icon">${icon}</span><span><b>${channel === 'email' ? 'Kirim ke Email' : 'Verifikasi lewat WhatsApp'}</b><small>${esc(destination)} · ${esc(channelDescription(channel))}</small></span></button>`
     }).join('')
@@ -232,29 +340,27 @@
     const store = otpStore()
     return (flow.challengeIds || []).map((id) => store.find((item) => item.id === id)).filter(Boolean)
   }
-  function resendOtpFlow() {
+  async function resendOtpFlow() {
     const flow = state.authFlow
     if (!flow) throw new Error('Sesi verifikasi tidak ditemukan. Mulai kembali prosesnya.')
-    const nowMs = Date.now()
     const pending = findFlowChallenges(flow).filter((item) => item.status !== 'verified')
     if (!pending.length) throw new Error('Semua kanal sudah diverifikasi.')
-    for (const challenge of pending) {
-      if (challenge.resends >= OTP_MAX_RESENDS) throw new Error('Batas kirim ulang OTP tercapai. Mulai ulang proses atau coba kembali nanti.')
-      if (nowMs - Date.parse(challenge.lastSentAt || challenge.createdAt) < OTP_RESEND_COOLDOWN_MS) throw new Error('Tunggu 30 detik sebelum meminta OTP baru.')
-    }
-    for (const challenge of pending) {
-      challenge.code = challenge.channel === 'email' ? createOtpCode() : null
-      challenge.createdAt = new Date(nowMs).toISOString()
-      challenge.expiresAt = new Date(nowMs + OTP_TTL_MS).toISOString()
-      challenge.lastSentAt = challenge.createdAt
-      challenge.attempts = 0
-      challenge.resends += 1
-      challenge.status = 'active'
-    }
+    const challenge = pending[0]
+    const nowMs = Date.now()
+    if (challenge.resends >= OTP_MAX_RESENDS) throw new Error('Batas kirim ulang OTP tercapai. Mulai ulang proses atau coba kembali nanti.')
+    if (nowMs - Date.parse(challenge.lastSentAt || challenge.createdAt) < OTP_RESEND_COOLDOWN_MS) throw new Error('Tunggu 30 detik sebelum meminta OTP baru.')
+    if (challenge.channel === 'whatsapp') challenge.reverseCode = createOtpCode()
+    else challenge.code = createOtpCode()
+    challenge.createdAt = new Date(nowMs).toISOString()
+    challenge.expiresAt = new Date(nowMs + OTP_TTL_MS).toISOString()
+    challenge.lastSentAt = challenge.createdAt
+    challenge.attempts = 0
+    challenge.resends += 1
+    challenge.status = 'active'
     A.persist()
     A.render()
-    showOtpSimulationMessage(pending[0])
-    A.toast(challengeLabel(pending[0].channel) === 'email' ? 'Pesan email demo baru ditampilkan.' : 'Permintaan FlowKirim Verify demo dibuat ulang.', 'success')
+    showOtpSimulationMessage(challenge)
+    A.toast(challenge.channel === 'whatsapp' ? 'Kode reverse OTP baru dibuat. Kirim dari chat WhatsApp demo.' : 'Pesan email demo baru ditampilkan.', 'success')
   }
   function auditSecurity(type, detail, user = A.user()) {
     if (user?.scope === 'platform') {
@@ -263,6 +369,113 @@
     } else if (user) {
       A.aud('AUTH_SECURITY', `${type}: ${detail}`)
     }
+  }
+  function normalizeProfilePhotoUrl(value) {
+    const url = String(value || '').trim()
+    if (!url) return ''
+    if (url.length > 2048 || !/^https?:\/\/[^\s<>"']+$/i.test(url)) {
+      throw new Error('URL foto profil harus berupa tautan gambar http:// atau https:// yang valid (maksimal 2.048 karakter).')
+    }
+    return url
+  }
+  function setProfilePhoto(user, url) {
+    user.photoUrl = url
+    const account = db.accounts?.find((item) => item.userId === user.id)
+    if (account) account.photoUrl = url
+    auditSecurity('PROFILE_PHOTO_UPDATED', url ? `Foto profil akun ${user.id} diperbarui menggunakan URL eksternal.` : `Foto profil akun ${user.id} dihapus dan avatar default dipulihkan.`, user)
+    A.persist()
+    state.modal = null
+    A.render()
+    A.toast(url ? 'Foto profil berhasil diperbarui.' : 'Foto profil dihapus. Avatar default dipulihkan.', 'success')
+  }
+  function saveProfilePhoto(data) {
+    const user = A.user()
+    if (!user) throw new Error('Sesi akun tidak ditemukan.')
+    setProfilePhoto(user, normalizeProfilePhotoUrl(data.photoUrl))
+  }
+  function pendingAccountDeletion(user) {
+    return (db.accountDeletionRequests || []).find((item) => item.userId === user.id && item.tenantId === user.tenantId && item.status === 'menunggu') || null
+  }
+  function isStaffNeedingApproval(user) {
+    return user?.scope !== 'platform' && ['Operator', 'Amil', 'Bendahara', 'Relawan', 'Pengurus'].includes(user?.role)
+  }
+  function accountDeletionMarkup(user) {
+    if (user.scope === 'platform') {
+      return `<section class="card account-delete-card"><div class="card-top"><div><h2>Penghapusan akun</h2><p class="caption">Akun platform memiliki tata kelola terpisah dari akun Lembaga.</p></div><span class="tag info">Akun sistem</span></div><p>Akun Admin SiZisNur tidak dapat dihapus melalui menu Akun & Keamanan Lembaga. Perubahan status akun sistem harus mengikuti prosedur administrasi platform agar akses lintas Lembaga tidak terputus.</p></section>`
+    }
+    const pending = isStaffNeedingApproval(user) ? pendingAccountDeletion(user) : null
+    const isAdmin = user.role === 'Admin' && user.scope !== 'platform'
+    const detail = isStaffNeedingApproval(user)
+      ? 'Karena akun ini merupakan akun Panitia non-Admin, permintaan harus disetujui Admin Lembaga yang sama. Akun tetap aktif sampai Admin mengambil keputusan.'
+      : isAdmin
+        ? 'Penghapusan Admin Lembaga dilakukan langsung setelah konfirmasi. Sistem akan menolak tindakan ini bila Anda merupakan Admin aktif terakhir pada Lembaga.'
+        : 'Penghapusan akun Muzakki berlaku untuk akun global dan seluruh Lembaga yang terhubung. Anda tidak dapat lagi masuk atau menggunakan layanan mandiri.'
+    const impacts = isStaffNeedingApproval(user)
+      ? 'Setelah disetujui, akses login dinonaktifkan dan URL foto profil dihapus. Data transaksi, serah terima, penugasan, shift, distribusi, dan audit yang pernah dibuat tetap disimpan sebagai riwayat Lembaga.'
+      : isAdmin
+        ? 'Akun Anda dinonaktifkan, URL foto profil dihapus, dan sesi saat ini diakhiri. Lembaga, pengguna lain, transaksi, dan arsipnya tetap ada.'
+        : 'Akses login dan layanan mandiri dinonaktifkan serta URL foto profil dihapus pada akun ini. Membership, kartu Muzakki, identitas person, transaksi ZIS, dan catatan historis tetap dipertahankan agar riwayat pada setiap Lembaga tidak terputus.'
+    if (pending) {
+      return `<section class="card account-delete-card"><div class="card-top"><div><h2>Penghapusan akun</h2><p class="caption">Permintaan Anda sedang menunggu keputusan Admin Lembaga.</p></div><span class="tag warn">Menunggu persetujuan</span></div><div class="alert light">Diajukan ${esc(new Date(pending.requestedAt || Date.now()).toLocaleString('id-ID'))}. Akun masih aktif hingga permintaan disetujui atau ditolak. Karena belum ada backend, antrean hanya tersimpan di browser prototype ini dan tidak mengirim notifikasi server.</div><div class="form-actions"><button type="button" class="btn" data-auth-action="cancel-account-deletion">Batalkan permintaan</button></div></section>`
+    }
+    return `<section class="card account-delete-card"><div class="card-top"><div><h2>Hapus akun</h2><p class="caption">Tindakan penting yang memengaruhi akses akun dan data yang terhubung.</p></div><span class="tag bad">Tindakan sensitif</span></div><p>${esc(detail)}</p><div class="alert warn"><b>Data yang terdampak</b><p>${esc(impacts)}</p><p>Catatan keuangan dan audit tidak dihapus otomatis. Pada prototype ini data disimpan di browser (localStorage), bukan diajukan ke server atau diproses sebagai penghapusan produksi.</p></div><div class="form-actions"><button type="button" class="btn danger" data-auth-action="request-account-deletion">Lanjutkan penghapusan akun</button></div></section>`
+  }
+  async function confirmAccountDeletion(data) {
+    const user = A.user()
+    if (!user || user.scope === 'platform') throw new Error('Akun ini tidak dapat dihapus melalui menu Akun & Keamanan lembaga.')
+    if (!await verifyPassword(data.currentPassword, user.passwordAuth)) throw new Error('Password saat ini tidak sesuai. Penghapusan akun dibatalkan.')
+    if (String(data.confirmPhrase || '').trim() !== 'HAPUS AKUN') throw new Error('Ketik HAPUS AKUN pada kolom konfirmasi agar tindakan dapat dilanjutkan.')
+    const requestedAt = A.now()
+    if (isStaffNeedingApproval(user)) {
+      if (pendingAccountDeletion(user)) throw new Error('Permintaan penghapusan akun Anda sudah menunggu keputusan Admin Lembaga.')
+      const hasAdmin = db.users.some((item) => item.tenantId === user.tenantId && item.role === 'Admin' && item.active)
+      if (!hasAdmin) throw new Error('Tidak ada Admin aktif pada Lembaga ini untuk menyetujui permintaan. Hubungi Admin SiZisNur.')
+      db.accountDeletionRequests ||= []
+      db.accountDeletionRequests.push({
+        id: A.id('ADR'), tenantId: user.tenantId, userId: user.id, userName: A.displayName(user), role: user.role,
+        requestedBy: user.id, requestedAt, status: 'menunggu',
+      })
+      user.deletionRequestedAt = requestedAt
+      auditSecurity('ACCOUNT_DELETION_REQUESTED', `Pengguna ${user.id} mengajukan penghapusan akun; menunggu persetujuan Admin Lembaga ${user.tenantId}.`, user)
+      A.persist()
+      state.modal = null
+      A.render()
+      A.toast('Permintaan penghapusan dicatat pada antrean Admin Lembaga di prototype lokal. Akun tetap aktif sampai ada keputusan.', 'success')
+      return
+    }
+    if (user.role === 'Admin') {
+      const otherAdmins = db.users.filter((item) => item.tenantId === user.tenantId && item.role === 'Admin' && item.active && item.id !== user.id)
+      if (!otherAdmins.length) throw new Error('Akun ini adalah Admin aktif terakhir. Tambahkan atau aktifkan Admin Lembaga lain sebelum menghapus akun ini.')
+    }
+    auditSecurity('ACCOUNT_DELETED', `Pengguna ${user.id} mengonfirmasi penghapusan akun. Akses dinonaktifkan; riwayat operasional tetap dipertahankan.`, user)
+    user.active = false
+    user.deletionStatus = 'deleted'
+    user.photoUrl = ''
+    user.deletedAt = requestedAt
+    user.deletedBy = user.id
+    const linkedAccount = db.accounts?.find((item) => item.userId === user.id)
+    if (linkedAccount) linkedAccount.photoUrl = ''
+    if (user.role === 'Muzakki' && linkedAccount) {
+      linkedAccount.active = false
+      linkedAccount.deletedAt = requestedAt
+    }
+    A.persist()
+    state.modal = null
+    A.logout()
+    A.toast('Akun dinonaktifkan. Anda telah keluar dari SiZisNur.', 'success')
+  }
+  function cancelAccountDeletion() {
+    const user = A.user()
+    if (!user || !isStaffNeedingApproval(user)) throw new Error('Tidak ada permintaan penghapusan Panitia yang dapat dibatalkan.')
+    const request = pendingAccountDeletion(user)
+    if (!request) throw new Error('Permintaan penghapusan tidak ditemukan atau sudah diputuskan.')
+    request.status = 'dibatalkan'
+    request.cancelledAt = A.now()
+    user.deletionRequestedAt = null
+    auditSecurity('ACCOUNT_DELETION_CANCELLED', `Pengguna ${user.id} membatalkan permintaan penghapusan akun ${request.id}.`, user)
+    A.persist()
+    A.render()
+    A.toast('Permintaan penghapusan dibatalkan. Akun tetap aktif.', 'success')
   }
   async function applyVerifiedProfile(user, data, challenges) {
     const name = String(data.name || '').trim()
@@ -319,21 +532,54 @@
       flow?.purpose === 'profile-update' ? 'Verifikasi perubahan profil dan kontak' :
       flow?.purpose === 'account-verify' ? 'Verifikasi kontak akun' : 'Verifikasi kontak'
     const challenge = challenges[0]
-    if (!challenge) return '<div class="alert warn">Sesi verifikasi tidak ditemukan. Mulai kembali proses yang membutuhkan verifikasi.</div>'
+    
+    // Tampilan baru ketika sesi verifikasi tidak ditemukan
+    if (!challenge) {
+      const isLoginScreen = state.page === 'login' && !A.user()
+      const backButton = isLoginScreen
+        ? `<button type="button" class="btn primary" data-auth-view="choose">← Kembali ke halaman masuk</button>`
+        : `<button type="button" class="btn primary" data-auth-action="otp-cancel">← Kembali ke pengaturan akun</button>`
+
+      const emptyState = `
+        <div style="min-height: ${isLoginScreen ? '100vh' : '55vh'}; display: flex; align-items: center; justify-content: center; padding: 1.5rem;">
+          <section class="card" style="max-width: 440px; width: 100%; text-align: center; padding: 2.25rem 1.75rem; margin: auto;">
+            <div style="width: 56px; height: 56px; border-radius: 50%; background: rgba(245, 158, 11, 0.12); color: #d97706; display: flex; align-items: center; justify-content: center; font-size: 1.65rem; margin: 0 auto 1.25rem;">
+              ⚠
+            </div>
+            <h2 style="margin: 0 0 0.5rem; font-size: 1.25rem;">Sesi Verifikasi Tidak Ditemukan</h2>
+            <p class="caption" style="margin: 0 0 1.5rem; line-height: 1.5;">
+              Sesi verifikasi Anda mungkin sudah kedaluwarsa, dibatalkan, atau halaman dimuat ulang. Silakan mulai kembali proses yang membutuhkan verifikasi.
+            </p>
+            <div class="form-actions" style="justify-content: center; margin-top: 0;">
+              ${backButton}
+            </div>
+          </section>
+        </div>`
+
+      return isLoginScreen ? `${emptyState}<div id="modal-root"></div>` : emptyState
+    }
+
     const isEmail = challenge.channel === 'email'
     const contact = maskContact(challenge.destination, isEmail ? 'email' : 'whatsapp')
     const input = isEmail
       ? `<div class="field"><label for="auth-otp-code">Kode verifikasi · ${esc(contact)}</label><input id="auth-otp-code" name="otp" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required autofocus></div>`
-      : `<div class="auth-otp-channel-card"><span class="channel-icon">◉</span><h3>FlowKirim Verify · WhatsApp</h3><p>Permintaan verifikasi simulasi ditujukan ke <b>${esc(contact)}</b>. Selesaikan Tap-to-Verify pada pesan WhatsApp sementara tanpa mengetik kode manual.</p><button class="btn primary" type="button" data-auth-action="otp-tap-open">Tampilkan pesan Tap-to-Verify</button></div>`
-    const heading = isEmail ? 'Periksa pesan email simulasi' : 'Verifikasi lewat WhatsApp'
+      : `<div class="auth-reverse-otp"><span class="channel-icon">◉</span><h3>GOWA · Reverse OTP / Out-of-Band</h3><p>Kode ini dibuat untuk sesi ini dan hanya berlaku 5 menit. Mulai chat dari nomor WhatsApp yang sedang diverifikasi, lalu kirim kode ini ke akun resmi SiZisNur melalui kanal pesan demo.</p><div class="mc-otp-code"><small>KODE REVERSE OTP · RAHASIA SESI</small><strong>${esc(challenge.reverseCode || '••••••')}</strong></div><ol><li>Tekan <b>Buka chat WhatsApp demo</b>.</li><li>Pilih percakapan akun Anda dan kirim tepat 6 digit kode di atas.</li><li>Sistem mencocokkan kode, nomor pengirim, masa berlaku, dan batas percobaan.</li></ol><p class="caption">Kode hanya ditampilkan di halaman verifikasi, bukan dikirim oleh bot. Ini simulasi pesan masuk; tidak ada pesan outbound GOWA yang dikirim.</p></div>`
+    const heading = isEmail ? 'Periksa pesan email simulasi' : 'Mulai verifikasi dari WhatsApp'
     const detail = isEmail
-      ? 'Kode 6 digit muncul pada pop-up pesan SiZisNur dan dapat disalin sekali klik. Pop-up tertutup otomatis setelah 20 detik.'
-      : 'Permintaan FlowKirim Verify ditampilkan sebagai pesan WhatsApp simulasi. Ketuk tombol Tap-to-Verify untuk mengonfirmasi secara instan.'
+      ? 'Kode 6 digit muncul pada pesan email simulasi dan dapat disalin melalui kanal pesan.'
+      : 'Kode ditampilkan pada halaman verifikasi; pengguna memulai chat dan mengirim kode dari nomor yang sedang diverifikasi.'
+    const topCardStyle = !isEmail 
+      ? 'style="background-color: #ecfdf5; border: 1px solid #a7f3d0;"' 
+      : '';
+    const topIconStyle = !isEmail 
+      ? 'style="background-color: #d1fae5; color: #059669;"' 
+      : '';
     const body = `<section class="auth-otp-focus">
-      <div class="auth-otp-channel-card"><span class="channel-icon">${isEmail ? '✉' : '◉'}</span><h3>${heading}</h3><p>${detail}</p><p>Tujuan: <b>${esc(contact)}</b></p></div>
-      <form class="auth-form" data-auth-form="verify-otp">${input}${isEmail ? `<div class="auth-otp-actions"><button class="btn primary" type="submit">Verifikasi</button>` : `<div class="auth-otp-actions">`}<button class="btn" type="button" data-auth-action="otp-resend">${isEmail ? 'Kirim ulang kode' : 'Kirim ulang permintaan WhatsApp'}</button><button class="btn ghost" type="button" data-auth-action="otp-cancel">Batalkan proses</button></div></form>
-      <p class="caption" style="text-align:center">Berlaku 5 menit · maksimal 5 percobaan · maksimal 3 kali kirim ulang · jeda 30 detik.</p>
-      <p class="caption" style="text-align:center">Simulasi lokal. Tidak ada pesan email atau WhatsApp sungguhan yang dikirim; SMS tidak didukung.</p>
+      <div class="auth-otp-channel-card" ${topCardStyle}> <span class="channel-icon" ${topIconStyle}>${isEmail ? '✉' : '📞'}</span> <h3>${heading}</h3> <p>${detail}</p> <p>Tujuan: <b>${esc(contact)}</b></p> </div>
+      <form class="auth-form" data-auth-form="verify-otp">${input}${isEmail ? `<div class="auth-otp-actions"><button class="btn primary" type="submit">Verifikasi</button><button class="btn" type="button" data-auth-action="otp-resend">Kirim ulang kode</button>` : `<div class="auth-otp-actions"><button class="btn primary" type="button" data-open-message-center>Buka chat WhatsApp demo →</button><button class="btn" type="button" data-auth-action="otp-resend">Buat kode baru</button>`}<button class="btn ghost" type="button" data-auth-action="otp-cancel">Batalkan proses</button></div></form>
+      <p class="caption" style="text-align:center">Kode berlaku 5 menit · maksimal 5 percobaan · maksimal 3 kali penerbitan ulang.</p>
+      <p class="caption" style="text-align:center"><button type="button" class="auth-link" data-open-message-center>Periksa kanal pesan Email / WhatsApp demo</button></p>
+      <p class="caption" style="text-align:center">Email tetap menggunakan OTP email simulasi. WhatsApp menggunakan pesan masuk user-initiated. GOWA produksi memerlukan webhook backend untuk memverifikasi sender ID; prototype ini memeriksa nomor kontak lokal. SMS tidak didukung.</p>
     </section>`
     if (state.page === 'login' && !A.user()) return authShell(title, 'Verifikasi diperlukan untuk memastikan kontak aktif yang didaftarkan benar-benar dikuasai pemilik akun.', body)
     return `<section class="card auth-security-flow"><h2>${title}</h2><p>Verifikasi diperlukan untuk melanjutkan proses ini.</p>${body}</section>`
@@ -343,6 +589,14 @@
     if (state.page === 'login' && !A.user()) return authShell('Buat password baru', 'Kode OTP sudah diverifikasi. Buat password baru untuk akun Anda.', body)
     return `<section class="card"><h2>Buat password baru</h2><p>Kode OTP sudah diverifikasi. Buat password baru untuk akun Anda.</p>${body}</section>`
   }
+  function magicLinkConfirmMarkup() {
+    const confirmed = Boolean(state.waMagicLinkConfirmed)
+    const body = confirmed
+      ? '<div class="alert ok"><b>Konfirmasi berhasil.</b><p>Permintaan POST diterima. Anda dapat kembali ke aplikasi asal.</p></div>'
+      : '<div class="alert light">Halaman ini hanya ditampilkan saat tautan dibuka (GET). Token belum diverifikasi dan belum ditandai terpakai.</div><div class="form-actions"><button type="button" class="btn primary" data-auth-action="confirm-wa-magic-link">Konfirmasi</button></div>'
+    return authShell('Konfirmasi verifikasi WhatsApp', 'Periksa konteks permintaan Anda. Verifikasi hanya dilakukan setelah menekan tombol Konfirmasi.',
+      `${body}<p class="caption">Bot pratinjau WhatsApp yang hanya memuat halaman tidak akan menghabiskan token.</p>`)
+  }
   function accountSettingsMarkup() {
     const user = A.user()
     if (!user) return '<div class="alert warn">Akun tidak ditemukan.</div>'
@@ -351,19 +605,22 @@
     const account = db.accounts.find((item) => item.userId === user.id)
     const emailVerified = Boolean(user.emailVerifiedAt)
     const phoneVerified = Boolean(user.phoneVerifiedAt)
+    const currentPhotoUrl = (() => { try { return normalizeProfilePhotoUrl(user.photoUrl) } catch (_) { return '' } })()
     const socialProviders = ['Google', 'Facebook', 'Microsoft']
     const linkedProviders = user.socialAccounts || []
     const socialMarkup = socialProviders.map((provider) => {
       const linked = linkedProviders.find((item) => item.provider === provider)
       return `<div class="mini-item"><div class="provider-info"><b class="provider-brand"><iconify-icon icon="${provider === 'Google' ? 'logos:google-icon' : provider === 'Facebook' ? 'logos:facebook' : 'logos:microsoft-icon'}" aria-hidden="true"></iconify-icon>${provider}</b><span class="status-badge ${linked ? 'is-linked' : 'is-unlinked'}">${linked   ? `✓ Tertaut · ${esc(new Date(linked.linkedAt || Date.now()).toLocaleDateString('id-ID'))}`   : 'Belum ditautkan'}</span></div><button type="button" class="btn sm" data-auth-link-provider="${provider}" ${linked ? 'disabled' : ''}>${linked ? 'Tertaut' : 'Hubungkan'}</button></div>`;
     }).join('')
-    return `<section class="card"><div class="card-top"><div><h2>Profil dan kontak akun</h2><p class="caption">Setiap perubahan username, nama lengkap, kontak, atau alamat wajib dikonfirmasi melalui satu kanal terpilih pada kontak akun yang sudah terdaftar.</p></div><span class="tag info">${esc(user.role || 'Admin SiZisNur')}</span></div>
+    return `<section class="card profile-photo-card"><div class="card-top"><div><h2>Foto profil</h2><p class="caption">Gunakan URL gambar publik. Prototype tidak mengunggah atau menyimpan file gambar ke server.</p></div><span class="tag info">URL gambar</span></div><div class="profile-photo-layout"><div class="profile-photo-preview">${A.profileAvatarMarkup(user, 'profile-photo-avatar')}<div><b>Pratinjau foto profil</b><small>${currentPhotoUrl ? 'Foto saat ini digunakan sebagai avatar.' : 'Avatar default menggunakan inisial nama akun.'}</small></div></div><form data-auth-form="profile-photo" class="profile-photo-form"><div class="field"><label for="profile-photo-url">URL foto profil</label><input id="profile-photo-url" name="photoUrl" type="url" maxlength="2048" inputmode="url" autocomplete="url" placeholder="https://contoh.com/foto-profil.jpg" value="${esc(currentPhotoUrl)}"></div><p class="caption">Tautan harus dapat diakses melalui browser dan menggunakan http:// atau https://. Rekomendasi: gunakan URL langsung ke gambar JPG, PNG, WEBP, atau AVIF.</p><div class="form-actions"><button type="submit" class="btn primary">Simpan foto profil</button>${currentPhotoUrl ? '<button type="button" class="btn danger" data-auth-action="remove-profile-photo">Hapus foto</button>' : ''}</div></form></div></section>
+      <section class="card"><div class="card-top"><div><h2>Profil dan kontak akun</h2><p class="caption">Setiap perubahan username, nama lengkap, kontak, atau alamat wajib dikonfirmasi melalui satu kanal terpilih pada kontak akun yang sudah terdaftar.</p></div><span class="tag info">${esc(user.role || 'Admin SiZisNur')}</span></div>
       <form data-auth-form="account-profile" ${user.role === 'Muzakki' ? 'data-require-contact="email-or-phone"' : ''}><div class="grid-form">${A.fld('Username *','username',user.username || '','text','required minlength="3" maxlength="30" pattern="[A-Za-z0-9._-]{3,30}" autocomplete="username"')}${A.fld('Nama lengkap *','name',user.name || account?.displayName || '','text','required autocomplete="name"')}${A.fld('Email akun'+(user.role === 'Muzakki' ? ' (opsional)' : ' *'),'email',user.email || account?.email || '','email',user.role === 'Muzakki' ? 'autocomplete="email"' : 'required autocomplete="email"')}${A.fld('Nomor WhatsApp'+(user.scope === 'platform' || user.role === 'Muzakki' ? ' (opsional)' : ' *'),'phone',user.phone || account?.phone || '','tel',user.scope === 'platform' || user.role === 'Muzakki' ? 'autocomplete="tel" placeholder="08xxxxxxxxxx"' : 'required autocomplete="tel" placeholder="08xxxxxxxxxx"')}${A.textarea('Alamat lengkap *','address',user.address || account?.address || '')}</div><div class="alert light">Username hanya boleh berisi huruf, angka, titik, garis bawah, atau tanda hubung (3–30 karakter) dan harus unik secara global. Minimal satu kontak aktif (email atau nomor WhatsApp) wajib tersedia bagi Muzakki. Email dan nomor WhatsApp wajib diisi bagi Panitia. Nomor untuk verifikasi harus terdaftar di WhatsApp; SMS tidak didukung.</div><div class="form-actions"><button class="btn primary" type="submit">Simpan profil · verifikasi</button></div></form>
       <h3>Status verifikasi kontak</h3><div class="mini-list"><div class="mini-item"><span>Email · ${esc(maskContact(user.email, 'email'))}</span><b>${emailVerified ? '<span class="tag ok">Terverifikasi</span>' : '<span class="tag warn">Belum diverifikasi</span>'}</b></div><div class="mini-item"><span>WhatsApp · ${esc(maskContact(user.phone, 'whatsapp'))}</span><b>${user.phone ? (phoneVerified ? '<span class="tag ok">Terverifikasi</span>' : '<span class="tag warn">Belum diverifikasi</span>') : '<span class="tag muted">Belum diisi</span>'}</b></div></div>
       ${((user.email && !emailVerified) || (user.phone && !phoneVerified)) ? '<div class="form-actions"><button type="button" class="btn" data-auth-action="verify-account-contacts">Verifikasi kontak sekarang</button></div>' : ''}</section>
       <section class="card"><h2>Akun tertaut & login cepat</h2><p class="caption">Tautkan akun Google, Facebook, atau Microsoft melalui simulasi persetujuan OAuth2 PocketBase.</p><div class="mini-list">${socialMarkup}</div><div class="alert warn">OAuth2 PocketBase masih simulasi lokal: tidak ada redirect provider, token, endpoint, atau autentikasi PocketBase yang dipanggil.</div></section>
       <section class="card"><h2>Keamanan password</h2><p class="caption">Perubahan password memerlukan password saat ini dan verifikasi melalui satu kanal kontak yang dipilih.</p><form data-auth-form="change-password"><div class="grid-form">${A.fld('Password saat ini *','currentPassword','','password','required autocomplete="current-password"')}${A.fld('Password baru *','password','','password','required minlength="12" autocomplete="new-password"')}${A.fld('Ulangi password baru *','passwordConfirm','','password','required minlength="12" autocomplete="new-password"')}</div><div class="form-actions"><button class="btn primary" type="submit">Ubah password</button><button class="btn ghost" type="button" data-auth-action="forgot-from-account">Lupa password?</button></div></form></section>
-      <div class="alert light">SiZisNur masih berupa prototype browser. OTP demo terlihat pada layar dan data tersimpan di perangkat ini; jangan gunakan data atau password pribadi yang sebenarnya.</div>`
+      <div class="alert light">SiZisNur masih berupa prototype browser. OTP demo terlihat pada layar dan data tersimpan di perangkat ini; jangan gunakan data atau password pribadi yang sebenarnya.</div>
+      ${accountDeletionMarkup(user)}`
   }
   function authShell(title, description, body) {
     return `<div class="auth auth-v2">
@@ -383,7 +640,7 @@
         <button type="button" class="login-back" data-action="back-home">← Kembali ke beranda</button>
         <span class="tag info">AKSES SiZisNur</span><h2>${title}</h2><p>${description}</p>
         ${body}
-        <div class="auth-footnote">Prototype ini menyimpan akun dan hash password di browser perangkat ini. Belum terhubung ke server autentikasi atau penyimpanan lintas perangkat. OAuth2, email, dan WhatsApp pada prototype ini hanya simulasi lokal. Jangan gunakan password penting.</div>
+        <div class="auth-footnote">Prototype ini menyimpan akun dan hash password di browser perangkat ini. Belum terhubung ke server autentikasi atau penyimpanan lintas perangkat. OAuth2, OTP email, dan Reverse OTP WhatsApp tetap simulasi lokal; produksi memerlukan webhook backend GOWA yang memvalidasi sender metadata. Status akun dan alur bisnis pada prototype tetap tersimpan di browser, bukan autentikasi produksi. Jangan gunakan password penting.</div>
       </div></section>
     </div><div id="modal-root"></div>`
   }
@@ -425,16 +682,83 @@
         <div class="form-actions"><button class="btn primary" type="submit">Lanjutkan verifikasi OTP</button></div>
       </form><div class="alert light">Untuk keamanan, pemulihan password harus membuktikan penguasaan kontak akun melalui OTP. Pada simulasi, kode tampil di browser dan tidak benar-benar dikirim.</div>`)
   }
-
   function demoMarkup() {
-    const tenantName = (id) => db.tenants.find((tenant) => tenant.id === id)?.name || 'Belum terhubung lembaga'
-    const userTiles = (db.users || []).filter((user) => user.active).map((user) => `<button type="button" class="auth-demo-tile" data-auth-demo="${esc(user.id)}"><b>${esc(A.displayName(user))}</b><span>${esc(user.role)} · ${esc(tenantName(user.tenantId))}</span><small>${esc(user.email || user.id)}${user.phone ? ` · ${esc(user.phone)}` : ''}</small></button>`).join('')
-    const rootTiles = (db.platformAdmins || []).filter((user) => user.active).map((user) => `<button type="button" class="auth-demo-tile auth-demo-root" data-auth-demo="${esc(user.id)}"><b>${esc(user.name)}</b><span>Admin SiZisNur · Konsol platform</span><small>${esc(user.email || user.id)}</small></button>`).join('')
+    const roleOrder = { Admin: 1, Pengurus: 2, Bendahara: 3, Amil: 4, Operator: 5, Relawan: 6, Muzakki: 7 }
+    const roleClass = (role) => `role-${String(role || 'muzakki').toLowerCase().replace(/[^a-z]/g, '')}`
+    const sortUsers = (list) => list.slice().sort((a, b) =>
+      (roleOrder[a.role] || 99) - (roleOrder[b.role] || 99) || String(a.name).localeCompare(String(b.name))
+    )
+
+    const makeTile = (user, isRoot = false) => {
+      const contact = [user.email, user.phone].filter(Boolean).join(' · ') || user.id
+      const avatar = A.profileAvatarMarkup(user)
+      const badgeLabel = isRoot ? 'Root' : user.role
+      const badgeStyle = isRoot ? 'role-root' : roleClass(user.role)
+      return `<button type="button" class="auth-demo-tile ${isRoot ? 'auth-demo-root' : ''}" data-auth-demo="${esc(user.id)}">
+        ${avatar}
+        <span class="auth-demo-tile-body">
+          <span class="auth-demo-tile-top">
+            <b title="${esc(A.displayName(user))}">${esc(A.displayName(user))}</b>
+            <span class="demo-role-badge ${badgeStyle}">${esc(badgeLabel)}</span>
+          </span>
+          <small title="${esc(contact)}">${esc(contact)}</small>
+        </span>
+      </button>`
+    }
+
+    const activeUsers = (db.users || []).filter((user) => user.active)
+
+    // 1. Kelompokkan akun per Lembaga
+    const tenantSections = (db.tenants || []).map((tenant) => {
+      const memberUserIds = new Set(
+        (db.muzakkiMemberships || []).filter((m) => m.tenantId === tenant.id).map((m) => m.userId)
+      )
+      const usersInTenant = sortUsers(
+        activeUsers.filter((u) =>
+          (u.role !== 'Muzakki' && u.tenantId === tenant.id) ||
+          (u.role === 'Muzakki' && (memberUserIds.has(u.id) || u.tenantId === tenant.id))
+        )
+      )
+      if (!usersInTenant.length) return ''
+      return `<section class="demo-tenant-group">
+        <div class="demo-tenant-group-head">
+          <div>
+            <h4>🏛 ${esc(tenant.name)}</h4>
+            <small>${esc(tenant.publicCode || tenant.id)} · ${usersInTenant.length} akun demo</small>
+          </div>
+          <span class="tag ok">Lembaga</span>
+        </div>
+        <div class="auth-demo-grid">${usersInTenant.map((u) => makeTile(u, false)).join('')}</div>
+      </section>`
+    }).join('')
+
+    // 2. Kelompokkan Muzakki yang belum terhubung lembaga mana pun
+    const linkedMuzakkiIds = new Set((db.muzakkiMemberships || []).map((m) => m.userId))
+    const unlinkedMuzakki = sortUsers(
+      activeUsers.filter((u) => u.role === 'Muzakki' && !linkedMuzakkiIds.has(u.id) && !u.tenantId)
+    )
+    const unlinkedSection = unlinkedMuzakki.length ? `<section class="demo-tenant-group">
+      <div class="demo-tenant-group-head">
+        <div>
+          <h4>👤 Muzakki Mandiri (Belum Terhubung Lembaga)</h4>
+          <small>Untuk menguji alur pendaftaran keanggotaan ke lembaga · ${unlinkedMuzakki.length} akun</small>
+        </div>
+        <span class="tag info">Akun Global</span>
+      </div>
+      <div class="auth-demo-grid">${unlinkedMuzakki.map((u) => makeTile(u, false)).join('')}</div>
+    </section>` : ''
+
+    // 3. Pengelola Platform (Root)
+    const rootTiles = (db.platformAdmins || []).filter((user) => user.active).map((u) => makeTile(u, true)).join('')
+
     return authShell('Akses Demo Langsung', 'Pilih akun contoh untuk langsung membuka dashboard sesuai role. Halaman ini terpisah dari simulasi login email dan password.',
       `<button type="button" class="btn sm ghost" data-auth-view="choose">← Kembali ke pilihan akses</button>
       <div class="alert warn">Akses ini melewati form login hanya untuk demonstrasi dan pengujian antarmuka. Jangan gunakan sebagai mekanisme akses produksi.</div>
-      <h3 class="auth-section-heading">Akun pengguna lembaga</h3><div class="auth-demo-grid">${userTiles || '<p class="empty">Belum ada akun demo.</p>'}</div>
-      <h3 class="auth-section-heading">Pengelola platform</h3><div class="auth-demo-grid">${rootTiles || '<p class="empty">Belum ada akun platform.</p>'}</div>`)
+      <section class="auth-demo-mailbox"><div><span class="auth-demo-mailbox-icon">✉</span><div><b>Kanal pesan pengguna · Simulasi</b><p>Buka kotak Email atau WhatsApp untuk meninjau Email OTP, WhatsApp Reverse OTP, struk transaksi, kartu, dan pesan sistem sesuai kontak demo.</p></div></div><button type="button" class="btn primary" data-open-message-center>Buka kanal pesan demo →</button></section>
+      <h3 class="auth-section-heading">Akun pengguna lembaga</h3>
+      ${tenantSections || unlinkedSection ? `${tenantSections}${unlinkedSection}` : '<p class="empty">Belum ada akun demo.</p>'}
+      <h3 class="auth-section-heading">Pengelola platform</h3>
+      <div class="auth-demo-grid">${rootTiles || '<p class="empty">Belum ada akun platform.</p>'}</div>`)
   }
   function registerMuzakkiMarkup() {
     return authShell('Daftar akun Muzakki', 'Buat akun pribadi terlebih dahulu. Pemilihan dan pendaftaran lembaga dilakukan setelah berhasil login.',
@@ -505,17 +829,33 @@
     return chooseMarkup()
   }
 
+  function restoreAuthMagicLinkCountdown() {
+    const challenge = findFlowChallenges()[0]
+    const remaining = retryAfterSeconds(challenge)
+    if (challenge?.channel === 'whatsapp' && remaining > 0) waMagicLinkClient().startCountdown(remaining)
+  }
+
   const previousRender = A.render
   A.set('render', function renderWithAuthFlow() {
+    if (state.page === 'wa-magic-link-confirm') {
+      const root = $('app')
+      if (root) root.innerHTML = magicLinkConfirmMarkup()
+      const modalRoot = $('modal-root')
+      if (modalRoot) modalRoot.innerHTML = ''
+      return
+    }
     if (state.page === 'login' && !A.user()) {
       document.body.classList.toggle('dark', window.localStorage?.getItem('sizisnur_theme') === 'dark')
       const root = $('app')
       if (root) root.innerHTML = authMarkup()
       const modalRoot = $('modal-root')
       if (modalRoot) modalRoot.innerHTML = ''
+      restoreAuthMagicLinkCountdown()
       return
     }
-    return previousRender()
+    const result = previousRender()
+    restoreAuthMagicLinkCountdown()
+    return result
   })
 
   function switchView(view) {
@@ -612,7 +952,23 @@
       throw new Error('Sesi verifikasi sudah kedaluwarsa. Kirim ulang permintaan untuk melanjutkan.')
     }
     if (challenge.channel === 'whatsapp') {
-      if (formData.tapVerified !== 'yes') throw new Error('Gunakan Tap-to-Verify WhatsApp untuk menyelesaikan verifikasi.')
+      const supplied = String(formData.reverseOtp || formData.code || '').trim().toUpperCase()
+      const sender = fmtPhone(formData.senderDestination || '')
+      const destination = fmtPhone(challenge.destination || '')
+      if (!sender || sender !== destination) {
+        challenge.attempts += 1
+        if (challenge.attempts >= challenge.maxAttempts) { challenge.status = 'locked'; challenge.reverseCode = null }
+        A.persist()
+        A.render()
+        throw new Error(challenge.status === 'locked' ? 'Batas 5 percobaan verifikasi tercapai. Mulai ulang proses.' : 'Nomor pengirim WhatsApp tidak cocok dengan nomor yang sedang diverifikasi.')
+      }
+      if (!/^\d{6}$/.test(supplied) || supplied !== String(challenge.reverseCode || '')) {
+        challenge.attempts += 1
+        if (challenge.attempts >= challenge.maxAttempts) { challenge.status = 'locked'; challenge.reverseCode = null }
+        A.persist()
+        A.render()
+        throw new Error(challenge.status === 'locked' ? 'Batas 5 percobaan verifikasi tercapai. Mulai ulang proses.' : 'Kode reverse OTP tidak sesuai. Periksa kembali kode pada halaman verifikasi.')
+      }
     } else {
       const supplied = String(formData.otp || formData.otp_email || '').trim()
       if (supplied !== challenge.code) {
@@ -626,7 +982,9 @@
     challenge.status = 'verified'
     challenge.verifiedAt = A.now()
     challenge.code = null
+    challenge.reverseCode = null
     window.__SIZISNUR_VERIFICATION_SIMULATION?.close?.()
+    window.__SIZISNUR_MESSAGE_CENTER?.markVerificationCompleted?.(challenge.id)
     A.persist()
     if (challenges.some((item) => item.status !== 'verified')) {
       A.render()
@@ -1058,7 +1416,7 @@
     const go = event.target.closest('[data-action="go-login"], [data-action="back-login"]')
     if (go && !A.user()) state.authView = 'choose'
   }, true)
-  document.addEventListener('click', (event) => {
+  document.addEventListener('click', async (event) => {
     const view = event.target.closest('[data-auth-view]')
     if (view) {
       event.preventDefault()
@@ -1071,8 +1429,17 @@
       event.preventDefault()
       const key = action.dataset.authAction
       try {
-        if (key === 'otp-resend') resendOtpFlow()
-        else if (key === 'otp-tap-open') showOtpSimulationMessage(findFlowChallenges()[0])
+        if (key === 'otp-resend') await resendOtpFlow()
+        else if (key === 'confirm-wa-magic-link') {
+          const token = String(state.pendingWaMagicLinkToken || '')
+          if (!token) throw new Error('Token Magic Link tidak ditemukan. Buka kembali tautan verifikasi terbaru.')
+          const result = await Promise.resolve(waMagicLinkClient().confirmMagicLink({ token }))
+          if (result.status !== 200 || result.data?.verified !== true) throw new Error(result.data?.message || 'Konfirmasi Magic Link gagal.')
+          state.pendingWaMagicLinkToken = ''
+          state.waMagicLinkConfirmed = true
+          A.render()
+          A.toast('Magic Link berhasil dikonfirmasi melalui POST.', 'success')
+        }
         else if (key === 'otp-channel-email' || key === 'otp-channel-whatsapp') chooseOtpChannel(key.endsWith('email') ? 'email' : 'whatsapp')
         else if (key === 'otp-choice-cancel') { state.authPendingOtpFlow = null; state.modal = null; A.render() }
         else if (key === 'otp-cancel') {
@@ -1095,6 +1462,32 @@
           const user = A.user()
           startOtpFlow({ purpose: 'password-reset', user, channels: contactChannels(user, false), role: user?.role === 'Muzakki' ? 'muzakki' : 'panitia', origin: 'account' })
           A.toast('Pilih satu kanal kontak untuk verifikasi pemulihan password.', 'success')
+        } else if (key === 'remove-profile-photo') {
+          A.modal('Hapus foto profil', `<div class="alert warn">Foto profil yang tersimpan akan dihapus dari akun ini. Avatar akan kembali menampilkan inisial nama seperti sebelumnya.</div><div class="form-actions"><button type="button" class="btn" data-auth-action="cancel-profile-photo-removal">Batal</button><button type="button" class="btn danger" data-auth-action="confirm-remove-profile-photo">Ya, hapus foto</button></div>`)
+        } else if (key === 'cancel-profile-photo-removal') {
+          state.modal = null; A.render()
+        } else if (key === 'confirm-remove-profile-photo') {
+          const user = A.user()
+          if (!user) throw new Error('Sesi akun tidak ditemukan.')
+          setProfilePhoto(user, '')
+        } else if (key === 'request-account-deletion') {
+          const user = A.user()
+          if (!user || user.scope === 'platform') throw new Error('Penghapusan akun tidak tersedia pada konteks ini.')
+          const impact = isStaffNeedingApproval(user)
+            ? 'Permintaan akan dikirim kepada Admin Lembaga ini. Akun tetap aktif sampai Admin menyetujui atau menolak permintaan. Setelah disetujui, akses login dinonaktifkan; catatan transaksi, shift, setoran, distribusi, dan audit tetap disimpan.'
+            : user.role === 'Admin'
+              ? 'Akun Admin ini akan langsung dinonaktifkan, URL foto profil dihapus, dan sesi akan diakhiri. Lembaga beserta data operasionalnya tidak dihapus. Penghapusan ditolak bila tidak ada Admin aktif lain.'
+              : 'Akun Muzakki akan dinonaktifkan untuk semua Lembaga yang terhubung dan URL foto profil dihapus. Membership, kartu, identitas person, transaksi, dan riwayat ZIS tetap disimpan oleh Lembaga sebagai catatan historis.'
+          A.modal('Konfirmasi penghapusan akun', `<form data-auth-form="delete-account-confirm"><div class="alert warn"><b>Periksa dampak sebelum melanjutkan</b><p>${esc(impact)}</p><p>Tindakan ini tidak menghapus data operasional lembaga maupun catatan audit. Prototype hanya menyimpan status di browser lokal dan tidak mengirim permintaan ke server.</p></div><div class="field"><label for="delete-account-password">Password saat ini</label><input id="delete-account-password" name="currentPassword" type="password" autocomplete="current-password" required></div><div class="field"><label for="delete-account-phrase">Ketik HAPUS AKUN untuk mengonfirmasi</label><input id="delete-account-phrase" name="confirmPhrase" type="text" autocomplete="off" pattern="HAPUS AKUN" required></div><div class="form-actions"><button type="button" class="btn" data-auth-action="cancel-account-deletion-confirm">Batal</button><button type="submit" class="btn danger">Konfirmasi penghapusan</button></div></form>`, true)
+        } else if (key === 'cancel-account-deletion-confirm') {
+          state.modal = null; A.render()
+        } else if (key === 'cancel-account-deletion') {
+          A.modal('Batalkan permintaan penghapusan?', `<div class="alert light">Permintaan akan ditandai dibatalkan dan akun Anda tetap aktif seperti biasa.</div><div class="form-actions"><button type="button" class="btn" data-auth-action="cancel-account-deletion-confirmation">Kembali</button><button type="button" class="btn danger" data-auth-action="confirm-cancel-account-deletion">Ya, batalkan permintaan</button></div>`)
+        } else if (key === 'cancel-account-deletion-confirmation') {
+          state.modal = null; A.render()
+        } else if (key === 'confirm-cancel-account-deletion') {
+          state.modal = null
+          cancelAccountDeletion()
         }
       } catch (error) { A.toast(error.message || String(error), 'error') }
       return
@@ -1176,6 +1569,8 @@
         A.persist(); A.render(); A.toast('Password berhasil diatur ulang. Silakan login menggunakan password baru.', 'success')
       }
       else if (form.dataset.authForm === 'account-profile') await updateAccountProfile(data)
+      else if (form.dataset.authForm === 'profile-photo') saveProfilePhoto(data)
+      else if (form.dataset.authForm === 'delete-account-confirm') await confirmAccountDeletion(data)
       else if (form.dataset.authForm === 'change-password') await changeAccountPassword(data)
       else if (form.dataset.form === 'user') await savePanitiaAccount(form, data)
       else if (form.dataset.rootForm === 'application-review') await reviewInstitutionApplication(form, data)
@@ -1192,5 +1587,14 @@
     accountSettingsMarkup, contactChannels, startOtpFlow, chooseOtpChannel, completeOtpFlow, resendOtpFlow, completeOAuthSimulation, getOtpChallenges: () => findFlowChallenges(),
     get ready() { return authReady }, defaultPassword,
   }
+  const pendingMagicToken = window.__SIZISNUR_WA_MAGIC_LINK?.readPendingTokenFromUrl?.()
+  if (pendingMagicToken) {
+    state.pendingWaMagicLinkToken = pendingMagicToken
+    state.waMagicLinkConfirmed = false
+    state.page = 'wa-magic-link-confirm'
+    state.authFlow = null
+    state.authPendingOtpFlow = null
+  }
   A.persist()
+  if (pendingMagicToken) A.render()
 })()

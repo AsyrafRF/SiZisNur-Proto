@@ -9,8 +9,10 @@
     '♙': ['mdi:account-outline', '♙'],
     '▦': ['mdi:calendar-month-outline', '▦'],
     '⚙': ['mdi:cog-outline', '⚙'],
+    '⏱': ['iconmind:time-shift-outline-regular', '⏱'],
     '◷': ['mdi:clock-outline', '◷'],
     '♧': ['mdi:account-group-outline', '♧'],
+    '▤+': ['mdi:receipt-text-plus-outline', '▤+'],
     '▤': ['mdi:receipt-text-outline', '▤'],
     '▣': ['mdi:qrcode-scan', '▣'],
     '⇥': ['mdi:tray-arrow-down', '⇥'],
@@ -44,6 +46,7 @@
     '●': ['mdi:circle', '●'],
     '💵': ['mdi:cash-multiple', '💵'],
     '🍚': ['mdi:grain', '🍚'],
+    '👤+': ['akar-icons:person-add', '👤+'],
     '👤': ['mdi:account', '👤'],
     '👪': ['mdi:account-group', '👪'],
     '🤝': ['mdi:handshake-outline', '🤝'],
@@ -55,6 +58,8 @@
     '𓍝': ['energy-icons:scales-20-bold', '𓍝'],
     '🗁': ['iconmind:audit-table-outline-thin', '🗁'],
     '☪': ['carbon:worship-muslim', '☪'],
+    '📞': ['akar-icons:whatsapp-fill', '📞'],
+    '🦫': ['fa7-brands:golang', '🦫'],
   })
 
   const iconEntries = Object.entries(ICONS).sort((a, b) => b[0].length - a[0].length)

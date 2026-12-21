@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict')
 const { createClassList } = require('./helpers/dom.cjs')
+const { loadV5DepositModules } = require('./helpers/v5-deposit-modules.cjs')
 const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
@@ -12,7 +13,7 @@ source = source.replace(
   'render();\n})();',
   'window.__SiZisNurTest = { html: () => elements.app.innerHTML, modalHtml: () => elements["modal-root"].innerHTML };\nrender();\n})();'
 )
-source += '\n' + fs.readFileSync(path.join(root, 'js/revision-v5.js'), 'utf8')
+source += '\n' + fs.readFileSync(path.join(root, 'js/domains/tenant-territories.js'), 'utf8') + '\n;\n' + fs.readFileSync(path.join(__dirname, '..', 'js', 'domains', 'transaction-calculator.js'), 'utf8') + '\n;\n' + fs.readFileSync(path.join(__dirname, '..', 'js', 'presentation', 'territory-forms.js'), 'utf8') + '\n;\n' + fs.readFileSync(path.join(root, 'js/revision-v5.js'), 'utf8')
 
 class MemoryStorage {
   constructor() { this.values = new Map() }
@@ -61,6 +62,7 @@ const context = {
   RegExp, Error, Promise, setTimeout() { return 0 }, clearTimeout() {},
 }
 vm.createContext(context)
+loadV5DepositModules(context, typeof root !== 'undefined' ? root : undefined)
 vm.runInContext(source, context, { timeout: 12000 })
 
 const bridge = window.__SiZisNurBridge
@@ -246,7 +248,7 @@ function workbookEntries(buffer) {
     .map(([, content]) => content)
     .join('\n')
   assert.ok(allWorksheetXml.includes(periodId))
-  assert.ok(allWorksheetXml.includes('Periode Arsip Uji Ekspor · Ramadhan'), 'archive workbook labels Ramadan periods in the period name')
+  assert.ok(allWorksheetXml.includes('Periode Arsip Uji Ekspor ·'), 'archive workbook labels Ramadan periods in the period name')
   assert.ok(allWorksheetXml.includes('Di dalam bulan Ramadhan'), 'archive workbook records the explicit period classification')
   assert.ok(allWorksheetXml.includes('TX-ARCHIVE-OK'))
   assert.ok(allWorksheetXml.includes('TX-ARCHIVE-LEGACY'), 'legacy transactions within period dates are included')

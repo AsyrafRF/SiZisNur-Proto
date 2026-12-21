@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const { createClassList } = require('./helpers/dom.cjs')
+const { loadV5DepositModules } = require('./helpers/v5-deposit-modules.cjs')
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
@@ -11,7 +12,7 @@ source = source.replace(
   'render();\n})();',
   'window.__SiZisNurTest={html:()=>elements.app.innerHTML};\nrender();\nwindow.__SiZisNurBridge.db = window.__SiZisNurBridge.seedMultiTenant();\nwindow.__SiZisNurBridge.persist();\n})();'
 );
-source += '\n' + fs.readFileSync(path.join(root, 'js', 'revision-v5.js'), 'utf8');
+source += '\n' + fs.readFileSync(path.join(root, 'js', 'domains', 'tenant-territories.js'), 'utf8') + '\n;\n' + fs.readFileSync(path.join(__dirname, '..', 'js', 'domains', 'transaction-calculator.js'), 'utf8') + '\n;\n' + fs.readFileSync(path.join(__dirname, '..', 'js', 'presentation', 'territory-forms.js'), 'utf8') + '\n;\n' + fs.readFileSync(path.join(root, 'js', 'revision-v5.js'), 'utf8');
 
 class MemoryStorage {
   constructor() { this.values = new Map(); }
@@ -35,6 +36,7 @@ const context = {
   Intl, Number, String, Object, Array, RegExp, Error, Promise, setTimeout() { return 0; }, clearTimeout() {},
 };
 vm.createContext(context);
+loadV5DepositModules(context, typeof root !== 'undefined' ? root : undefined)
 vm.runInContext(source, context, { timeout: 5000 });
 
 const db = window.__SiZisNurBridge.db;
@@ -245,11 +247,12 @@ for (const prefix of ['self', 'operator']) {
 }
 
 const appSource = fs.readFileSync(path.join(root, 'js', 'revision-v5.js'), 'utf8');
+const calculatorSource = fs.readFileSync(path.join(root, 'js', 'domains', 'transaction-calculator.js'), 'utf8');
 assert.match(appSource, /function maybeConfirmExcess/);
 assert.match(appSource, /function openSelfTransaction\(\)[\s\S]*?transactionCalculatorFields\('self'/);
 assert.match(appSource, /function openOperatorTransactionModal\(\)[\s\S]*?transactionCalculatorFields\('operator'/);
 assert.match(appSource, /__SIZISNUR_OPEN_OPERATOR_TRANSACTION/);
-assert.match(appSource, /function receiptMarkupV5\(tx\)/);
+assert.match(appSource, /function receiptMarkupV5\(tx(?:,\s*interactiveSource\s*=\s*true)?\)/);
 assert.match(appSource, /line\.unitLabel/);
 assert.match(appSource, /function formatInputValue\(input\)/);
 assert.equal((appSource.match(/delete parentForm\.dataset\.excessDecision/g) || []).length, 2, 'editing any shared transaction field must invalidate a previous excess-confirmation choice and require re-confirmation');
@@ -261,7 +264,7 @@ const publicSource = fs.readFileSync(path.join(root, 'js', 'public-intake.js'), 
 assert.match(publicSource, /__SIZISNUR_TRANSACTION_FORM_FIELDS\('public'/);
 assert.match(publicSource, /__SIZISNUR_MAY_CONFIRM_TRANSACTION_EXCESS/);
 assert.match(appSource, /Kelebihan pembayaran/);
-assert.match(appSource, /Pembayaran tidak boleh kurang/);
+assert.match(calculatorSource, /Pembayaran tidak boleh kurang/, 'the extracted transaction domain must retain the original underpayment validation');
 assert.match(appSource, /Ya, alihkan kelebihan menjadi Infak\/Sedekah/);
 assert.match(appSource, /data-excess-action="accept"/);
 assert.match(appSource, /Total kewajiban dalam uang/);
@@ -275,11 +278,11 @@ assert.match(publicSource, /Lembaga/);
 
 // Counter entry opens the exact same multi-line calculator used by Muzakki and public intake.
 const bridge = window.__SiZisNurBridge;
-assert.equal(window.__SIZISNUR_FORMAT_TRANSACTION_SOURCE_LABEL('amil', 'Amil Konter 01'), 'Amil (AK)');
+assert.equal(window.__SIZISNUR_FORMAT_TRANSACTION_SOURCE_LABEL('amil', 'Amil Konter Administrasi'), 'Amil (AKA)');
 assert.equal(window.__SIZISNUR_FORMAT_TRANSACTION_SOURCE_LABEL('operator', 'Operator Penerimaan'), 'Konter (OP)');
 assert.equal(window.__SIZISNUR_FORMAT_TRANSACTION_SOURCE_LABEL('self-service', 'Ahmad Fadli Ramadhan'), 'Mandiri (AFR)');
 assert.equal(window.__SIZISNUR_FORMAT_TRANSACTION_SOURCE_LABEL('public-intake', 'Siti Nur Aisyah'), 'Publik (SNA)');
-assert.equal(window.__SIZISNUR_TRANSACTION_SOURCE_LABEL({ source: 'self-service', tenantId: 'TN-ANNUR', personId: 'PS-01' }), 'Mandiri (MD)', 'legacy self-service transactions derive initials from the Muzakki name');
+assert.equal(window.__SIZISNUR_TRANSACTION_SOURCE_LABEL({ source: 'self-service', tenantId: 'TN-ANNUR', personId: 'PS-01' }), 'Mandiri (MP)', 'legacy self-service transactions derive initials from the Muzakki name');
 const sourceTestAmil = bridge.db.users.find((user) => user.id === 'US-AML' && user.tenantId === 'TN-ANNUR');
 const sourceTestOperator = bridge.db.users.find((user) => user.id === 'US-OPR' && user.tenantId === 'TN-ANNUR');
 const testInitials = (name) => String(name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').match(/[A-Za-z]+/g)?.map((word) => word[0]).join('').toUpperCase() || '—';

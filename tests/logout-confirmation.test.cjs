@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict')
 const { createClassList } = require('./helpers/dom.cjs')
+const { loadV5DepositModules } = require('./helpers/v5-deposit-modules.cjs')
 const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
@@ -11,7 +12,7 @@ source = source.replace(
   'render();\n})();',
   'window.__SiZisNurTest={html:()=>elements.app.innerHTML,modalHtml:()=>elements["modal-root"].innerHTML};\nrender();\n})();'
 )
-for (const file of ['js/revision-v5.js', 'js/platform-admin.js', 'js/prototype-settings.js']) {
+for (const file of ['js/domains/tenant-territories.js', 'js/domains/transaction-calculator.js', 'js/presentation/territory-forms.js', 'js/revision-v5.js', 'js/platform-admin.js', 'js/prototype-settings.js']) {
   source += `\n;\n${fs.readFileSync(path.join(root, file), 'utf8')}`
 }
 
@@ -45,6 +46,7 @@ const context = {
   setTimeout() { return 0 }, clearTimeout() {},
 }
 vm.createContext(context)
+loadV5DepositModules(context, typeof root !== 'undefined' ? root : undefined)
 vm.runInContext(source, context, { timeout: 15000 })
 
 const bridge = window.__SiZisNurBridge
@@ -144,7 +146,7 @@ function assertConfirmationOpen(actorLabel) {
   bridge.db.platformSettings.maintenanceMode = true
   bridge.login('US-ADM')
   bridge.render()
-  assert.match(app.html(), /tenant-access-block[\s\S]*data-action="logout"/, 'tenant maintenance screen exposes logout')
+  assert.match(app.html(), /sn-maintenance-page[\s\S]*data-action="logout"/, 'tenant maintenance page exposes logout')
   await clickAction('logout')
   assertConfirmationOpen('restricted tenant access')
   assert.ok(bridge.session, 'restricted-screen confirmation must not immediately end the session')

@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict')
 const { createClassList } = require('./helpers/dom.cjs')
+const { loadV5DepositModules } = require('./helpers/v5-deposit-modules.cjs')
 const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
@@ -11,7 +12,7 @@ source = source.replace(
   'render();\n})();',
   'window.__SiZisNurTest={html:()=>elements.app.innerHTML};\nrender();\n})();'
 )
-for (const file of ['js/revision-v5.js', 'js/platform-admin.js', 'js/public-portal.js', 'js/prototype-settings.js']) {
+for (const file of ['js/domains/tenant-territories.js', 'js/domains/transaction-calculator.js', 'js/presentation/territory-forms.js', 'js/revision-v5.js', 'js/platform-admin.js', 'js/public-portal.js', 'js/prototype-settings.js']) {
   source += `\n;\n${fs.readFileSync(path.join(root, file), 'utf8')}`
 }
 
@@ -43,6 +44,7 @@ const context = {
   setTimeout() { return 0 }, clearTimeout() {},
 }
 vm.createContext(context)
+loadV5DepositModules(context, typeof root !== 'undefined' ? root : undefined)
 vm.runInContext(source, context, { timeout: 15000 })
 
 const A = window.__SiZisNurBridge
@@ -60,7 +62,7 @@ assert.ok(A.db.users.some((item) => item.tenantId === 'TN-ANNUR' && item.role ==
 assert.ok(A.db.users.some((item) => item.tenantId === 'TN-ANNUR' && item.role === 'Muzakki'), 'default seed retains the Muzakki login')
 assert.ok(A.db.muzakki.length > 0, 'default seed retains existing Muzakki records')
 assert.ok(A.db.accounts.length > 0, 'default seed retains Muzakki account profiles')
-for (const key of ['periods', 'transactions', 'deposits', 'allocations', 'distributions', 'schedule', 'notifications', 'audit', 'batches', 'shiftSessions', 'corrections', 'journalEntries', 'syncQueue', 'periodReports', 'publicIntakeLinks', 'authOtpChallenges']) {
+for (const key of ['periods', 'transactions', 'deposits', 'allocations', 'distributions', 'schedule', 'notifications', 'notificationCampaigns', 'audit', 'batches', 'shiftSessions', 'corrections', 'journalEntries', 'syncQueue', 'periodReports', 'publicIntakeLinks', 'authOtpChallenges']) {
   assert.deepEqual(Array.from(A.db[key] || []), [], `default ${key} collection should start empty`)
 }
 assert.equal(A.db.applications.length, 0)
@@ -200,7 +202,7 @@ assert.deepEqual(A.db.tenants.map((item) => item.id).sort(), ['TN-ALHIKMAH', 'TN
 assert.equal(A.db.applications.length, 0, 'the Multi-Lembaga preset starts with no sample application requests')
 assert.equal(A.db.datasetProfile, 'multi-tenant')
 assert.deepEqual(A.db.periods, [], 'Multi-Lembaga has no active or draft periods')
-for (const key of ['transactions', 'deposits', 'allocations', 'distributions', 'schedule', 'notifications', 'audit', 'batches', 'shiftSessions', 'corrections', 'journalEntries', 'syncQueue', 'periodReports', 'publicIntakeLinks', 'authOtpChallenges']) {
+for (const key of ['transactions', 'deposits', 'allocations', 'distributions', 'schedule', 'notifications', 'notificationCampaigns', 'audit', 'batches', 'shiftSessions', 'corrections', 'journalEntries', 'syncQueue', 'periodReports', 'publicIntakeLinks', 'authOtpChallenges']) {
   assert.deepEqual(Array.from(A.db[key] || []), [], `Multi-Lembaga ${key} collection should be empty`)
 }
 assert.equal(A.db.mustahiks.length, 129)

@@ -1,9 +1,9 @@
 # Portal Zakat Publik & Pendataan Mandiri — Evaluasi Prototype
 
 **Status: TAHAP EVALUASI SIMULASI. BUKAN IMPLEMENTASI PRODUKSI.**  
-Tanggal pembaruan: 14 Desember 2026
+Tanggal pembaruan: 16 Desember 2026
 
-> Portal ini belum menggunakan backend standar aman produksi. Seluruh data berada pada `localStorage` browser, challenge verifikasi dibuat lokal dan data tidak disinkronkan ant perangkat. Email menggunakan pop-up pesan sementara dengan kode enam digit dan tombol salin satu klik; WhatsApp menggunakan simulasi FlowKirim Verify Tap-to-Verify tanpa kode manual. Tidak ada pesan email atau WhatsApp sungguhan yang dikirim. SMS tidak didukung untuk verifikasi. Gunakan data sintetis saja; jangan masukkan data warga, kontak, alamat, ataupun transaksi nyata. Fitur ini tidak menerima atau memproses pembayaran uang/beras sungguhan.
+> Portal ini belum menggunakan backend standar aman produksi. Seluruh data berada pada `localStorage` browser, challenge verifikasi dibuat lokal dan data tidak disinkronkan ant perangkat. Email menggunakan pop-up pesan sementara dengan kode enam digit dan tombol salin satu klik; WhatsApp memakai Reverse OTP: kode ditampilkan pada halaman verifikasi lalu pengguna mengirimkannya dari chat WhatsApp melalui Kanal Pesan Demo. Tidak ada pesan email atau WhatsApp sungguhan yang dikirim. SMS tidak didukung untuk verifikasi. Gunakan data sintetis saja; jangan masukkan data warga, kontak, alamat, ataupun transaksi nyata. Fitur ini tidak menerima atau memproses pembayaran uang/beras sungguhan.
 
 ## 1. Tujuan dan ruang lingkup
 
@@ -23,7 +23,7 @@ Penanda berikut tampil pada halaman manajemen, halaman publik, banner cetak, dan
 
 - `TAHAP EVALUASI SIMULASI`.
 - Belum menggunakan backend standar aman produksi.
-- Verifikasi hanya simulasi lokal; pop-up email dan pesan WhatsApp Tap-to-Verify tidak mengirim pesan sungguhan. SMS tidak didukung.
+- Verifikasi hanya simulasi lokal; pop-up email dan pesan masuk WhatsApp Reverse OTP tidak terhubung ke provider sungguhan. SMS tidak didukung.
 - Data tersimpan lokal pada browser dan tidak dibagikan ant perangkat.
 - Bukti yang dibuat adalah struk rencana simulasi, bukan bukti pembayaran resmi.
 - Dilarang memasukkan data pribadi atau transaksi nyata.
@@ -73,13 +73,13 @@ Token demo dibuat memakai `crypto.getRandomValues` di browser dan disimpan sebag
 ### Langkah 2 — Verifikasi kontak simulasi
 
 - **Email:** kode OTP enam digit dihasilkan lokal menggunakan Web Crypto dan muncul di pop-up pesan email simulasi. Pop-up tertutup otomatis setelah 20 detik; tombol **Salin kode** menyalin kode dengan satu klik. Pengguna dapat membuka ulang pesan dari halaman verifikasi.
-- **WhatsApp:** simulasi FlowKirim Verify menampilkan pesan sementara berisi tombol **Tap-to-Verify**. Satu ketukan menyelesaikan verifikasi tanpa mengetik kode manual.
-- Hanya satu challenge dibuat untuk kanal pilihan. Kanal lain tidak menerima kode atau permintaan verifikasi.
-- Challenge berlaku 5 menit, maksimal 5 percobaan, maksimal 3 kali kirim ulang dengan jeda 30 detik.
+- **WhatsApp:** pengguna menekan **Kirim Link WA**; frontend mengirim permintaan ke backend, membaca `retry_after` baik pada HTTP 200 maupun 429, menonaktifkan tombol, dan menampilkan countdown. Prototype memperlihatkan modal pesan simulasi dengan tombol **Buka tautan verifikasi**, lalu halaman konfirmasi dengan tombol **Konfirmasi**. Hanya tombol Konfirmasi yang melakukan POST; GET biasa tidak mengonsumsi token.
+- Hanya satu challenge dibuat untuk kanal pilihan. Kanal lain tidak menerima kode atau permintaan verifikasi. Untuk WhatsApp, request dan confirm dipisah menjadi dua endpoint backend.
+- Challenge berlaku 5 menit, maksimal 5 percobaan, dan maksimal 3 kali kirim ulang. Cooldown WhatsApp mengikuti `retry_after` dari respons backend; contoh simulasi adapter adalah 60 detik. Cooldown email tetap mengikuti aturan OTP email.
 - Sesi setelah verifikasi berlaku 10 menit pada memori halaman.
 - Ubah data atau mulai ulang mengharuskan pembuatan challenge baru.
 
-Ini hanya simulasi antarmuka. Tidak ada pengiriman email atau WhatsApp sungguhan, tidak ada SMS OTP, dan status lokal bukan bukti penguasaan kontak pada perangkat lain.
+Ini masih simulasi antarmuka pada build saat ini. Tidak ada pengiriman email atau WhatsApp sungguhan karena backend/GOWA belum dikonfigurasi. Pada produksi, GOWA hanya dipanggil backend; token disimpan dalam bentuk hash, GET halaman bersifat read-only, dan POST Konfirmasi melakukan konsumsi token secara atomik. Status lokal bukan bukti penguasaan kontak pada perangkat lain.
 
 ### Langkah 3 — Pemeriksaan identitas dan transaksi
 
@@ -178,7 +178,7 @@ Pemeriksaan pada browser hanya simulasi. Produksi harus mengulang seluruh pemeri
 | Audit | Record pada localStorage | Dapat diubah oleh pemilik browser |
 | Offline | Shell aplikasi dapat di-cache | Tidak ada sinkronisasi transaksi cloud |
 
-**Cara mengevaluasi di satu perangkat:** login sebagai Admin/Amil/Operator, terbitkan tautan, buka pratinjau pada browser yang sama, isi data sintetis, gunakan OTP yang ditampilkan, buat transaksi, kemudian buka menu transaksi sebagai petugas (tetap pada browser dan dataset yang sama). Untuk meniru perpindahan warga ke petugas, salin link dan buka tab lain pada profil browser yang sama. Jangan menganggap ini uji lintas perangkat.
+**Cara mengevaluasi di satu perangkat:** login sebagai Admin/Amil/Operator, terbitkan tautan, buka pratinjau pada browser yang sama, isi data sintetis, selesaikan OTP email dari pop-up atau WhatsApp Reverse OTP dengan mengirim kode dari kontak yang sama melalui Kanal Pesan Demo, buat transaksi, kemudian buka menu transaksi sebagai petugas (tetap pada browser dan dataset yang sama). Untuk meniru perpindahan warga ke petugas, salin link dan buka tab lain pada profil browser yang sama. Jangan menganggap ini uji lintas perangkat.
 
 ## 8. Persyaratan keamanan dan arsitektur produksi
 
@@ -208,7 +208,7 @@ Semua item berikut merupakan pekerjaan sebelum Portal Zakat Publik boleh dipakai
 
 ### 8.3 OTP dan verifikasi kontak
 
-- Integrasikan provider email dan WhatsApp Business/FlowKirim Verify yang sah; pengiriman dan validasi dilakukan melalui server. SMS bukan kanal verifikasi yang direncanakan pada tahap ini.
+- Integrasikan GOWA melalui backend SiZisNur dengan challenge Reverse OTP (misalnya `POST /api/auth/whatsapp/challenges`) dan webhook inbound (misalnya `POST /api/wa-webhook`). Tidak ada OTP outbound untuk verifikasi akun: pengguna mengirim kode dari chat yang dimulai sendiri. Webhook memvalidasi signature/replay, sender JID/nomor dari metadata provider, challenge, tenant, purpose, TTL, percobaan, dan transisi atomik. Nama endpoint adalah kontrak rancangan, bukan endpoint yang tersedia pada prototype. SMS bukan kanal verifikasi yang direncanakan pada tahap ini.
 - OTP dibuat dengan CSPRNG pada server, di-hash saat disimpan, sekali pakai, maksimum 5 menit, dan terikat pada tujuan, kontak, tenant, serta sesi.
 - Terapkan batas kirim/resend, batas percobaan, cooldown, lockout adaptif, deteksi otomatisasi, dan rate limit per IP, nomor, email, token, serta perangkat.
 - Jangan mengembalikan OTP pada response API; jangan menulis OTP atau isi lengkap pesan ke log.

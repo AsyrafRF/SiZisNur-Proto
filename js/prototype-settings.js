@@ -12,7 +12,7 @@
   const DB_ARRAYS = [
     'tenants', 'applications', 'users', 'platformAdmins', 'platformAudit', 'periods', 'rules', 'ruleHistory',
     'persons', 'muzakki', 'transactions', 'deposits', 'mustahiks', 'allocations', 'distributions',
-    'schedule', 'notifications', 'audit', 'accounts', 'households', 'muzakkiMemberships', 'batches',
+    'schedule', 'notifications', 'notificationCampaigns', 'audit', 'accounts', 'households', 'muzakkiMemberships', 'batches',
     'shiftSessions', 'corrections', 'supportTickets', 'journalEntries', 'syncQueue', 'periodReports',
     'publicIntakeLinks', 'authOtpChallenges', 'areas', 'rws', 'rts',
   ]
@@ -302,7 +302,7 @@
       ['Mustahik', 'mustahiks'], ['Rencana alokasi', 'allocations'], ['Penyaluran', 'distributions'],
       ['Periode', 'periods'], ['Jadwal lama', 'schedule'], ['Penyesuaian', 'corrections'],
       ['Batch penyaluran', 'batches'], ['Shift Amil', 'shiftSessions'], ['Tautan publik', 'publicIntakeLinks'],
-      ['Notifikasi', 'notifications'], ['Catatan audit lembaga', 'audit'], ['Audit platform', 'platformAudit'],
+      ['Notifikasi', 'notifications'], ['Kampanye notifikasi', 'notificationCampaigns'], ['Catatan audit lembaga', 'audit'], ['Audit platform', 'platformAudit'],
       ['Jurnal keuangan', 'journalEntries'],
     ]
     return `${A.boxhead('Pengaturan Prototype', 'Pusat kendali data untuk menjalankan demo, mengembalikan dataset awal, membuat cadangan, dan memindahkan skenario antar perangkat.')}

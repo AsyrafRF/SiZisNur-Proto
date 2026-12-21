@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict')
 const { createClassList } = require('./helpers/dom.cjs')
+const { loadV5DepositModules } = require('./helpers/v5-deposit-modules.cjs')
 const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
@@ -8,7 +9,7 @@ const crypto = require('node:crypto')
 const root = path.resolve(__dirname, '..')
 const appSource = fs.readFileSync(path.join(root, 'js/app.js'), 'utf8')
   .replace('render();\n})();', 'window.__SiZisNurTest={html:()=>elements.app.innerHTML};\nrender();\n})();')
-const extensionFiles = ['js/revision-v5.js', 'js/platform-admin.js', 'js/public-portal.js', 'js/prototype-settings.js']
+const extensionFiles = ['js/domains/tenant-territories.js', 'js/domains/transaction-calculator.js', 'js/presentation/territory-forms.js', 'js/revision-v5.js', 'js/platform-admin.js', 'js/public-portal.js', 'js/prototype-settings.js']
 const extensionSource = extensionFiles.map((file) => fs.readFileSync(path.join(root, file), 'utf8')).join('\n;\n')
 
 class MemoryStorage {
@@ -37,6 +38,7 @@ function createRuntime(localValues = new Map()) {
     TextEncoder, setTimeout() { return 0 }, clearTimeout() {}, navigator: { onLine: true, userAgent: 'prototype-test' },
   }
   vm.createContext(context)
+loadV5DepositModules(context, typeof root !== 'undefined' ? root : undefined)
   vm.runInContext(appSource + '\n;\n' + extensionSource, context, { timeout: 12000 })
   return { window, context, localStorage, sessionStorage, elements, listeners, A: window.__SiZisNurBridge, settings: window.__SIZISNUR_PROTOTYPE_SETTINGS, platform: window.__SIZISNUR_PLATFORM_ADMIN }
 }
@@ -54,7 +56,7 @@ assert.ok(A.db.users.some((user) => user.tenantId === 'TN-ANNUR' && user.role ==
 assert.ok(A.db.muzakki.length > 0, 'An-Nur Muzakki records are retained')
 assert.ok(A.db.accounts.length > 0, 'Muzakki account profiles are retained')
 assert.deepEqual([...new Set(A.db.mustahiks.map((item) => item.tenantId))], ['TN-ANNUR'])
-for (const key of ['periods', 'transactions', 'deposits', 'allocations', 'distributions', 'schedule', 'notifications', 'audit', 'batches', 'shiftSessions', 'corrections', 'journalEntries', 'syncQueue', 'periodReports', 'publicIntakeLinks', 'authOtpChallenges']) {
+for (const key of ['periods', 'transactions', 'deposits', 'allocations', 'distributions', 'schedule', 'notifications', 'notificationCampaigns', 'audit', 'batches', 'shiftSessions', 'corrections', 'journalEntries', 'syncQueue', 'periodReports', 'publicIntakeLinks', 'authOtpChallenges']) {
   assert.deepEqual(Array.from(A.db[key] || []), [], `default dataset workspace collection ${key} should start empty`)
 }
 
@@ -95,7 +97,7 @@ assert.ok(A.db.users.some((user) => user.tenantId === 'TN-ALHIKMAH' && user.role
 assert.ok(A.db.muzakki.length > 0, 'existing tenant Muzakki records remain in the multi-tenant preset')
 assert.ok(A.db.accounts.length > 0, 'existing Muzakki account profiles remain in the multi-tenant preset')
 assert.deepEqual([...new Set(A.db.mustahiks.map((item) => item.tenantId))], ['TN-ANNUR'])
-for (const key of ['periods', 'transactions', 'deposits', 'allocations', 'distributions', 'schedule', 'notifications', 'audit', 'batches', 'shiftSessions', 'corrections', 'journalEntries', 'syncQueue', 'periodReports', 'publicIntakeLinks', 'authOtpChallenges']) {
+for (const key of ['periods', 'transactions', 'deposits', 'allocations', 'distributions', 'schedule', 'notifications', 'notificationCampaigns', 'audit', 'batches', 'shiftSessions', 'corrections', 'journalEntries', 'syncQueue', 'periodReports', 'publicIntakeLinks', 'authOtpChallenges']) {
   assert.deepEqual(Array.from(A.db[key] || []), [], `multi-tenant dataset workspace collection ${key} should start empty`)
 }
 verifyRole('US-T2', ['dashboard', 'tenant', 'users', 'periods', 'settings', 'schedule', 'transactions'], adminForbidden, 'Admin Al-Hikmah')
@@ -125,8 +127,8 @@ assert.ok(!reloaded.A.db.users.some((user) => user.id === 'US-REL'), 'the delete
 
 // A standalone Muzakki account remains usable after clearing all institutions and gets a clear explanation.
 const emptyDb = reloaded.A.db
-emptyDb.users.push({ id: 'US-MZK-EMPTY', tenantId: null, name: 'Muzakki Tanpa Lembaga', role: 'Muzakki', email: 'kosong@demo.invalid', active: true })
-emptyDb.accounts.push({ id: 'ACC-MZK-EMPTY', userId: 'US-MZK-EMPTY', displayName: 'Muzakki Tanpa Lembaga', email: 'kosong@demo.invalid', phone: '080000000000', address: 'Alamat demo' })
+emptyDb.users.push({ id: 'US-MZK-EMPTY', tenantId: null, name: 'Muzakki Tanpa Lembaga', role: 'Muzakki', email: 'kosong@sizisnur.test', active: true })
+emptyDb.accounts.push({ id: 'ACC-MZK-EMPTY', userId: 'US-MZK-EMPTY', displayName: 'Muzakki Tanpa Lembaga', email: 'kosong@sizisnur.test', phone: '080000000000', address: 'Alamat demo' })
 reloaded.A.persist()
 for (const page of ['my-zis', 'muzakki-services', 'pay-plan']) {
   reloaded.A.login('US-MZK-EMPTY', false)
@@ -138,9 +140,9 @@ for (const page of ['my-zis', 'muzakki-services', 'pay-plan']) {
 // Creating a new institution after clear creates its own master territory area immediately.
 reloaded.A.login(ROOT_ID, false)
 const tenant = reloaded.platform.makeTenant({
-  name: 'Masjid Baru Uji', email: 'masjid.baru@demo.invalid', phone: '080000000001',
+  name: 'Masjid Baru Uji', email: 'masjid.baru@sizisnur.test', phone: '080000000001',
   address: 'Jalan Uji No. 1', daerah: 'Kawasan Uji', adminName: 'Admin Baru',
-  adminEmail: 'admin.baru@demo.invalid', adminPhone: '081211111001', status: 'aktif', city: 'Kota Uji', province: 'Jawa Barat',
+  adminEmail: 'admin.baru@sizisnur.test', adminPhone: '081211111001', status: 'aktif', city: 'Kota Uji', province: 'Jawa Barat',
 })
 const newArea = reloaded.A.db.areas.find((area) => area.tenantId === tenant.id)
 assert.ok(newArea, 'a new tenant must receive a master area root after data clear')

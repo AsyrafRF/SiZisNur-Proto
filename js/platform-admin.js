@@ -14,6 +14,13 @@
   const ROOT_ID = 'PA-SIZISNUR-ROOT'
   const ROOT_ROLE = 'Admin SiZisNur'
   const ROOT_EMAIL = 'root@sizisnur.demo'
+  const OPERATIONAL_PAGES = new Set([
+    'maintenance', 'dashboard', 'account', 'my-zis', 'muzakki-services', 'pay-plan',
+    'schedule', 'transactions', 'deposits', 'ledger', 'corrections', 'muzakki',
+    'mustahik', 'allocation', 'distribution', 'reports', 'workbook', 'notifications',
+    'public-intake-manager', 'audit', 'tenant', 'users', 'periods', 'settings',
+    'amil-guide', 'prototype', 'help',
+  ])
 
   db.platformAdmins ||= []
   db.platformAudit ||= []
@@ -153,9 +160,9 @@
         </div><div class="form-actions"><button class="btn primary" type="submit">Simpan profil lembaga</button></div></form>
           <div class="mini-list"><div class="mini-item"><span>ID unik lembaga</span><b class="mono">${esc(tenant.publicCode || tenant.id)}</b></div><div class="mini-item"><span>Status</span>${badge(tenant.status)}</div><div class="mini-item"><span>Jumlah pengguna</span><b>${fmt(metrics.users)}</b></div><div class="mini-item"><span>Admin lembaga</span><b>${fmt(metrics.admins)}</b></div></div>
         </section>
-        <section class="card"><h3>Akun Admin lembaga</h3>${admins.length ? A.table(['Nama','Email','Status'], admins.map((user) => [esc(A.displayName(user)),esc(user.email),badge(user.active?'aktif':'nonaktif')])) : '<div class="empty">Belum ada Admin lembaga.</div>'}<div class="alert light">Admin lembaga mengelola tarif, periode, akun panitia, dan operasional lembaganya. Admin SiZisNur tidak mengubah keputusan zakat maupun data transaksi.</div></section>
+        <section class="card"><h3>Akun Admin lembaga</h3>${admins.length ? A.table(['Nama','Email','Status'], admins.map((user) => [A.identityPeekMarkup(user,A.displayName(user)),esc(user.email),badge(user.active?'aktif':'nonaktif')])) : '<div class="empty">Belum ada Admin lembaga.</div>'}<div class="alert light">Admin lembaga mengelola tarif, periode, akun panitia, dan operasional lembaganya. Admin SiZisNur tidak mengubah keputusan zakat maupun data transaksi.</div></section>
       </div>
-      <section class="card"><h3>Ringkasan pengguna lembaga</h3>${A.table(['Nama','Peran','Email','Status'], members.map((user) => [esc(A.displayName(user)),badge(user.role),esc(user.email),badge(user.active?'aktif':'nonaktif')]))}</section>`
+      <section class="card"><h3>Ringkasan pengguna lembaga</h3>${A.table(['Nama','Peran','Email','Status'], members.map((user) => [A.identityPeekMarkup(user,A.displayName(user)),badge(user.role),esc(user.email),badge(user.active?'aktif':'nonaktif')]))}</section>`
   }
 
   function platformApplications() {
@@ -170,19 +177,19 @@
 
   function platformUsers() {
     const rows = db.users.map((user) => [
-      `<b>${esc(A.displayName(user))}</b><div class="tiny mono">${esc(user.id)}</div>`, esc(tenantName(user.tenantId)), badge(user.role), esc(user.email || '—'), badge(user.active ? 'aktif' : 'nonaktif'),
+      `${A.identityPeekMarkup(user,A.displayName(user))}<div class="tiny mono">${esc(user.id)}</div>`, esc(tenantName(user.tenantId)), badge(user.role), esc(user.email || '—'), badge(user.active ? 'aktif' : 'nonaktif'),
       `<button class="btn sm" type="button" data-root-action="user-toggle" data-id="${esc(user.id)}">${user.active ? 'Nonaktifkan' : 'Aktifkan'}</button>`,
     ])
     return `${A.boxhead('Akun Pengguna Lembaga', 'Pantau akun di seluruh lembaga. Akun root dipisahkan dan tidak tercampur dalam daftar pengguna lembaga.')}
       <div class="alert warn">Aksi nonaktifkan akun hanya mengubah status login demo. Tidak menghapus histori aktivitas atau data transaksi.</div>
       <section class="card">${A.table(['Pengguna','Lembaga','Peran','Email','Status','Aksi'], rows, 'Belum ada akun lembaga.')}</section>
-      <section class="card"><h3>Akun root terpisah</h3>${A.table(['Nama','Email','Lingkup','Status'], db.platformAdmins.map((user) => [esc(user.name),esc(user.email),badge('platform / root'),badge(user.active?'aktif':'nonaktif')]))}</section>`
+      <section class="card"><h3>Akun root terpisah</h3>${A.table(['Nama','Email','Lingkup','Status'], db.platformAdmins.map((user) => [A.identityPeekMarkup(user,user.name),esc(user.email),badge('platform / root'),badge(user.active?'aktif':'nonaktif')]))}</section>`
   }
 
   function platformSettings() {
     const settings = rootSetting()
     return `${A.boxhead('Pengaturan Sistem Root', 'Konfigurasi global berlaku lintas lembaga. Tarif zakat dan pengaturan keagamaan tetap diatur oleh Admin masing-masing lembaga.')}
-      <div class="alert light">Mode pemeliharaan memblokir pengguna lembaga dari workspace selama aktif. Admin SiZisNur tetap dapat masuk untuk mengelola sistem.</div>
+      <div class="alert light">Mode pemeliharaan menampilkan halaman khusus pada ruang operasional Panitia dan Muzakki yang sudah terhubung ke Lembaga. Halaman publik dan konsol Admin SiZisNur tetap dapat diakses.</div>
       <section class="card"><form data-root-form="settings-save"><div class="grid-form">
         ${A.fld('Nama platform','platformName',settings.platformName,'text','required')}
         ${A.fld('Email dukungan','supportEmail',settings.supportEmail,'email')}
@@ -202,13 +209,13 @@
 
   function rootAccount() {
     return `${A.boxhead('Akun Admin SiZisNur', 'Akun platform berdiri sendiri dan tidak terikat pada lembaga tertentu.')}
-      ${window.__SIZISNUR_AUTH?.accountSettingsMarkup?.() || '<div class="alert warn">Modul keamanan akun belum siap. Muat ulang prototype.</div>'}
+      ${window.__SIZISNUR_AUTH?.accountSettingsMarkup?.() || '<div class="alert warn">Modul keamanan akun belum siap. Muat ulang halaman aplikasi.</div>'}
       <section class="card"><h3>Pemisahan kewenangan</h3><div class="mini-list"><div class="mini-item"><span>ID akun</span><b class="mono">${esc(rootUser()?.id || '—')}</b></div><div class="mini-item"><span>Role</span>${badge(ROOT_ROLE)}</div><div class="mini-item"><span>Lingkup</span>${badge('Global / platform')}</div><div class="mini-item"><span>Lembaga terkait</span><b>Tidak ada</b></div></div><div class="alert warn">Akun root demo terpisah dari akun lembaga. Seluruh verifikasi dan pemulihan di sini tetap simulasi browser.</div></section>`
   }
 
   function platformAudit() {
     return `${A.boxhead('Audit Aktivitas Platform', 'Mencatat perubahan yang dilakukan melalui konsol Admin SiZisNur. Audit root dipisahkan dari audit operasional lembaga.')}
-      <section class="card">${A.table(['Waktu','Aktor','Aktivitas','Rincian'], db.platformAudit.map((item) => [date(item.at),esc(item.actorName),badge(item.type),esc(item.detail)]), 'Belum ada aktivitas root.')}</section>`
+      <section class="card">${A.table(['Waktu','Aktor','Aktivitas','Rincian'], db.platformAudit.map((item) => [date(item.at),A.identityPeekUser(item.actorId,item.actorName),badge(item.type),esc(item.detail)]), 'Belum ada aktivitas root.')}</section>`
   }
 
   const SUPPORT_STATUS_LABELS = {
@@ -388,6 +395,50 @@
     root.innerHTML = `<div class="tenant-access-block"><section class="card"><img src="assets/sizisnur-logo-mark.png" alt="Logo SiZisNur"><span class="tag warn">AKSES LEMBAGA DIBATASI</span><h1>${esc(tenant?.name || 'Lembaga')}</h1><p>${esc(message)}</p><p>Status lembaga: <b>${esc(tenant?.status || 'tidak tersedia')}</b></p><button type="button" class="btn primary" data-action="logout">Keluar dari akun</button></section></div><div id="modal-root"></div>`
   }
 
+  let maintenanceReturnPage = null
+
+  function renderMaintenancePage(tenant, message) {
+    const root = $('app')
+    if (!root) return
+    const tenantLabel = tenant?.name ? `<span>${esc(tenant.name)}</span>` : ''
+    document.body.classList.toggle('dark', window.localStorage.getItem('sizisnur_theme') === 'dark')
+    root.innerHTML = `<div class="sn-maintenance-page">
+      <header class="sn-maintenance-header">
+        <a class="sn-maintenance-brand" href="/" aria-label="SiZisNur">
+          <img src="assets/sizisnur-logo-mark.png" alt="Logo SiZisNur">
+          <span><b>SiZis<span>Nur</span></b><small>Sistem Informasi Zakat, Infak &amp; Sedekah</small></span>
+        </a>
+        <span class="sn-maintenance-status"><i aria-hidden="true"></i> PEMELIHARAAN AKTIF</span>
+      </header>
+      <main class="sn-maintenance-main">
+        <section class="sn-maintenance-copy" aria-labelledby="sn-maintenance-title">
+          <span class="sn-maintenance-eyebrow">LAYANAN OPERASIONAL SEMENTARA JEDA</span>
+          <h1 id="sn-maintenance-title">Kami sedang merawat <span>layanan SiZisNur.</span></h1>
+          <p class="sn-maintenance-description">Akses operasional untuk Panitia dan Muzakki sedang dijeda sementara karena platform berada dalam mode pemeliharaan. Kami akan membuka kembali layanan setelah proses pemeliharaan selesai.</p>
+          <div class="sn-maintenance-message">
+            <span class="sn-maintenance-message-icon" aria-hidden="true">✦</span>
+            <div><strong>PESAN DARI ADMIN SIZISNUR</strong><p>${esc(message || 'Layanan operasional SiZisNur sedang dalam pemeliharaan. Silakan periksa kembali nanti.')}</p></div>
+          </div>
+          ${tenantLabel ? `<div class="sn-maintenance-points"><span>Konteks lembaga: ${tenantLabel}</span><span>Data operasional tidak dihapus oleh halaman ini</span></div>` : `<div class="sn-maintenance-points"><span>Layanan Panitia</span><span>Layanan Muzakki</span></div>`}
+          <div class="sn-maintenance-actions">
+            <button type="button" class="sn-maintenance-button" data-maintenance-action="reload">Periksa kembali <span aria-hidden="true">↻</span></button>
+            <button type="button" class="sn-maintenance-button secondary" data-action="logout">Keluar dari akun</button>
+          </div>
+          <p class="sn-maintenance-note">Status pemeliharaan dikelola secara terpusat oleh Admin SiZisNur. Halaman publik dan konsol Admin SiZisNur tidak termasuk area operasional yang dijeda.</p>
+        </section>
+        <div class="sn-maintenance-art" aria-hidden="true">
+          <div class="sn-maintenance-art-glow"></div>
+          <div class="sn-maintenance-orbit a"></div><div class="sn-maintenance-orbit b"></div><div class="sn-maintenance-orbit c"></div>
+          <div class="sn-maintenance-emblem"><img src="assets/sizisnur-logo-mark.png" alt=""><strong>SiZis<span>Nur</span></strong><small>AMANAH · TERTATA · TERBUKA</small></div>
+          <span class="sn-maintenance-spark a">✦</span><span class="sn-maintenance-spark b">✧</span>
+          <span class="sn-maintenance-tool">⚙</span>
+          <div class="sn-maintenance-art-caption"><i></i> Menjaga layanan tetap tertata</div>
+        </div>
+      </main>
+      <footer class="sn-maintenance-footer"><span>© 2026 SiZisNur · Prototype dalam pengembangan</span><strong>Belum menerima ZIS atau transaksi nyata.</strong></footer>
+    </div>`
+  }
+
   A.set('render', () => {
     refreshDatabaseReference()
     // Block the legacy public approval screen even if someone sets the old route manually.
@@ -397,15 +448,32 @@
       state.platformTab ||= 'overview'
       return renderRoot()
     }
+
     const user = A.user()
-    if (user && user.tenantId) {
-      const tenant = db.tenants.find((item) => item.id === (A.session?.tenantId || user.tenantId))
-      if (rootSetting().maintenanceMode) {
-        return renderTenantBlocked(tenant, rootSetting().maintenanceMessage || 'Sistem sedang dalam pemeliharaan.')
-      }
-      if (tenant && tenant.status !== 'aktif') {
-        return renderTenantBlocked(tenant, 'Akses lembaga sedang ditangguhkan oleh pengelola platform. Hubungi Admin SiZisNur melalui kanal dukungan resmi.')
-      }
+    // Muzakki accounts are global; their active institution context is held by membership/session,
+    // not necessarily on user.tenantId. Use the existing V5 tenant resolver for both actor groups.
+    const tenantId = user ? (A.tenantId?.() || A.session?.tenantId || user.tenantId || null) : null
+    const tenant = tenantId ? db.tenants.find((item) => item.id === tenantId) : null
+    const maintenanceActive = Boolean(user && tenant && rootSetting().maintenanceMode)
+    const shouldShowMaintenance = maintenanceActive &&
+      (state.page === 'maintenance' || OPERATIONAL_PAGES.has(state.page))
+
+    if (shouldShowMaintenance) {
+      if (state.page !== 'maintenance') maintenanceReturnPage = state.page || (user.role === 'Muzakki' ? 'my-zis' : 'dashboard')
+      state.page = 'maintenance'
+      state.modal = null
+      return renderMaintenancePage(tenant, rootSetting().maintenanceMessage)
+    }
+
+    if (state.page === 'maintenance') {
+      state.page = maintenanceReturnPage && maintenanceReturnPage !== 'maintenance'
+        ? maintenanceReturnPage
+        : (user?.role === 'Muzakki' ? 'my-zis' : 'dashboard')
+      maintenanceReturnPage = null
+    }
+
+    if (tenant && tenant.status !== 'aktif') {
+      return renderTenantBlocked(tenant, 'Akses lembaga sedang ditangguhkan oleh pengelola platform. Hubungi Admin SiZisNur melalui kanal dukungan resmi.')
     }
     baseRender()
     if (user && rootSetting().publicNotice) {
@@ -475,6 +543,11 @@
   }
 
   function onRootClick(event) {
+    const maintenanceAction = event.target.closest('[data-maintenance-action]')
+    if (maintenanceAction?.dataset.maintenanceAction === 'reload') {
+      window.location.reload()
+      return
+    }
     const ticketFilter = event.target.closest('[data-root-ticket-filter]')
     if (ticketFilter) {
       if (!rootUser()) { A.toast('Hanya Admin SiZisNur yang dapat memfilter tiket.', 'error'); return }

@@ -10,6 +10,18 @@ Semua data pada prototype adalah data demo lokal. Jangan memakai identitas warga
 4. Sebelum skenario transaksi mandiri, login sebagai Admin Lembaga dan periksa konfigurasi tarif serta riwayat pada menu **Tarif & Konfigurasi Perhitungan**. Jalankan skenario UAT tarif di bawah hanya pada dataset/lembaga uji; jangan mengubah data yang sedang dipakai untuk demonstrasi lain.
 5. Catat hasil, browser, perangkat, tanggal, dan temuan yang memerlukan keputusan stakeholder.
 
+## UAT mode pemeliharaan platform
+
+1. Login sebagai **Admin SiZisNur** root, buka **Pengaturan Sistem**, lalu pastikan pengaturan **Mode pemeliharaan** dan **Pesan pemeliharaan** hanya tersedia pada konsol root.
+2. Aktifkan mode pemeliharaan dan simpan pesan uji yang mudah dikenali. Pastikan Audit Platform mencatat pembaruan pengaturan global.
+3. Buka landing page dan halaman publik. Pastikan keduanya tetap tampil normal saat mode pemeliharaan aktif. Login kembali ke konsol root dan pastikan root tetap dapat mengelola pengaturan serta menonaktifkan mode.
+4. Login sebagai Admin Lembaga atau role Panitia lain pada lembaga aktif. Pastikan halaman operasional diarahkan ke tampilan **Pemeliharaan Layanan** pada route SPA `/app/pemeliharaan`, pesan root tampil, dan tombol **Periksa kembali** serta **Keluar dari akun** tersedia.
+5. Login sebagai Muzakki yang sudah memiliki membership. Pastikan tenant aktif dari membership/session menjadi konteks halaman pemeliharaan, walaupun akun Muzakki tidak menyimpan `tenantId` global. Ulangi dengan akun Muzakki yang belum terhubung ke lembaga; akun tersebut tidak boleh dikunci hanya karena mode global aktif.
+6. Dari sesi tenant, buka landing page lalu kembali ke route operasional. Pastikan landing page tetap normal dan halaman operasional kembali diarahkan ke maintenance.
+7. Nonaktifkan mode melalui Admin SiZisNur root, lalu muat ulang sesi Panitia dan Muzakki. Pastikan masing-masing kembali ke halaman awal sesuai role.
+8. Tangguhkan satu lembaga tanpa mengaktifkan maintenance. Pastikan layar blokir status lembaga tetap berbeda dan tidak tertukar dengan halaman pemeliharaan global.
+9. Pastikan pengaktifan/penonaktifan maintenance tidak menghapus, mengubah, atau mereset transaksi, periode, membership, maupun data operasional lainnya.
+
 ## UAT tarif, parameter, riwayat, dan replikasi kebijakan
 
 1. Login sebagai Admin Lembaga pada dataset uji, lalu buka **Tarif & Konfigurasi Perhitungan**. Pastikan seluruh input disabled/read-only, tombol simpan tidak tampil, serta tombol **Riwayat** berada di kanan atas sejajar dengan header halaman.
@@ -203,7 +215,7 @@ UAT ini perlu dijalankan bersama perwakilan Admin, Operator, Amil, Bendahara, Re
 3. Coba salin tautan, buka pratinjau, buat pesan WhatsApp, dan cetak banner. Pastikan banner memuat peringatan `EVALUASI SIMULASI` dan keterangan bahwa perangkat berbeda tidak berbagi database lokal.
 4. Salin URL tautan ke tab lain pada browser/profil yang sama. Pastikan halaman publik terbuka tanpa login dan menampilkan penanda evaluasi simulasi. Jangan menguji QR dari HP lain sebagai seolah-olah sinkronisasi produksi.
 5. Isi nama, nomor WhatsApp sintetis yang terdaftar pada WhatsApp, alamat sintetis, dan domisili. Jika email dan WhatsApp sama-sama tersedia, pilih satu kanal melalui modal. Centang persetujuan simulasi. Pastikan form tidak mengizinkan lanjut tanpa konfirmasi tersebut.
-6. Kirim form. Pastikan email menampilkan pop-up pesan sementara dengan kode 6 digit dan tombol **Salin kode** satu klik; pop-up tertutup otomatis 20 detik. Untuk WhatsApp, pastikan pesan simulasi menyediakan tombol **Tap-to-Verify** dan tidak meminta input kode manual. Uji kode salah/batas lima percobaan/kedaluwarsa pada email, serta keberhasilan tap pada WhatsApp.
+6. Kirim form. Pastikan email menampilkan pop-up pesan sementara dengan kode 6 digit dan tombol **Salin kode** satu klik; pop-up tertutup otomatis 20 detik. Untuk WhatsApp, tekan **Kirim Link WA**, pastikan countdown mengikuti `retry_after` dari HTTP 200/429, lalu gunakan **Buka tautan verifikasi** pada pesan simulasi. Pastikan layar Konfirmasi belum mengubah status sampai tombol **Konfirmasi** ditekan (POST); GET/preview harus read-only. Uji kode salah/batas lima percobaan/kedaluwarsa pada email, serta token sekali pakai pada WhatsApp.
 7. Setelah OTP benar, pastikan pencarian identitas dibatasi pada lembaga/periode dari tautan. Sebelum OTP tidak boleh ada detail identitas atau transaksi lama yang ditampilkan.
 8. Untuk identitas baru, isi rencana Zakat Fitrah dengan tarif tenant dan simpan. Pastikan `source=public-intake`, `status=pending`, tenant/periode benar, nomor PU terbit, dan struk diberi label bukan bukti pembayaran resmi.
 9. Verifikasi ulang kontak sintetis yang sama. Pastikan transaksi Pending ditemukan, bukti/QR dapat dibuka, dan form transaksi baru tidak ditampilkan. Batalkan dengan alasan dan konfirmasi; pastikan record tidak dihapus, status menjadi `batal`, QR lama tidak aktif, dan audit tersimpan.
@@ -219,7 +231,7 @@ UAT ini perlu dijalankan bersama perwakilan Admin, Operator, Amil, Bendahara, Re
 
 1. Reset dataset ke An-Nur atau gunakan akun sintetis yang sudah disiapkan. Buka **Login sebagai Muzakki**, lalu periksa tautan **Lupa password?**. Pastikan form menerima email atau nomor WhatsApp yang aktif.
 2. Buka **Login sebagai Panitia** dan pilih setiap role yang akan diuji. Pastikan tautan pemulihan tersedia dan form lupa password mewajibkan pilihan role agar akun dengan kontak sama tidak tertukar.
-3. Jalankan lupa password untuk satu akun Muzakki. Pastikan jika email dan WhatsApp tersedia, modal pemilihan kanal tampil dan hanya satu challenge dibuat. Uji email dengan salin satu klik dan input kode; uji WhatsApp dengan Tap-to-Verify tanpa input manual. Jangan membuat atau meminta challenge untuk kanal yang tidak dipilih.
+3. Jalankan lupa password untuk satu akun Muzakki. Pastikan jika email dan WhatsApp tersedia, modal pemilihan kanal tampil dan hanya satu challenge dibuat. Uji email dengan salin satu klik dan input kode; uji WhatsApp dengan Reverse OTP: lihat kode pada halaman verifikasi lalu kirim enam digit melalui chat demo dari kontak yang sama. Jangan membuat atau meminta challenge untuk kanal yang tidak dipilih.
 4. Uji kode salah hingga lima kali pada challenge terpisah; percobaan kelima harus mengunci challenge. Uji kode kedaluwarsa setelah 5 menit dan pastikan kode tersebut ditolak. Uji kirim ulang: permintaan sebelum 30 detik ditolak, maksimum tiga kirim ulang diterapkan, dan kode lama tidak lagi berlaku setelah kode baru dibuat.
 5. Setelah satu kanal pemulihan yang dipilih benar, masukkan password baru minimal 12 karakter dengan huruf besar, huruf kecil, angka, dan simbol serta konfirmasi. Pastikan hash password berubah, password baru dapat dipakai untuk login, dan password lama tidak lagi diterima. Pastikan audit keamanan tercatat.
 6. Ulangi pemulihan untuk akun Admin lembaga, Pengurus, Operator, Amil, Bendahara, dan Relawan dengan memilih role yang sesuai. Pastikan pencarian akun terikat pada tenant/role yang benar. Uji pula akun root dari pengaturan Profil Akun Root; root tidak boleh muncul sebagai pilihan Login Panitia.
@@ -228,10 +240,14 @@ UAT ini perlu dijalankan bersama perwakilan Admin, Operator, Amil, Bendahara, Re
 9. Ajukan lembaga dengan email dan WhatsApp sintetis. Pastikan pengajuan belum disimpan sebelum satu kanal pilihan berhasil diverifikasi. Setelah disimpan, tinjau dan setujui dari root; pastikan status kanal terpilih diteruskan ke akun Admin awal.
 10. Login sebagai Muzakki dan buka **Akun & Keamanan**. Pastikan field username, nama lengkap, email, nomor WhatsApp, alamat lengkap, tombol verifikasi kontak, ubah password, dan tautan lupa password tersedia. Ubah email/WhatsApp; pastikan modal pemilihan tampil jika kedua kontak lama tersedia dan hanya satu kanal lama dipakai untuk konfirmasi. Setelah berhasil, perubahan profil disimpan. Kontak baru yang tidak diverifikasi pada proses itu tetap belum terverifikasi dan dapat diverifikasi secara terpisah dari Akun & Keamanan.
 11. Ulangi halaman **Akun & Keamanan** untuk Admin, Pengurus, Operator, Amil, Bendahara, dan Relawan. Pastikan akses dibatasi ke akun yang sedang aktif dan form ubah password meminta password saat ini serta verifikasi melalui satu kanal pilihan dari kontak yang tersedia.
-12. Buka konsol root → **Profil Akun Root** dan pastikan komponen pengaturan keamanan dapat dipakai tanpa mencampurkan akun root ke database/role lembaga.
-13. Pastikan perubahan kontak Muzakki tersinkron dengan record akun dan person membership yang memang terkait, tanpa membuat membership baru atau mengubah pilihan lembaga. Pastikan perubahan profil alamat/domilisi dan alur layanan mandiri tetap berjalan seperti sebelumnya.
-14. Uji **Akses Demo Langsung** secara terpisah. Jalur ini memang merupakan shortcut UAT dan tidak boleh dianggap sebagai login normal dengan OTP.
-15. Jalankan `node tests/authentication.test.cjs`, `node tests/public-intake.test.cjs`, lalu seluruh tes `for f in tests/*.test.cjs; do node "$f"; done`.
+12. Pada **Foto profil**, simpan URL gambar `https://` dan pastikan avatar topbar serta preview berubah. Uji URL `javascript:`/skema lain dan pastikan ditolak tanpa menimpa foto sebelumnya. Tekan **Hapus foto**, batalkan sekali untuk menguji pembatalan, lalu konfirmasi; pastikan avatar kembali ke inisial default.
+13. Pada akun Operator, Amil, Bendahara, Relawan, dan Pengurus, ajukan **Hapus akun** menggunakan password saat ini dan frasa `HAPUS AKUN`. Pastikan setiap akun tetap aktif berstatus menunggu. Batalkan satu permintaan dan pastikan statusnya menjadi dibatalkan tanpa menonaktifkan akun.
+14. Login sebagai Admin Lembaga yang sama dan buka **Manajemen Akun & Role**. Pastikan antrean permintaan terlihat, lalu coba buka daftar dari Admin tenant lain dan pastikan permintaan tidak terlihat/tidak dapat diputuskan. Uji penolakan dan pastikan akun tetap aktif; ajukan ulang dan uji persetujuan dengan konfirmasi kedua, pastikan akun nonaktif dan riwayat transaksi/setoran/distribusi/audit tetap ada. Untuk Amil, pastikan shift yang masih terbuka ditutup melalui alasan `account-deletion`.
+15. Uji penghapusan Admin Lembaga yang mempunyai Admin aktif pengganti; pastikan konfirmasi password/frasa, akun dinonaktifkan, dan sesi keluar. Setelah itu, sisakan satu Admin aktif dan pastikan penghapusan diri ditolak. Uji penghapusan Muzakki dan pastikan login dinonaktifkan, tetapi membership, kartu, person, transaksi, dan histori Lembaga tetap tersimpan.
+16. Buka konsol root → **Profil Akun Root** dan pastikan komponen pengaturan keamanan tetap tersedia; penghapusan root harus diberi keterangan terpisah dan tidak masuk ke antrean akun tenant.
+17. Pastikan perubahan kontak Muzakki tersinkron dengan record akun dan person membership yang memang terkait, tanpa membuat membership baru atau mengubah pilihan lembaga. Pastikan perubahan profil alamat/domilisi dan alur layanan mandiri tetap berjalan seperti sebelumnya.
+18. Uji **Akses Demo Langsung** secara terpisah. Jalur ini memang merupakan shortcut UAT dan tidak boleh dianggap sebagai login normal dengan OTP.
+19. Jalankan `node tests/authentication.test.cjs`, `node tests/account-profile-deletion.test.cjs`, `node tests/public-intake.test.cjs`, lalu seluruh tes `for f in tests/*.test.cjs; do node "$f"; done`.
 
 **Kriteria penerimaan:** tidak ada akun baru/aksi sensitif yang melewati OTP sesuai kanal yang diwajibkan dalam jalur normal; password tidak berubah sebelum verifikasi selesai; kontak baru tidak disimpan sebelum diverifikasi; dan alur tenant, role, membership, transaksi, serta akses Demo tidak berubah. Semua temuan keamanan produksi tetap harus ditutup di backend, termasuk pengiriman provider nyata, rate limit server-side, anti-enumeration, validasi atomik, pencabutan sesi, dan audit server.
 
@@ -316,11 +332,25 @@ UAT ini perlu dijalankan bersama perwakilan Admin, Operator, Amil, Bendahara, Re
 1. Sebagai Operator/Amil, buat identitas walk-in dan transaksi dengan email serta nomor HP kosong. Pastikan penyimpanan tetap berhasil.
 2. Isi nomor dengan huruf di tengah digit pada formulir konter, akun, dan formulir publik. Pastikan karakter huruf ditolak/dihilangkan saat input dan submit tidak menerima nilai yang tidak valid; field akun/formulir publik berlabel Nomor WhatsApp, sedangkan konter tetap Nomor HP / WhatsApp.
 3. Isi hanya email valid pada registrasi mandiri dan formulir publik. Pastikan satu challenge email dibuat; kode muncul pada pop-up pesan simulasi sementara dengan tombol salin satu klik dan akun/person tidak disimpan sebelum OTP terverifikasi.
-4. Isi hanya nomor WhatsApp valid pada registrasi mandiri dan formulir publik. Pastikan nomor ditegaskan harus aktif/terdaftar di WhatsApp; satu challenge Tap-to-Verify dibuat tanpa kode manual dan akun/person tidak disimpan sebelum verifikasi selesai.
+4. Isi hanya nomor WhatsApp valid pada registrasi mandiri dan formulir publik. Pastikan nomor ditegaskan harus aktif/terdaftar di WhatsApp; satu challenge Reverse OTP dibuat; kode enam digit tampil di halaman, tidak ada job OTP outbound, dan akun/person tidak disimpan sebelum pengguna mengirim kode yang benar dari kontak WhatsApp yang sama.
 5. Isi email dan nomor WhatsApp sekaligus pada kedua jalur mandiri. Pastikan modal pilihan kanal tampil sebelum challenge dibuat; pilih satu kanal saja dan pastikan kanal lain tidak membuat challenge atau menjadi prasyarat proses tersebut.
 6. Pada input transaksi konter, pilih Muzakki terdaftar lalu ubah nama/kontak/alamat/wilayah/tanggungan. Batalkan konfirmasi tambahan dan pastikan tidak ada perubahan identitas maupun transaksi. Ulangi dan setujui; pastikan keduanya tersimpan.
 7. Ulangi transaksi tanpa perubahan identitas atau dengan person baru. Pastikan tidak muncul konfirmasi perubahan person terdaftar.
 
+
+### Uji WhatsApp Kartu Mustahik — Consent-Based Delivery dan Two-Factor Handshake
+
+1. Sebagai Admin lembaga, buka satu Mustahik sintetis dengan status survei `terverifikasi`, nomor berformat valid, dan kartu belum diterbitkan. Tekan **Mulai handshake WA**.
+2. Pastikan panel Admin menyatakan sesi menunggu interaksi dan belum ada job antrean WhatsApp, belum ada kartu terbit, serta belum ada `sentAt`.
+3. Buka Kanal Pesan Demo → WhatsApp pada kontak tersebut. Kirim `START`/`MULAI`; pastikan sistem meminta `YA`/`TIDAK`.
+4. Kirim `TIDAK`; pastikan sesi ditolak dan kartu/job WhatsApp tidak dibuat. Buat sesi baru untuk uji positif.
+5. Kirim `START`, lalu `YA`. Pastikan consent khusus kartu tercatat, tautan satu kali muncul pada chat, dan kode Admin hanya tersedia di panel Admin.
+6. Salin/lihat kode melalui panel Admin dan sampaikan secara terpisah ke penguji. Buka tautan pada halaman konfirmasi dan masukkan kode. Pastikan kartu baru terbit setelah validasi berhasil dan job Email/WhatsApp dibuat.
+7. Pastikan job WhatsApp mengikuti jadwal queue, batas 50/hari, jeda tetap 30 menit/penerima dan status due hanya menjadi `simulasi-terkirim`, bukan `terkirim` provider.
+8. Pada transaksi yang berhasil disahkan Amil, pastikan dua job dibuat bila kanal tersedia: Email dan WhatsApp. Buka masing-masing pada Kanal Pesan Demo dan pastikan lampiran menampilkan struk dengan QR yang sama seperti halaman struk transaksi; unduh PNG dan buka cetak/simpan PDF, lalu verifikasi token tetap `SIZISNUR|tenantId|transactionId|serial`.
+9. Uji transaksi `pending`, dibatalkan, atau transaksi tanpa renderer QR. Pastikan job `transaction_receipt` tidak dibuat sebagai pesan teks tanpa lampiran. Cabut consent WhatsApp dan pastikan body serta attachment tidak terlihat di kanal WhatsApp, sementara Email tetap mengikuti job Email-nya sendiri.
+8. Uji kode salah lima kali, kode/tautan kedaluwarsa, nomor person berubah, status survei berubah, `STOP`, serta token replay; semua harus menolak penerbitan kartu.
+9. Uji fallback **Terbitkan Email/lokal** pada Mustahik lain dan pastikan tidak ada job WhatsApp.
 
 ## R. Validasi nama tenant-scoped dan penautan akun sosial — 4 Desember 2026
 

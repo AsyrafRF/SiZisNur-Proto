@@ -69,6 +69,7 @@ function createRouterHarness(initialUrl = 'https://example.test/', options = {})
       authView: 'choose',
       publicIntakeToken: '',
       publicTenantId: null,
+      pendingWaMagicLinkToken: options.pendingWaMagicLinkToken || '',
     },
     session: options.session || null,
     user: () => options.user || null,
@@ -102,6 +103,13 @@ test('leaves the standalone changelog document outside the SPA route registry', 
   assert.equal(harness.window.__SIZISNUR_ROUTER.resolve('https://example.test/changelog/index.html'), null)
   assert.equal(harness.bridge.state.page, 'landing')
   assert.equal(new URL(harness.url).pathname, '/')
+})
+
+test('opens the user message simulation as a public direct-link route', () => {
+  const harness = createRouterHarness('https://example.test/pesan-demo')
+  assert.equal(harness.bridge.state.page, 'message-center')
+  assert.equal(new URL(harness.url).pathname, '/pesan-demo')
+  assert.equal(harness.window.__SIZISNUR_ROUTER.routes['message-center'].path, '/pesan-demo')
 })
 
 test('loads a deep-linked application page without replacing the SPA renderer', () => {
@@ -158,6 +166,25 @@ test('recognizes public intake QR tokens independently of the original path', ()
   assert.equal(harness.bridge.state.publicIntakeToken, 'demo-token')
   assert.equal(new URL(harness.url).pathname, '/formulir-publik')
   assert.equal(new URL(harness.url).searchParams.get('portal'), 'demo-token')
+})
+
+
+test('routes WhatsApp Magic Link GET to a read-only confirmation page and removes token from canonical URL', () => {
+  const harness = createRouterHarness('https://example.test/?wa_magic_token=one-time-token')
+  assert.equal(harness.bridge.state.page, 'wa-magic-link-confirm')
+  assert.equal(harness.bridge.state.pendingWaMagicLinkToken, 'one-time-token')
+  assert.equal(new URL(harness.url).pathname, '/konfirmasi-whatsapp')
+  assert.equal(new URL(harness.url).searchParams.has('wa_magic_token'), false)
+})
+
+test('preserves a token already extracted by the auth adapter before router initialization', () => {
+  const harness = createRouterHarness('https://example.test/', {
+    initialPage: 'wa-magic-link-confirm',
+    pendingWaMagicLinkToken: 'pre-extracted-token',
+  })
+  assert.equal(harness.bridge.state.page, 'wa-magic-link-confirm')
+  assert.equal(harness.bridge.state.pendingWaMagicLinkToken, 'pre-extracted-token')
+  assert.equal(new URL(harness.url).pathname, '/konfirmasi-whatsapp')
 })
 
 test('supports a direct public tenant detail URL', () => {
@@ -275,4 +302,24 @@ test('routes unauthenticated direct application links to the existing 401 page',
   assert.equal(harness.bridge.state.page, 'error-page')
   assert.equal(harness.window.__SIZISNUR_ERROR_PAGES.current, '401')
   assert.equal(new URL(harness.url).pathname, '/error/401')
+})
+
+
+test('registers the tenant-scoped maintenance holding page as an SPA route', () => {
+  const harness = createRouterHarness('https://example.test/app/pemeliharaan', {
+    user: { id: 'u-maintenance', role: 'Muzakki', tenantId: 'TN-ANNUR' },
+    pageAccess: ['my-zis'],
+  })
+  assert.equal(harness.bridge.state.page, 'maintenance')
+  assert.equal(new URL(harness.url).pathname, '/app/pemeliharaan')
+  assert.equal(harness.window.__SIZISNUR_ROUTER.resolve('https://example.test/coming-soon'), null)
+})
+
+test('does not allow a global Muzakki account without tenant context to open the maintenance route directly', () => {
+  const harness = createRouterHarness('https://example.test/app/pemeliharaan', {
+    user: { id: 'u-global-muzakki', role: 'Muzakki' },
+    pageAccess: ['my-zis'],
+  })
+  assert.equal(harness.bridge.state.page, 'error-page')
+  assert.equal(harness.window.__SIZISNUR_ERROR_PAGES.current, '403')
 })

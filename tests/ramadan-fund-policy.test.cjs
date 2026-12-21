@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict')
 const { createClassList } = require('./helpers/dom.cjs')
+const { loadV5DepositModules } = require('./helpers/v5-deposit-modules.cjs')
 const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
@@ -8,7 +9,7 @@ const crypto = require('node:crypto')
 const root = path.resolve(__dirname, '..')
 let source = fs.readFileSync(path.join(root, 'js/app.js'), 'utf8').replace(/\r\n/g, '\n')
 source = source.replace('render();\n})();', 'render();\n})();')
-source += `\n;\n${fs.readFileSync(path.join(root, 'js/revision-v5.js'), 'utf8')}`
+source += `\n;\n${fs.readFileSync(path.join(root, 'js/domains/tenant-territories.js'), 'utf8') + '\n;\n' + fs.readFileSync(path.join(__dirname, '..', 'js', 'domains', 'transaction-calculator.js'), 'utf8') + '\n;\n' + fs.readFileSync(path.join(__dirname, '..', 'js', 'presentation', 'territory-forms.js'), 'utf8') + '\n;\n' + fs.readFileSync(path.join(root, 'js/revision-v5.js'), 'utf8')}`
 
 class MemoryStorage {
   constructor() { this.values = new Map() }
@@ -33,6 +34,7 @@ const context = {
   setTimeout() { return 0 }, clearTimeout() {}, navigator: { onLine: true, userAgent: 'ramadan-fund-policy-test' },
 }
 vm.createContext(context)
+loadV5DepositModules(context, typeof root !== 'undefined' ? root : undefined)
 vm.runInContext(source, context, { timeout: 12000 })
 
 const A = window.__SiZisNurBridge

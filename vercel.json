@@ -2,6 +2,9 @@
   "cleanUrls": true,
   "trailingSlash": false,
   "rewrites": [
-    { "source": "/((?!changelog(?:/|$))(?!.*\\.).*)", "destination": "/index.html" }
+    {
+      "source": "/((?!changelog(?:/|$))(?!coming-soon(?:/|$))(?!.*\\.).*)",
+      "destination": "/index.html"
+    }
   ]
 }

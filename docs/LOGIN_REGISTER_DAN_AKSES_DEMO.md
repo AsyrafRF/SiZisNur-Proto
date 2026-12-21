@@ -47,14 +47,14 @@ Akun berikut tersedia untuk menguji form login simulasi. Kredensial ini hanya un
 
 | Jalur | Username / Email | Password |
 |---|---|---|
-| Muzakki | `muzakki01@demo.invalid` | `Muzakki#2026` |
-| Admin Masjid An-Nur | `admin.annur@demo.invalid` | `Admin#2026` |
-| Operator | `operator@demo.invalid` | `Demo#2026` |
-| Amil | `amil01@demo.invalid` | `Demo#2026` |
-| Bendahara | `bendahara@demo.invalid` | `Demo#2026` |
-| Relawan | `relawan@demo.invalid` | `Demo#2026` |
-| Pengurus | `pengurus@demo.invalid` | `Demo#2026` |
-| Admin Al-Hikmah | `admin.alhikmah@demo.invalid` | `Admin#2026` |
+| Muzakki | `muzakki01@sizisnur.test` | `Muzakki#2026` |
+| Admin Masjid An-Nur | `admin.annur@sizisnur.test` | `Admin#2026` |
+| Operator | `operator@sizisnur.test` | `Demo#2026` |
+| Amil | `amil01@sizisnur.test` | `Demo#2026` |
+| Bendahara | `bendahara@sizisnur.test` | `Demo#2026` |
+| Relawan | `relawan@sizisnur.test` | `Demo#2026` |
+| Pengurus | `pengurus@sizisnur.test` | `Demo#2026` |
+| Admin Al-Hikmah | `admin.alhikmah@sizisnur.test` | `Admin#2026` |
 | Admin SiZisNur | `root@sizisnur.demo` | `Root#2026` (Akses Demo Langsung) |
 
 Akun Operator, Amil, Bendahara, Relawan, Pengurus, dan Admin dapat diuji melalui jalur **Login sebagai Panitia**. Akun root sengaja tidak masuk jalur Panitia.
@@ -63,9 +63,9 @@ Akun Operator, Amil, Bendahara, Relawan, Pengurus, dan Admin dapat diuji melalui
 
 Tombol Google, Facebook, dan Microsoft tersedia pada form login. Menu Akun & Keamanan juga menyediakan aksi tautkan provider. Pada prototype, penautan dan login sosial menjalankan simulasi persetujuan OAuth2 PocketBase secara lokal. Pengguna melihat layar persetujuan tiruan dan memilih Setujui dan tautkan/masuk; relasi provider disimpan sebagai metadata lokal. Tidak ada redirect, callback, token, SDK, endpoint, atau server PocketBase yang dipanggil. Ini mensimulasikan alur OAuth2, bukan autentikasi provider sungguhan. Integrasi sebenarnya membutuhkan aplikasi OAuth/OIDC masing-masing provider, redirect URI HTTPS, validasi token di backend, serta pemetaan akun. Apple telah diganti dengan Microsoft pada tampilan login.
 
-## 7. Verifikasi kontak: email OTP atau WhatsApp Tap-to-Verify
+## 7. Verifikasi kontak: Email OTP atau WhatsApp Reverse OTP
 
-Prototype menyediakan simulasi verifikasi satu kanal pada tiap proses. Email memakai kode OTP enam digit yang ditampilkan pada pop-up pesan sementara; tombol **Salin kode** menyalin kode dengan satu klik. Pop-up tertutup otomatis setelah 20 detik. Jika kode belum tersalin atau pesan ditutup, gunakan **Kirim ulang kode** setelah cooldown 30 detik untuk membuat kode dan pop-up baru. WhatsApp memakai simulasi **FlowKirim Verify · Tap-to-Verify**: pengguna mengetuk satu tombol pada pesan sementara, tanpa memasukkan kode manual. Tidak ada email atau WhatsApp sungguhan yang dikirim. SMS tidak didukung untuk verifikasi.
+Prototype menyediakan simulasi verifikasi satu kanal pada tiap proses. Email memakai kode OTP enam digit pada pop-up pesan sementara. WhatsApp memakai **Reverse OTP / Out-of-Band Authentication**: kode enam digit ditampilkan pada halaman verifikasi, lalu pengguna membuka Kanal Pesan Demo → WhatsApp dan mengirim kode dari kontak yang sama. Challenge memeriksa kode dan nomor pengirim simulasi, berlaku lima menit, maksimal lima percobaan, maksimal tiga penerbitan ulang, dan cooldown 30 detik. Pada produksi, sender harus diverifikasi dari metadata webhook GOWA. Build ini belum memiliki backend/webhook dan tidak mengirim pesan WhatsApp sungguhan. SMS tidak didukung untuk verifikasi.
 
 - Registrasi mandiri Muzakki: minimal satu kontak aktif (email atau nomor WhatsApp) wajib diisi. Jika keduanya diisi, modal meminta pilihan email atau WhatsApp dan hanya satu challenge dibuat. Akun dibuat setelah kanal terpilih berhasil diverifikasi; kontak lain tetap belum terverifikasi.
 - Pengajuan lembaga: email dan nomor WhatsApp pemohon tersedia sebagai pilihan, tetapi hanya satu kanal yang dipilih dan diverifikasi sebelum pengajuan disimpan. Setelah disetujui root, status kanal terpilih diteruskan ke akun Admin awal.
@@ -85,7 +85,7 @@ Aturan simulasi OTP autentikasi akun: kode enam digit acak melalui Web Crypto, b
 
 Halaman **Akun & Keamanan** tersedia bagi akun Muzakki dan role lembaga. Pengguna dapat mengubah username, nama lengkap, email, nomor WhatsApp, alamat lengkap, serta password; pengguna juga dapat menautkan Google, Facebook, dan Microsoft. Profil, username, dan perubahan password dilindungi verifikasi melalui satu kanal kontak yang dipilih pada kontak akun yang sudah terdaftar. Kontak baru ditandai belum terverifikasi sampai kanal baru diverifikasi. Tombol sosial hanya simulasi lokal, bukan OAuth produksi. Profil Root tetap dikelola dari pengaturan profil root yang terpisah.
 
-Status `emailVerifiedAt` dan `phoneVerifiedAt` hanya diisi setelah email OTP atau WhatsApp Tap-to-Verify simulasi selesai. Status tersebut berguna untuk menguji state transition antarmuka dan business logic, tetapi karena kode ditampilkan di browser serta challenge berada pada `localStorage`, hal itu **bukan bukti kepemilikan kontak yang dapat dipercaya**.
+Status `emailVerifiedAt` dan `phoneVerifiedAt` hanya diisi setelah email OTP atau WhatsApp Reverse OTP simulasi selesai. Status tersebut berguna untuk menguji state transition antarmuka dan business logic, tetapi karena kode ditampilkan di browser serta challenge berada pada `localStorage`, hal itu **bukan bukti kepemilikan kontak yang dapat dipercaya**.
 
 ## 8. Batasan keamanan dan kebutuhan produksi
 
@@ -95,3 +95,15 @@ Untuk produksi, pindahkan seluruh operasi kredensial dan OTP ke backend: buat ko
 
 Hash password prototype menggunakan PBKDF2-SHA256 melalui Web Crypto di browser dan bukan pengganti penyimpanan kredensial server. Produksi memerlukan password hashing terkelola (misalnya Argon2id atau bcrypt dengan parameter yang sesuai), session cookie `HttpOnly` + `Secure` + `SameSite`, CSRF protection, MFA untuk role kritis, otorisasi server-side, pemantauan, backup, serta pengujian keamanan. Jangan memakai kredensial seed atau data pribadi/transaksi nyata di lingkungan demo.
 \n\nKetentuan rinci validasi progresif password dan ikon provider dijelaskan pada [`PASSWORD_DAN_LOGIN_SOSIAL.md`](PASSWORD_DAN_LOGIN_SOSIAL.md).\n
+## 8. Foto profil dan penghapusan akun
+
+Bagian **Foto profil** tersedia pada menu **Akun & Keamanan** untuk akun Muzakki dan akun Panitia. Prototype menerima URL gambar publik berawalan `http://` atau `https://` (maksimal 2.048 karakter); aplikasi tidak mengunggah file atau menyediakan penyimpanan gambar server. URL disimpan pada data akun (`photoUrl`) di `localStorage` dan dipakai pada avatar topbar serta pratinjau pengaturan. Jika URL tidak diisi atau foto dihapus melalui tombol **Hapus foto** dan konfirmasi, avatar kembali ke tampilan default berupa inisial nama akun. URL eksternal dapat berubah, tidak aktif, atau gagal dimuat; dalam kondisi tersebut avatar tetap menampilkan inisial. Gunakan tautan langsung ke gambar yang memang boleh ditampilkan dan jangan memasukkan URL privat/token akses.
+
+Bagian **Hapus akun** meminta password saat ini dan frasa konfirmasi `HAPUS AKUN`. Dampak yang ditampilkan sebelum tindakan mencakup berakhirnya akses login dan data operasional yang sengaja dipertahankan. Penghapusan pada prototype adalah **soft-delete/penonaktifan**, bukan penghapusan permanen semua data: transaksi, setoran, distribusi, membership/kartu, identitas person, dan audit tetap disimpan agar catatan Lembaga tidak kehilangan referensi. Akun yang sudah ditandai dihapus tidak dapat diaktifkan kembali lewat tombol status biasa pada Manajemen Akun.
+
+- **Operator, Amil, Bendahara, Relawan, dan Pengurus**: permintaan dicatat dengan status menunggu persetujuan Admin Lembaga yang sama. Akun tetap aktif selama menunggu. Pemilik akun dapat membatalkan permintaan setelah konfirmasi; Admin dapat menyetujui atau menolak melalui panel **Persetujuan penghapusan akun Panitia** di **Manajemen Akun & Role**. Keputusan Admin meminta konfirmasi tambahan. Jika disetujui, akses dinonaktifkan; shift Amil yang masih terbuka ditutup melalui alur penutupan shift yang sudah ada. Jika ditolak, akun tetap aktif.
+- **Admin Lembaga**: penghapusan diproses langsung setelah password dan frasa konfirmasi diverifikasi. Admin aktif terakhir pada Lembaga tidak dapat menghapus akunnya sendiri; aktifkan Admin pengganti terlebih dahulu.
+- **Muzakki**: penghapusan menonaktifkan akun global sehingga akses layanan mandiri pada semua Lembaga terhenti. Membership, kartu, person, transaksi ZIS, dan catatan historis per Lembaga tetap dipertahankan.
+- **Admin SiZisNur (root)**: merupakan akun sistem terpisah dan tidak dapat dihapus melalui menu Akun & Keamanan Lembaga.
+
+Semua status dan antrean tersebut masih tersimpan pada database prototype di browser yang sama. Tidak ada email/WhatsApp pemberitahuan, proses lintas perangkat, atau penghapusan backend. Kebijakan retensi, hak penghapusan subjek data, periode tunggu, pemulihan, dan verifikasi identitas untuk produksi harus ditetapkan sebelum go-live.

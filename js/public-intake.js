@@ -202,7 +202,7 @@
       <div class="pi-card-scan"><b>Sudah memiliki Kartu Muzakki lembaga ini?</b><p>Scan QR pada kartu atau tempel token QR untuk mengisi identitas lebih cepat. Verifikasi kontak tetap wajib setelah pemindaian.</p><div class="scan-inline"><input id="pi-card-token" name="cardToken" type="text" autocomplete="off" placeholder="Tempel token QR kartu Muzakki (opsional)"><button type="button" class="btn" data-public-intake-action="lookup-card">Gunakan QR</button><button type="button" class="btn" data-public-intake-action="scan-card">Kamera</button><button type="button" class="btn" data-qr-image-trigger="pi-card-qr-image">Unggah gambar QR</button><input id="pi-card-qr-image" class="qr-image-input" type="file" accept="image/png,image/jpeg,image/webp,image/avif" data-qr-image-scan="public-card" hidden></div><video id="pi-card-camera" class="pi-card-camera" playsinline muted hidden></video>${session.scannedCardPersonId ? '<small class="tag ok">Kartu dikenali. Lanjutkan verifikasi kontak untuk memastikan kontak pemilik kartu.</small>' : ''}</div>
       <div class="grid-form"><div class="field"><label for="pi-name">Nama lengkap *</label><input id="pi-name" name="name" required autocomplete="name" value="${esc(identityDraft?.name || '')}"></div><div class="field"><label for="pi-phone">Nomor WhatsApp (opsional)</label><input id="pi-phone" name="phone" type="tel" inputmode="tel" maxlength="24" pattern="[+]?[0-9][0-9\s().-]{7,22}" data-contact-type="phone" autocomplete="tel" placeholder="08xxxxxxxxxx" value="${esc(identityDraft?.phone || '')}"><small>Pastikan nomor ini sudah terdaftar di WhatsApp. Nomor yang tidak terdaftar WhatsApp tidak dapat diverifikasi.</small></div><div class="field"><label for="pi-email">Email (opsional)</label><input id="pi-email" name="email" type="email" inputmode="email" maxlength="160" data-contact-type="email" autocomplete="email" placeholder="nama@email.com" value="${esc(identityDraft?.email || '')}"></div><div class="full" data-domicile-fields>${domicileFields}</div><div class="field full"><label for="pi-address">Alamat lengkap *</label><textarea id="pi-address" name="address" rows="3" required>${esc(identityDraft?.address || '')}</textarea></div><div class="full">${window.__SIZISNUR_DEPENDENT_FIELDS ? window.__SIZISNUR_DEPENDENT_FIELDS(identityDraft?.familyDependents || null) : ''}</div></div>
       <div class="alert light">Jika email dan WhatsApp sama-sama diisi, Anda akan memilih satu kanal verifikasi pada langkah berikutnya. Kanal lainnya tidak akan dikirimi kode atau permintaan verifikasi. Jika memilih warga daerah, pilih RW dan RT sesuai Master Wilayah yang diatur Admin lembaga. Warga dari luar daerah tidak perlu memilih RW/RT lembaga.</div>
-      <label class="check pi-consent"><input type="checkbox" name="consent" value="yes" required> Saya memahami bahwa ini formulir evaluasi simulasi, data disimpan lokal pada browser, dan saya tidak boleh memasukkan data pribadi atau pembayaran nyata.</label>
+      <label class="check pi-consent"><input type="checkbox" name="consent" value="yes" required> Saya memahami bahwa ini formulir evaluasi simulasi, data disimpan lokal pada browser, dan saya tidak boleh memasukkan data pribadi atau pembayaran nyata.</label><input type="hidden" name="whatsappTransactionalConsent" value="no"><label class="check pi-consent"><input type="checkbox" name="whatsappTransactionalConsent" value="yes" ${identityDraft?.whatsappTransactionalConsent === true ? 'checked' : ''}> Saya bersedia menerima struk transaksi, kartu Muzakki, dan pengingat zakat fitrah melalui WhatsApp dari lembaga ini. Persetujuan opsional dan dapat dicabut melalui layanan lembaga.</label>
       <div class="form-actions"><button type="submit" class="btn primary">Lanjutkan · Pilih verifikasi</button></div></form></section>`
   }
   function maskContact(value, channel) {
@@ -219,28 +219,44 @@
   function showPublicOtpMessage(session) {
     const challenge = session?.otpChallenges?.[0]
     if (!challenge) return
-    const simulator = window.__SIZISNUR_VERIFICATION_SIMULATION
-    if (!simulator) return
     if (challenge.channel === 'email') {
-      simulator.showEmailMessage({ destination: maskContact(challenge.destination, 'email'), code: challenge.code })
-    } else {
-      simulator.showWhatsAppMessage({
-        destination: maskContact(challenge.destination, 'whatsapp'),
-        onVerify: () => {
-          try { verifyIdentityOtp({ data: { tapVerified: 'yes' } }, session, currentPublicContext()) }
-          catch (error) { A.toast(error.message || String(error), 'error') }
-        },
+      window.__SIZISNUR_VERIFICATION_SIMULATION?.showEmailMessage?.({
+        destination: maskContact(challenge.destination, 'email'),
+        inboxDestination: challenge.destination,
+        challengeId: challenge.id,
+        purpose: 'public-identity-verification',
+        recipientName: session.identity?.name || '',
+        code: challenge.code,
+        onVerify: async ({ code }) => verifyIdentityOtp({ data: { otp: code } }, session, currentPublicContext()),
       })
+      return
     }
+    // Reverse OTP is intentionally not sent outbound. The code stays on this
+    // verification page; the user starts the WhatsApp conversation and sends it.
+    window.__SIZISNUR_MESSAGE_CENTER?.recordVerificationMessage?.({
+      channel: 'whatsapp',
+      destination: challenge.destination,
+      challengeId: challenge.id,
+      purpose: 'public-identity-verification',
+      recipientName: session.identity?.name || '',
+      reverseOtp: true,
+      expiresAt: new Date(challenge.expiresAt).toISOString(),
+      onVerify: async ({ reverseOtp, senderDestination }) => verifyIdentityOtp({
+        data: { reverseOtp, senderDestination },
+      }, session, currentPublicContext()),
+    })
   }
+
   function startPublicOtp(session, channel) {
     if (!session?.identity || !['email', 'whatsapp'].includes(channel)) throw new Error('Pilihan kanal verifikasi tidak tersedia.')
     const destination = channel === 'email' ? session.identity.email : session.identity.phone
     if (!destination) throw new Error('Kontak untuk kanal yang dipilih tidak tersedia.')
     const nowMs = Date.now()
     const challenge = {
-      channel, destination, code: channel === 'email' ? createOtp() : null,
-      verificationMode: channel === 'whatsapp' ? 'flowkirim-tap-to-verify-simulation' : 'email-otp-simulation',
+      id: A.id('PWA'), channel, destination, code: channel === 'email' ? createOtp() : null,
+      reverseCode: channel === 'whatsapp' ? createOtp() : null,
+      verificationMode: channel === 'whatsapp' ? 'reverse-otp-oob-simulation' : 'email-otp-simulation',
+      requestPending: false, retryAfterSeconds: 0, retryAfterUntil: 0,
       createdAt: nowMs, expiresAt: nowMs + 5 * 60 * 1000, attempts: 0, resends: 0,
       lastSentAt: nowMs, status: 'active', verifiedAt: null,
     }
@@ -264,8 +280,19 @@
     const contact = maskContact(challenge.destination, challenge.channel)
     const input = isEmail
       ? `<div class="field pi-otp-single-field"><label for="pi-otp-code">Kode verifikasi · ${esc(contact)}</label><input id="pi-otp-code" name="otp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required autofocus></div>`
-      : `<div class="pi-tap-verify-card"><span class="channel-icon">◉</span><h3>FlowKirim Verify · WhatsApp</h3><p>Permintaan verifikasi dibuat melalui simulasi ke <b>${esc(contact)}</b>. Ketuk tombol Tap-to-Verify pada pesan WhatsApp sementara untuk menyelesaikan proses tanpa mengetik kode.</p><button class="btn primary" type="button" data-public-intake-action="open-tap-verify">Tampilkan pesan Tap-to-Verify</button></div>`
-    return `<section class="card pi-form-card pi-otp-focus"><div class="pi-step-label">LANGKAH 2 DARI 3 · VERIFIKASI KONTAK</div><h2>${isEmail ? 'Masukkan kode verifikasi' : 'Konfirmasi WhatsApp'}</h2>${isEmail ? '<p>Masukkan kode 6 digit dari pesan email simulasi yang muncul sementara. Kode dapat disalin dari pesan tersebut.</p>' : '<p>Verifikasi WhatsApp tidak menggunakan kode manual. Selesaikan Tap-to-Verify pada pesan simulasi.</p>'}<form data-public-intake-form="otp">${input}<div class="form-actions">${isEmail ? `<button type="submit" class="btn primary">Verifikasi</button>` : ''}<button type="button" class="btn" data-public-intake-action="resend-otp">${isEmail ? 'Kirim ulang OTP' : 'Kirim ulang permintaan WhatsApp'}</button><button type="button" class="btn ghost" data-public-intake-action="back-identity">Batalkan proses</button></div></form><p class="caption">Berlaku 5 menit · maksimal 5 percobaan · maksimal 3 kali kirim ulang · jeda 30 detik.</p><p class="caption">Simulasi lokal. Tidak ada pesan sungguhan yang dikirim; SMS tidak didukung.</p>${session.otpAttempts ? `<p class="caption">Percobaan gagal: ${session.otpAttempts}/5.</p>` : ''}</section>`
+      : `<div class="pi-magic-link-card pi-reverse-otp-card">
+          <span class="channel-icon">◉</span>
+          <h3>GOWA · Reverse OTP / Out-of-Band</h3>
+          <p>Mulai percakapan dari nomor WhatsApp <b>${esc(contact)}</b>, lalu kirim kode sesi berikut melalui kanal pesan demo yang sudah tersedia.</p>
+          <div class="mc-otp-code"><small>KODE REVERSE OTP · RAHASIA SESI</small><strong>${esc(challenge.reverseCode || '••••••')}</strong></div>
+          <ol><li>Buka kanal pesan WhatsApp demo.</li><li>Pilih percakapan untuk nomor yang sedang diverifikasi.</li><li>Kirim tepat enam digit kode di atas sebagai pesan masuk.</li></ol>
+          <div class="pi-magic-link-actions"><button class="btn primary" type="button" data-open-message-center>Buka kanal pesan WhatsApp demo</button><button class="btn" type="button" data-public-intake-action="resend-otp" ${Number(challenge.resends || 0) >= 3 || Date.now() - Number(challenge.lastSentAt || 0) < 30000 ? 'disabled' : ''}>Kirim ulang kode</button></div>
+          <p class="caption">Kode tidak dikirim oleh bot. Tidak ada outbound GOWA untuk memulai verifikasi; ini simulasi pesan masuk dari pengguna.</p>
+        </div>`
+    const helper = isEmail
+      ? '<p>Masukkan kode 6 digit dari pesan email simulasi yang muncul sementara.</p>'
+      : '<p>Verifikasi dimulai oleh pengguna melalui pesan WhatsApp pertama. Sistem mencocokkan kode, nomor pengirim, masa berlaku, dan batas percobaan.</p>'
+    return `<section class="card pi-form-card pi-otp-focus"><div class="pi-step-label">LANGKAH 2 DARI 3 · VERIFIKASI KONTAK</div><h2>${isEmail ? 'Masukkan kode verifikasi' : 'Verifikasi melalui WhatsApp'}</h2>${helper}<form data-public-intake-form="otp">${input}${isEmail ? '<div class="form-actions"><button type="submit" class="btn primary">Verifikasi</button><button type="button" class="btn" data-public-intake-action="resend-otp">Kirim ulang OTP</button>' : '<div class="form-actions">'}<button type="button" class="btn ghost" data-public-intake-action="back-identity">Batalkan proses</button></div></form><p class="caption">Kode berlaku 5 menit · maksimal 5 percobaan · maksimal 3 kali kirim ulang dengan cooldown 30 detik.</p><p class="caption">Email menggunakan OTP simulasi; WhatsApp menggunakan Reverse OTP. Tanpa backend GOWA aktif, tidak ada pesan sungguhan yang dikirim. SMS tidak didukung.</p>${session.otpAttempts ? `<p class="caption">Percobaan gagal: ${session.otpAttempts}/5.</p>` : ''}</section>`
   }
   function validPhoneInput(value) {
     const raw = String(value || '').trim()
@@ -352,7 +379,7 @@
     const defaultDue = Number(rules.moneyRate || 45000) * dependentCount
     const sharedFields = window.__SIZISNUR_TRANSACTION_FORM_FIELDS
       ? window.__SIZISNUR_TRANSACTION_FORM_FIELDS('public', dependentCount, String(defaultDue), Boolean(familyDependents), ctx.period?.isRamadan === true)
-      : '<div class="alert danger">Modul kalkulator transaksi bersama belum dimuat. Muat ulang prototype.</div>'
+      : '<div class="alert danger">Modul kalkulator transaksi bersama belum dimuat. Muat ulang halaman aplikasi.</div>'
     return `<section class="card pi-form-card"><div class="pi-step-label">LANGKAH 3 DARI 3 · RENCANA ZAKAT</div><h2>Rencana pembayaran zakat</h2><p>Satu kontak pilihan sudah diverifikasi melalui simulasi. Rincian pembayaran menggunakan modul transaksi yang sama dengan input petugas dan Layanan Mandiri.</p><div class="pi-identity-summary"><b>${esc(session.identity.name)}</b><span>${esc(session.identity.phone)} · ${esc(session.identity.domicileStatus === 'non_daerah' ? 'Dari luar daerah' : 'Warga daerah lembaga')}</span><small>${esc(session.identity.address)}</small></div><form data-public-intake-form="transaction" data-tenant-id="${esc(ctx.link.tenantId)}" data-shared-tenant-id="${esc(ctx.link.tenantId)}">
       ${sharedFields}
       <div class="field"><label for="pi-note">Catatan untuk Amil (opsional)</label><textarea id="pi-note" name="note" rows="2"></textarea></div>
@@ -412,19 +439,25 @@
         domicileStatus: identity.domicileStatus, areaId: identity.areaId || null,
         rwId: identity.rwId || null, rtId: identity.rtId || null,
         ...(identity.familyDependents ? { familyDependents: identity.familyDependents } : {}),
+        ...(identity.whatsappTransactionalConsent ? { whatsappTransactionalConsent: true, whatsappTransactionalConsentAt: A.now() } : {}),
         intakeSource: 'public-intake', registeredAt: A.now(),
       }
       window.__SIZISNUR_MUZAKKI_CARDS?.validateContacts?.(ctx.link.tenantId, person)
       dataStore.persons.push(person)
       audit(ctx.link.tenantId, 'PUBLIC_MUZAKKI_REGISTERED', `Identitas ${person.id} didaftarkan setelah OTP terverifikasi`)
     } else {
+      if (identity.whatsappTransactionalConsent && person.whatsappTransactionalConsent !== true) {
+        person.whatsappTransactionalConsent = true
+        person.whatsappTransactionalConsentAt = A.now()
+        delete person.whatsappTransactionalConsentRevokedAt
+      }
       // OTP proves access to the submitted contact, not ownership of this existing person record.
       // Keep registered contact, address, and household data unchanged on a public self-claim.
       audit(ctx.link.tenantId, 'PUBLIC_IDENTITY_MATCH_CONFIRMED', `Identitas publik setelah OTP ditautkan ke record ${person.id}; data profil terdaftar dipertahankan`)
     }
     if (isNewPerson && identity.familyDependents && !person.familyDependents) person.familyDependents = identity.familyDependents
     const cards = window.__SIZISNUR_MUZAKKI_CARDS
-    if (!cards?.ensure) throw new Error('Modul penerbitan kartu belum tersedia. Muat ulang prototype.')
+    if (!cards?.ensure) throw new Error('Modul penerbitan kartu belum tersedia. Muat ulang halaman aplikasi.')
     const issued = cards.ensure(person, 'public-intake')
     if (issued.created) {
       cards.delivery(person, issued.card)
@@ -474,7 +507,7 @@
     const period = db().periods.find((item) => item.id === tx.periodId && item.tenantId === tx.tenantId)
     const inactive = terminal(tx) || transactionExpiryReached(tx) || (period && ['ditutup', 'closed', 'selesai'].includes(String(period.status || '').toLowerCase()))
     const sharedMarkup = window.__SIZISNUR_RECEIPT_MARKUP?.(tx)
-    const fallback = `<div class="alert warn">Struk standar belum tersedia. Muat ulang prototype untuk memuat modul transaksi bersama.</div>`
+    const fallback = `<div class="alert warn">Struk standar belum tersedia. Muat ulang halaman aplikasi untuk memuat modul transaksi bersama.</div>`
     const actions = `${!inactive ? `<div class="form-actions"><button type="button" class="btn primary" data-public-intake-action="print-receipt" data-id="${esc(tx.id)}">Cetak / Simpan PDF</button><button type="button" class="btn" data-public-intake-action="download-receipt-png" data-id="${esc(tx.id)}">Unduh gambar PNG</button></div>` : ''}<div class="form-actions"><button type="button" class="btn" data-modal-close>Tutup</button></div>`
     A.modal(`Bukti transaksi ${tx.serial}`, `${sharedMarkup || fallback}${actions}`, true)
   }
@@ -516,7 +549,7 @@
   }
   function applyPublicCardToken(token, ctx, session) {
     const cards = window.__SIZISNUR_MUZAKKI_CARDS
-    if (!cards?.lookup) throw new Error('Modul kartu Muzakki belum dimuat. Muat ulang prototype.')
+    if (!cards?.lookup) throw new Error('Modul kartu Muzakki belum dimuat. Muat ulang halaman aplikasi.')
     const match = cards.lookup(token, ctx.link.tenantId)
     const person = match.person
     session.scannedCardPersonId = person.id
@@ -576,11 +609,11 @@
       if (phone && normalizePhone(phone) !== normalizePhone(cardPerson.phone)) throw new Error('Nomor WhatsApp tidak sesuai dengan kartu Muzakki. Hubungi petugas untuk memperbarui kontak.')
       if (email && normalizeEmail(email) !== normalizeEmail(cardPerson.email)) throw new Error('Email tidak sesuai dengan kartu Muzakki. Hubungi petugas untuk memperbarui kontak.')
     }
-    if (!window.__SIZISNUR_SAVE_DOMICILE) throw new Error('Modul Master Wilayah belum tersedia. Muat ulang prototype.')
+    if (!window.__SIZISNUR_SAVE_DOMICILE) throw new Error('Modul Master Wilayah belum tersedia. Muat ulang halaman aplikasi.')
     const domicile = window.__SIZISNUR_SAVE_DOMICILE({}, data, ctx.link.tenantId)
     const submittedFamily = window.__SIZISNUR_PARSE_DEPENDENTS?.(data) || null
     const previousFamily = session.identity?.familyDependents || session.cardPrefill?.familyDependents || null
-    session.identity = { name, phone, email, address, ...domicile, familyDependents: submittedFamily || previousFamily, otpChannel: null }
+    session.identity = { name, phone, email, address, ...domicile, familyDependents: submittedFamily || previousFamily, whatsappTransactionalConsent: data.whatsappTransactionalConsent === 'yes', otpChannel: null }
     session.otpChallenges = []
     session.otp = null
     session.otpAttempts = 0
@@ -592,8 +625,8 @@
     const options = channels.map((channel) => {
       const destination = channel === 'email' ? email : phone
       const label = channel === 'email' ? 'Gunakan email' : 'Gunakan WhatsApp'
-      const helper = channel === 'email' ? 'Kode 6 digit melalui pesan email simulasi.' : 'FlowKirim Verify · Tap-to-Verify tanpa kode manual.'
-      return `<button type="button" class="otp-channel-option" data-public-intake-action="choose-otp-channel" data-channel="${channel}"><span class="channel-icon">${channel === 'email' ? '✉' : '◉'}</span><span><b>${label}</b><small>${esc(maskContact(destination, channel))} · ${helper}</small></span></button>`
+      const helper = channel === 'email' ? 'Kode 6 digit melalui pesan email simulasi.' : 'Reverse OTP · pengguna memulai chat dan mengirim kode sesi.'
+      return `<button type="button" class="otp-channel-option" data-public-intake-action="choose-otp-channel" data-channel="${channel}"><span class="channel-icon">${channel === 'email' ? '✉' : '📞'}</span><span><b>${label}</b><small>${esc(maskContact(destination, channel))} · ${helper}</small></span></button>`
     }).join('')
     A.modal('Pilih satu kanal verifikasi', `<div class="auth-oauth-sim"><p>Email dan WhatsApp sama-sama tersedia. Pilih <b>satu saja</b> untuk verifikasi identitas ini. Kanal yang tidak dipilih tidak akan menerima kode atau permintaan.</p><div class="otp-channel-choice">${options}</div><div class="form-actions"><button type="button" class="btn ghost" data-public-intake-action="cancel-otp-choice">Batalkan proses</button></div></div>`)
   }
@@ -606,27 +639,41 @@
     if (!challenge || !session.identity) throw new Error('Sesi verifikasi tidak ditemukan. Ulangi pengisian identitas.')
     if (challenge.status !== 'active') throw new Error(challenge.status === 'locked' ? 'Batas percobaan verifikasi tercapai. Silakan mulai ulang formulir.' : 'Sesi verifikasi tidak lagi aktif. Kirim ulang atau mulai ulang formulir.')
     if (Date.now() > Number(challenge.expiresAt || 0)) {
-      challenge.status = 'expired'; challenge.code = null
+      challenge.status = 'expired'; challenge.code = null; challenge.reverseCode = null
       window.__SIZISNUR_VERIFICATION_SIMULATION?.close?.()
+      window.__SIZISNUR_MESSAGE_CENTER?.markVerificationCompleted?.(challenge.id)
       A.render()
       throw new Error('Sesi verifikasi sudah kedaluwarsa. Kirim ulang permintaan untuk melanjutkan.')
     }
+    const normalizeSender = (value) => {
+      let digits = String(value || '').replace(/\D/g, '')
+      if (digits.startsWith('62')) digits = `0${digits.slice(2)}`
+      else if (digits.startsWith('8')) digits = `0${digits}`
+      return digits
+    }
+    const senderMatches = challenge.channel !== 'whatsapp' || normalizeSender(data.senderDestination) === normalizeSender(challenge.destination)
     const verified = challenge.channel === 'whatsapp'
-      ? data.tapVerified === 'yes'
+      ? senderMatches && /^\d{6}$/.test(String(data.reverseOtp || '').trim()) && String(data.reverseOtp).trim() === String(challenge.reverseCode || '')
       : String(data.otp || '').trim() === String(challenge.code || '')
     if (!verified) {
       challenge.attempts = Number(challenge.attempts || 0) + 1
       session.otpAttempts = challenge.attempts
-      if (challenge.attempts >= 5) { challenge.status = 'locked'; challenge.code = null }
+      if (challenge.attempts >= 5) { challenge.status = 'locked'; challenge.code = null; challenge.reverseCode = null }
       A.render()
-      throw new Error(challenge.channel === 'email'
-        ? (challenge.status === 'locked' ? 'Batas 5 percobaan verifikasi tercapai. Mulai ulang formulir.' : 'Kode verifikasi email tidak sesuai. Periksa kembali pesan demo.')
-        : 'Selesaikan Tap-to-Verify pada pesan WhatsApp simulasi.')
+      throw new Error(challenge.status === 'locked'
+        ? 'Batas 5 percobaan verifikasi tercapai. Mulai ulang formulir.'
+        : challenge.channel === 'email'
+          ? 'Kode verifikasi email tidak sesuai. Periksa kembali pesan demo.'
+          : !senderMatches
+            ? 'Nomor pengirim chat tidak cocok dengan nomor WhatsApp yang didaftarkan.'
+            : 'Kode Reverse OTP tidak sesuai. Kirim kode enam digit yang tampil pada halaman verifikasi.')
     }
     challenge.status = 'verified'
     challenge.verifiedAt = A.now()
     challenge.code = null
+    challenge.reverseCode = null
     window.__SIZISNUR_VERIFICATION_SIMULATION?.close?.()
+    window.__SIZISNUR_MESSAGE_CENTER?.markVerificationCompleted?.(challenge.id)
     const lookup = identityLookup(ctx.link.tenantId, session.identity)
     if (lookup.ambiguous) { session.stage = 'match'; session.lookupError = lookup.reason; session.personId = null; session.verifiedUntil = Date.now() + 10 * 60 * 1000; A.render(); return }
     if (session.scannedCardPersonId && lookup.person?.id !== session.scannedCardPersonId) {
@@ -675,11 +722,11 @@
     const dependentCount = window.__SIZISNUR_DEPENDENT_COUNT?.(familyDependents) || 1
     if (familyDependents) window.__SIZISNUR_SYNC_FITRAH_DATA?.(data, dependentCount)
     const payment = window.__SIZISNUR_TRANSACTION_PAYMENT?.(data, rules, period)
-    if (!payment?.lines?.length) throw new Error('Kalkulator transaksi belum tersedia. Muat ulang prototype.')
+    if (!payment?.lines?.length) throw new Error('Kalkulator transaksi belum tersedia. Muat ulang halaman aplikasi.')
     const units = payment.jiwa
     const dataStore = ensureCollections()
     if (!person) {
-      person = { id: A.id('PS'), tenantId: ctx.link.tenantId, name: session.identity.name, phone: session.identity.phone, email: session.identity.email, address: session.identity.address, domicileStatus: session.identity.domicileStatus, areaId: session.identity.areaId || null, rwId: session.identity.rwId || null, rtId: session.identity.rtId || null, ...(familyDependents ? { familyDependents } : {}), intakeSource: 'public-intake' }
+      person = { id: A.id('PS'), tenantId: ctx.link.tenantId, name: session.identity.name, phone: session.identity.phone, email: session.identity.email, address: session.identity.address, domicileStatus: session.identity.domicileStatus, areaId: session.identity.areaId || null, rwId: session.identity.rwId || null, rtId: session.identity.rtId || null, ...(familyDependents ? { familyDependents } : {}), ...(session.identity.whatsappTransactionalConsent ? { whatsappTransactionalConsent: true, whatsappTransactionalConsentAt: A.now() } : {}), intakeSource: 'public-intake' }
       window.__SIZISNUR_MUZAKKI_CARDS?.validateContacts?.(ctx.link.tenantId, person)
       dataStore.persons.push(person)
     }
@@ -752,7 +799,7 @@
     if (action === 'revoke') { if (!window.confirm('Cabut tautan publik ini? QR lama akan langsung tidak dapat digunakan pada simulasi.')) return; revokeLink(link.id); A.render(); A.toast('Tautan berhasil dicabut.', 'success'); return }
     if (action === 'preview') { state.publicIntakeToken = link.token; state.page = 'public-intake'; intakeSession = null; A.render(); return }
   }
-  function publicAction(button) {
+  async function publicAction(button) {
     const action = button.dataset.publicIntakeAction
     const ctx = currentPublicContext()
     const session = ctx.link ? sessionFor(ctx.token) : null
@@ -787,21 +834,21 @@
       if (session) { session.otpChallenges = []; session.otp = null; session.stage = 'identity' }
       A.render(); return
     }
-    if (action === 'open-tap-verify') { showPublicOtpMessage(session); return }
     if (action === 'resend-otp') {
       if (!session?.identity || !session.otpChallenges?.length) throw new Error('Isi identitas dan pilih kanal verifikasi terlebih dahulu.')
       const challenge = session.otpChallenges[0]
       const nowMs = Date.now()
       if (Number(challenge.resends || session.otpResends || 0) >= 3) throw new Error('Batas kirim ulang tercapai. Mulai ulang formulir untuk meminta verifikasi baru.')
-      if (nowMs - Number(challenge.lastSentAt || session.otpLastSentAt || 0) < 30 * 1000) throw new Error('Tunggu 30 detik sebelum meminta verifikasi baru.')
+      if (nowMs - Number(challenge.lastSentAt || session.otpLastSentAt || 0) < 30 * 1000) throw new Error('Tunggu 30 detik sebelum meminta kode baru.')
       challenge.code = challenge.channel === 'email' ? createOtp() : null
+      challenge.reverseCode = challenge.channel === 'whatsapp' ? createOtp() : null
       challenge.createdAt = nowMs; challenge.expiresAt = nowMs + 5 * 60 * 1000
       challenge.attempts = 0; challenge.resends = Number(challenge.resends || 0) + 1
       challenge.lastSentAt = nowMs; challenge.status = 'active'; challenge.verifiedAt = null
       session.otp = challenge.code; session.otpExpiresAt = challenge.expiresAt
       session.otpAttempts = 0; session.otpResends = challenge.resends; session.otpLastSentAt = nowMs
       A.render(); showPublicOtpMessage(session)
-      A.toast(challenge.channel === 'email' ? 'Pesan email simulasi baru ditampilkan.' : 'Permintaan FlowKirim Verify simulasi dibuat ulang.', 'success')
+      A.toast(challenge.channel === 'email' ? 'Pesan email simulasi baru ditampilkan.' : 'Kode Reverse OTP baru dibuat. Kirim melalui kanal WhatsApp demo.', 'success')
       return
     }
     if (action === 'restart') { if (ctx.link) resetIntake(ctx.token); A.render(); return }
@@ -818,17 +865,17 @@
   }
   function renderReceiptPrint(tx) {
     if (window.__SIZISNUR_RECEIPT_PRINT_HTML) return window.__SIZISNUR_RECEIPT_PRINT_HTML(tx)
-    return `<div class="alert warn">Modul cetak struk bersama belum dimuat. Muat ulang prototype.</div>`
+    return `<div class="alert warn">Modul cetak struk bersama belum dimuat. Muat ulang halaman aplikasi.</div>`
   }
 
 
-  function onClick(event) {
+  async function onClick(event) {
     const button = event.target.closest?.('[data-public-intake-action]')
     if (!button) return
     event.preventDefault()
     try {
       if (state.page === 'public-intake-manager') managerAction(event, button)
-      else publicAction(button)
+      else await publicAction(button)
     } catch (error) { A.toast(error.message || String(error), 'error') }
   }
   async function onChange(event) {
@@ -873,7 +920,7 @@
         if (!rules) throw new Error('Tarif lembaga belum tersedia. Hubungi Admin lembaga.')
         // Validate uniqueness and minimum obligations before asking to redirect any excess.
         const payment = window.__SIZISNUR_TRANSACTION_PAYMENT?.(payload, rules, ctx.period)
-        if (!payment?.lines?.length) throw new Error('Kalkulator transaksi belum tersedia. Muat ulang prototype.')
+        if (!payment?.lines?.length) throw new Error('Kalkulator transaksi belum tersedia. Muat ulang halaman aplikasi.')
         if (window.__SIZISNUR_MAY_CONFIRM_TRANSACTION_EXCESS?.(form, payload)) return
         const tx = createPublicTransaction(form, ctx, session, payload)
         form.dataset.excessDecision = ''
@@ -888,7 +935,7 @@
   window.__SIZISNUR_PUBLIC_INTAKE_MANAGER_VIEW = managerView
   window.__SIZISNUR_PUBLIC_INTAKE = {
     createLink, revokeLink, findLink, portalUrl, currentPublicContext, identityLookup,
-    activeTransactionsFor, canCancelPublic, createOtp, stopCamera: stopPublicCardCamera, getSession: () => intakeSession,
+    activeTransactionsFor, canCancelPublic, createOtp, stopCamera: stopPublicCardCamera, getSession: () => intakeSession, showPublicOtpMessage,
     createPublicTransaction, cancelPublicTransaction, applyPublicCardToken, verifyIdentityOtp, beginIdentity, startPublicOtp, selectPublicNameMatch, createPublicDistinctPerson,
   }
   document.addEventListener('click', onClick)

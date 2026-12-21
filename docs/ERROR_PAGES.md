@@ -17,6 +17,8 @@ Halaman error berada pada `js/error-pages.js` dengan styling terisolasi di bagia
 
 Halaman menggunakan logo, aksen hijau SiZisNur, tipografi aplikasi, dan preferensi `sizisnur_theme` untuk mengikuti light/dark mode. Layout responsif, elemen tombol dapat diakses keyboard, status koneksi offline diperbarui melalui event `online`/`offline`, serta pesan teknis internal tidak ditampilkan kepada pengguna.
 
+**Pembedaan dari mode pemeliharaan platform:** mode global yang diatur Admin SiZisNur root menggunakan state SPA `maintenance` pada `/app/pemeliharaan` untuk halaman operasional Panitia dan Muzakki dengan konteks Lembaga. Mode tersebut bukan preview 503 dan tidak mengganti definisi HTTP 503 pada tabel di atas. Landing page dan halaman publik tetap dapat diakses; status lembaga yang ditangguhkan tetap menggunakan layar blokir akses lembaga tersendiri.
+
 ### Preview manual
 
 Jalankan aplikasi melalui HTTPS atau server lokal, lalu tambahkan query `error` ke URL:

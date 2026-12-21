@@ -88,7 +88,7 @@ Test otomatis menggunakan harness/mock browser. Tetap diperlukan UAT manual di b
 
 ## 8. Batasan dan checklist sebelum produksi
 
-Semua data, OTP challenge, status verifikasi, dan penanda provider pada build ini tersimpan di browser `localStorage`. OTP email ditampilkan pada pop-up sementara di browser; WhatsApp memakai Tap-to-Verify simulasi. Tidak ada pesan provider sungguhan dan SMS tidak didukung untuk verifikasi. Tidak ada backend yang dapat dipercaya untuk isolasi tenant, unique constraint, transaksi atomik, otorisasi, password, atau MFA. Jangan memasukkan data pribadi warga sungguhan.
+Semua data, OTP challenge, status verifikasi, dan penanda provider pada build ini tersimpan di browser `localStorage`. OTP email ditampilkan pada pop-up sementara di browser; WhatsApp memakai Reverse OTP: kode tampil pada halaman verifikasi lalu pengguna mengirim kode melalui chat simulasi; kode dan nomor pengirim harus cocok. Tidak ada pesan provider sungguhan dan SMS tidak didukung untuk verifikasi. Tidak ada backend yang dapat dipercaya untuk isolasi tenant, unique constraint, transaksi atomik, otorisasi, password, atau MFA. Jangan memasukkan data pribadi warga sungguhan.
 
 Sebelum produksi:
 
